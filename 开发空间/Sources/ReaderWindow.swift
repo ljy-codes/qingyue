@@ -40,6 +40,7 @@ final class ReaderTab {
 }
 
 final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelegate, NSSearchFieldDelegate, NSMenuItemValidation, NSSplitViewDelegate {
+    static var automaticSaveIntervalForTests: TimeInterval { automaticSaveInterval }
     var sidebarToggleForTests: NSButton { sidebarToggleButton }
     var retainedPresentationCountForTests: Int { tabs.filter { $0.rendered != nil }.count }
     private var tabs: [ReaderTab] = []
@@ -173,6 +174,8 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     private var statusReadingTrailing: NSLayoutConstraint!
     private var highlightTask: DispatchWorkItem?
     private var recoveryTask: DispatchWorkItem?
+    private var automaticSaveTimer: Timer?
+    private static let automaticSaveInterval: TimeInterval = 5 * 60
     private var generation = 0
     private var shuttingDown = false
     private lazy var workspace = WorkspaceStore(root: dataDirectory)
@@ -243,6 +246,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         win.setFrameAutosaveName("QingyueMainWindow")
         if tabs.isEmpty { newDocument(nil) }
         restoreWorkspace()
+        startAutomaticSaveTimer()
         refreshRecent()
         NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: editorScroll.contentView)
         NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: previewScroll.contentView)
@@ -932,7 +936,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             if !tab.recoverDraft, let path = tab.file.url?.path { var excluded = excludedDraftPaths; excluded.insert(path); excludedDraftPaths = excluded }
             if let url = tab.file.url { remember(url) }
             tab.savedText = tab.file.text; updateChangeMarks()
-            refreshTabs(); updateStatus("已保存"); writeRecovery(); return true
+            refreshTabs(); updateStatus("已保存"); writeRecoveryAndWait(); return true
         } catch TextFileError.externalChange {
             let result = alert("文件已在外部修改", "为避免覆盖其他程序的修改，请选择处理方式。当前编辑内容仍然保留。", buttons: ["另存为", "取消", "覆盖磁盘文件"])
             if result == .alertFirstButtonReturn { return saveCurrent(saveAs: true) }
@@ -944,7 +948,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             tab.file.lineEnding = result == .alertFirstButtonReturn ? .lf : .crlf
             endingPopup.selectItem(at: result == .alertFirstButtonReturn ? 0 : 1)
             // Keep the Save As destination selected earlier.
-            do { try tab.file.save(to: destination, allowOverwrite: overwrite); refreshAutomaticKind(tab); refreshTabs(); updateStatus("已保存"); writeRecovery(); return true }
+            do { try tab.file.save(to: destination, allowOverwrite: overwrite); refreshAutomaticKind(tab); refreshTabs(); updateStatus("已保存"); writeRecoveryAndWait(); return true }
             catch { showError(error); return false }
         } catch { showError(error); return false }
     }
@@ -993,7 +997,15 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     @discardableResult private func closeTab(_ index: Int) -> Bool {
         guard tabs.indices.contains(index) else { return true }
         selectTab(index)
-        if let file = active?.file, file.isDirty && (!file.text.isEmpty || file.url != nil || file.suggestedName != nil && active?.automaticallyNamed != true) {
+        let tabID = tabs[index].file.id
+        let isUntitledDirty = tabs[index].file.url == nil && tabs[index].file.isDirty
+            && (!tabs[index].file.text.isEmpty || (tabs[index].file.suggestedName != nil && !tabs[index].automaticallyNamed))
+        if isUntitledDirty {
+            if let error = workspace.removeDraftsAndWait(ids: [tabID]) {
+                showError(error)
+                return false
+            }
+        } else if let file = active?.file, file.isDirty && (!file.text.isEmpty || file.url != nil || file.suggestedName != nil && active?.automaticallyNamed != true) {
             let result = alert("保存“\(active!.file.title)”的修改？", "保存会写回本机文件。", buttons: ["保存", "取消", "不保存"])
             if result == .alertSecondButtonReturn { return false }
             if result == .alertFirstButtonReturn && !saveCurrent() { return false }
@@ -1006,12 +1018,13 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         writeRecovery()
         return true
     }
-    private func confirmDocumentsClosure(allowKeep: Bool = false) -> (confirmed: Bool, discarded: Set<UUID>) {
+    private func confirmDocumentsClosure(allowKeep: Bool = false, skipUntitled: Bool = false) -> (confirmed: Bool, discarded: Set<UUID>) {
         stashCurrent()
         var discarded = Set<UUID>()
         for index in tabs.indices where tabs[index].file.isDirty && (!tabs[index].file.text.isEmpty || tabs[index].file.url != nil || tabs[index].file.suggestedName != nil && !tabs[index].automaticallyNamed) {
             selectTab(index)
             let tab = tabs[index]
+            if skipUntitled && tab.file.url == nil { continue }
             let canKeep = allowKeep && recoveryEnabled && tab.recoverDraft
             let choices = canKeep ? ["保存", "取消", "保留草稿", "不保存"] : ["保存", "取消", "不保存"]
             let detail = canKeep ? "可保存原文件，或保留本机草稿供下次恢复。" : "此文档没有启用恢复草稿，退出前请保存或明确放弃修改。"
@@ -1025,7 +1038,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     func confirmQuit() -> Bool {
         if shuttingDown { return true }
         if restoringWorkspace { updateStatus("正在恢复上次会话，请稍候再退出"); return false }
-        let outcome = confirmDocumentsClosure(allowKeep: true)
+        let outcome = confirmDocumentsClosure(allowKeep: true, skipUntitled: recoveryEnabled)
         guard outcome.confirmed else { return false }
         recoveryTask?.cancel()
         if !tabs.isEmpty {
@@ -1034,6 +1047,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             let result = workspace.saveAndWait(session: snapshot.0, drafts: snapshot.1)
             if !result.errors.isEmpty { updateStatus("会话或草稿保存失败"); showPersistenceErrors(result.errors); return false }
         } else { workspace.flush() }
+        automaticSaveTimer?.invalidate(); automaticSaveTimer = nil
         shuttingDown = true
         return true
     }
@@ -1042,7 +1056,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         // Closing the window hides it; the tab workspace stays in memory and
         // is persisted, matching the behavior users expect from editors. The
         // separate Quit command still runs the full save/keep-draft/abandon flow.
-        let outcome = confirmDocumentsClosure()
+        let outcome = confirmDocumentsClosure(skipUntitled: recoveryEnabled)
         guard outcome.confirmed else { return false }
         stashCurrent()
         recoveryTask?.cancel(); searchTask?.cancel(); searchCancellation?.cancel(); searchCancellation = nil; searchVersion += 1
@@ -1853,6 +1867,36 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         let task = DispatchWorkItem { [weak self] in self?.writeRecovery() }; recoveryTask = task
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: task)
     }
+
+    private func startAutomaticSaveTimer() {
+        automaticSaveTimer?.invalidate()
+        automaticSaveTimer = Timer.scheduledTimer(withTimeInterval: Self.automaticSaveInterval, repeats: true) { [weak self] _ in
+            self?.automaticSaveUntitledDocuments()
+        }
+    }
+
+    private func automaticSaveUntitledDocuments() {
+        guard recoveryEnabled, !restoringWorkspace, !shuttingDown else { return }
+        stashCurrent()
+        let drafts = tabs.filter { tab in
+            tab.file.url == nil && tab.recoverDraft && tab.file.isDirty
+                && (!tab.file.text.isEmpty || (tab.file.suggestedName != nil && !tab.automaticallyNamed))
+        }.map { $0.file.recoverySnapshot() }
+        guard !drafts.isEmpty else { return }
+        persistenceGeneration += 1
+        let generation = persistenceGeneration
+        workspace.saveDraftsOnly(drafts) { [weak self] result in
+            guard let self, generation == self.persistenceGeneration, !self.shuttingDown else { return }
+            if result.errors.isEmpty { self.lastDraftSave = result.savedAt }
+            else {
+                self.updateStatus("自动保存草稿失败 · 请手动保存")
+                self.statusLeft.toolTip = result.errors.joined(separator: "\n")
+            }
+        }
+    }
+
+    /// Exercises the timer path in tests without waiting five minutes.
+    func automaticSaveUntitledDocumentsForTests() { automaticSaveUntitledDocuments() }
     private func workspaceSnapshot(discarding ids: Set<UUID> = []) -> (WorkspaceSession, [TextFile.RecoverySnapshot]) {
         let visible = tabs.filter { !ids.contains($0.file.id) || $0.file.url != nil }
         let entries = visible.map { tab in
@@ -1874,6 +1918,22 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             guard let self = self, generation == self.persistenceGeneration, !self.shuttingDown else { return }
             if result.errors.isEmpty { self.lastDraftSave = result.savedAt }
             else { self.updateStatus("本机会话/草稿部分保存失败 · 请保存原文件"); self.statusLeft.toolTip = result.errors.joined(separator: "\n") }
+        }
+    }
+
+    /// Explicit saves must finish the session reconciliation before returning:
+    /// the user's chosen file is then the only authoritative copy and the old
+    /// UUID draft is removed in the same serialized store operation.
+    private func writeRecoveryAndWait() {
+        guard !shuttingDown && !restoringWorkspace else { return }
+        stashCurrent()
+        let value = workspaceSnapshot()
+        persistenceGeneration += 1
+        let result = workspace.saveAndWait(session: value.0, drafts: value.1)
+        if result.errors.isEmpty { lastDraftSave = result.savedAt }
+        else {
+            updateStatus("原文件已保存，但临时草稿清理失败")
+            statusLeft.toolTip = result.errors.joined(separator: "\n")
         }
     }
     private func restoreWorkspace() {

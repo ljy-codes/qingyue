@@ -6,7 +6,7 @@
 
 ## 自动检查
 
-- [x] `bash 开发空间/scripts/test.sh`：完整单元和 UI 流程测试通过；TextSearch 1050、UIWorkflow 89、MacParity 33、AppearanceParity 77、LayoutParity 117 等均通过。
+- [x] `bash 开发空间/scripts/test.sh`：完整单元和 UI 流程测试通过；TextSearch 1050、UIWorkflow 94、WorkspaceStore 102、MacParity 33、AppearanceParity 77、LayoutParity 117 等均通过。
 - [x] `bash 开发空间/scripts/build.sh`：生成 `交付产品/轻阅-macOS-0.4.0/轻阅.app`、SHA256 文件和 ZIP。
 - [x] `bash 开发空间/scripts/check-artifact.sh`：版本、构建号、universal（x86_64 + arm64）架构、签名、校验和、四套 1024px 图标和 ZIP 内容全部通过。
 - [x] `git diff --check`：无空白错误。
@@ -34,10 +34,10 @@
 构建产物 SHA256（交付目录内 `SHA256SUMS.txt`）：
 
 ```text
-b2d2e71787b0e6563bfc94ce1c779b11b8a1cf257e99e0b509752f4ebe1ae611  轻阅.app/Contents/MacOS/LightReader
+902ed1ac0d32a5621927e45403c7a2ff59cb91dd666ea47a08c7c2afcb0e16df  轻阅.app/Contents/MacOS/LightReader
 6e2e3be658d7a9b0427dc0ea77f227c45a619a382f8fa2c6aac4275bfcea5d19  轻阅.app/Contents/Info.plist
 998884b9da9c6c4e77118dd88656c3669e90a5ce9617ba68b92aa7859697da83  轻阅.app/Contents/Resources/AppIcon.icns
-95a240812d77d105405a937e00cfed8a22064845fd9ab6c0a38841695adbbd72  使用说明.md
+2a88e56a3a7e8f24ad1cfba945299e7fd965cf7a3915d647a003b7f52d1ce48e  使用说明.md
 ```
 
 失败或延期项应记录复现命令、日志位置和后续负责人；不要用手工截图或历史构建结果代替本构建的检查结果。

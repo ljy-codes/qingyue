@@ -65,6 +65,40 @@ final class WorkspaceStore {
         queue.sync { performSave(session: session, drafts: drafts) }
     }
 
+    /// Saves only the supplied recovery snapshots and leaves the session record
+    /// and other document drafts untouched. Automatic saving uses this path so
+    /// a five-minute untitled-document scan cannot remove recovery state for a
+    /// saved document that is being edited.
+    func saveDraftsOnly(_ drafts: [TextFile.RecoverySnapshot],
+                        completion: @escaping (WorkspaceSaveResult) -> Void) {
+        queue.async {
+            let result = self.performSaveDraftsOnly(drafts)
+            DispatchQueue.main.async { completion(result) }
+        }
+    }
+
+    func saveDraftsOnlyAndWait(_ drafts: [TextFile.RecoverySnapshot]) -> WorkspaceSaveResult {
+        queue.sync { performSaveDraftsOnly(drafts) }
+    }
+
+    /// Removes only the UUID-named drafts requested by a discard action. The
+    /// next session write also reconciles orphan files, but this synchronous
+    /// operation makes clicking a tab's close button deterministic.
+    func removeDraftsAndWait(ids: Set<UUID>) -> Error? {
+        queue.sync {
+            do {
+                try ensureDirectories()
+                for id in ids {
+                    let url = draftURL(id)
+                    if FileManager.default.fileExists(atPath: url.path) {
+                        try FileManager.default.removeItem(at: url)
+                    }
+                }
+                return nil
+            } catch { return error }
+        }
+    }
+
     func load(completion: @escaping (WorkspaceLoadResult) -> Void) {
         queue.async {
             let result = self.performLoad()
@@ -145,6 +179,39 @@ final class WorkspaceStore {
             if legacyWasLoaded && errors.isEmpty && FileManager.default.fileExists(atPath: legacyURL.path) {
                 do { try quarantine(legacyURL, prefix: "legacy") ; legacyWasLoaded = false }
                 catch { errors.append("旧格式草稿归档失败：\(error.localizedDescription)") }
+            }
+        } catch { errors.append(error.localizedDescription) }
+        return WorkspaceSaveResult(savedAt: Date(), errors: errors)
+    }
+
+    private func performSaveDraftsOnly(_ drafts: [TextFile.RecoverySnapshot]) -> WorkspaceSaveResult {
+        var errors: [String] = []
+        do {
+            guard drafts.count <= Self.maximumDocuments else {
+                throw Self.storeError("自动保存草稿数量超出限制，原有记录已保留。")
+            }
+            try ensureDirectories()
+            let existing = try draftFiles()
+            var totalBytes = 0
+            for url in existing {
+                do { totalBytes += try fileSize(url) }
+                catch { errors.append("现有草稿容量无法读取：\(error.localizedDescription)") }
+            }
+            for snapshot in drafts {
+                let target = draftURL(snapshot.id)
+                do {
+                    _ = try TextFile.restore(snapshot: snapshot)
+                    let data = try JSONEncoder().encode(snapshot)
+                    let oldSize = FileManager.default.fileExists(atPath: target.path) ? try fileSize(target) : 0
+                    guard data.count <= Self.maximumDraftBytes,
+                          totalBytes - oldSize <= Self.maximumDraftBytes - data.count else {
+                        throw Self.storeError("自动保存草稿总量超过 150 MiB，已保留上一次成功内容。")
+                    }
+                    try atomicPrivateWrite(data, to: target)
+                    totalBytes = totalBytes - oldSize + data.count
+                } catch {
+                    errors.append("\(snapshot.path.map { URL(fileURLWithPath: $0).lastPathComponent } ?? snapshot.suggestedName ?? "未命名")：\(error.localizedDescription)")
+                }
             }
         } catch { errors.append(error.localizedDescription) }
         return WorkspaceSaveResult(savedAt: Date(), errors: errors)
