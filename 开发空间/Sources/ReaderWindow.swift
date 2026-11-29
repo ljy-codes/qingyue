@@ -892,13 +892,26 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         updateWrap(); refreshTabs(); updateStatus(); scheduleHighlight()
         updateModeControls()
         let anchor = tab.sourceAnchor
+        let needsDeferredRestore = tab.hasWorkspacePosition
         if reading || active?.splitPreview == true { renderReading() }
         window?.contentView?.layoutSubtreeIfNeeded()
-        if reading || tab.hasWorkspacePosition { scrollToSource(anchor); tab.hasWorkspacePosition = false }
+        if reading || needsDeferredRestore { scrollToSource(anchor); tab.hasWorkspacePosition = false }
         else {
             restoringLocation = true
             editorScroll.contentView.scroll(to: tab.scroll); editorScroll.reflectScrolledClipView(editorScroll.contentView)
             restoringLocation = false
+        }
+        if needsDeferredRestore {
+            // Workspace restoration can finish before AppKit has laid out the
+            // context toolbar. Reapply the source anchor after that layout so
+            // the first line cannot sit underneath the toolbar on launch.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.active?.file.id == tab.file.id else { return }
+                self.window?.contentView?.layoutSubtreeIfNeeded()
+                self.updateContextToolbar()
+                self.layoutDocumentPanes()
+                self.scrollToSource(anchor)
+            }
         }
         scheduleSearch(); updateChangeMarks()
         if let path = tab.file.url?.standardizedFileURL.path, let offset = pendingFileOffsets.removeValue(forKey: path) {
