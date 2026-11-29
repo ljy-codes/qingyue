@@ -4,7 +4,7 @@
 
 ## GitHub
 
-- 长期分支仅 `main`、`macos`、`windows`，默认 `main`。
+- 长期分支仅 `main`、`macos`、`windows`，默认 `main`；`main` 只记录功能与细节，平台实现分别位于 `macos` 和 `windows`。
 - Mac 最新标签和 Release 为 `v0.4.0-macos`；交付 ZIP 为 `qingyue-macos-universal-0.4.0.zip`，附件同时提供 `SHA256SUMS.txt`。
 - 清除 8 个旧 Mac Release、11 个旧/过渡 Mac 标签及临时分支，历史源码继续通过 Git 提交追溯。
 - `windows` 直接接续原分支 `0869803047bbff82a1c38b1bf61ee1fe53a3e60e`；Windows 的 11 个历史 Release、附件及旧标签保持不变，待独立核实后再按新规则整理。
