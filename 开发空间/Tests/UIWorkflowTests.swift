@@ -139,6 +139,16 @@ struct UIWorkflowTests {
         _ = try readingView(in: window)
         reader.toggleReading(nil)
         try expect(try editor(in: window).string == markdown, "Markdown can independently return to source mode")
+        let sourceEditor = try editor(in: window)
+        let firstNeedle = (sourceEditor.string as NSString).range(of: "needle")
+        let secondNeedle = (sourceEditor.string as NSString).range(of: "needle", range: NSRange(location: NSMaxRange(firstNeedle), length: sourceEditor.string.utf16.count - NSMaxRange(firstNeedle)))
+        sourceEditor.setSelectedRange(firstNeedle)
+        reader.textViewDidChangeSelection(Notification(name: NSTextView.didChangeSelectionNotification, object: sourceEditor))
+        try wait("selection duplicate highlight") { temporaryBackground(sourceEditor, at: secondNeedle.location) != nil }
+        try expect(sourceEditor.selectedRange() == firstNeedle, "duplicate highlighting keeps the primary selection")
+        sourceEditor.setSelectedRange(NSRange(location: firstNeedle.location, length: 0))
+        reader.textViewDidChangeSelection(Notification(name: NSTextView.didChangeSelectionNotification, object: sourceEditor))
+        try wait("selection duplicate highlight clears") { temporaryBackground(sourceEditor, at: secondNeedle.location) == nil }
         reader.nextTab(nil)
         try expect(window.representedURL?.lastPathComponent == jsonURL.lastPathComponent, "next tab selects structured text")
         _ = try readingView(in: window)
@@ -209,7 +219,80 @@ struct UIWorkflowTests {
         try expect(support.path.hasPrefix(directory.path), "all recovery state uses the isolated support directory")
 
         try testSessionAndSaveAll(in: directory, app: app)
+        try testAutomaticSave(in: directory)
         print("UIWorkflowTests: \(checks) checks passed")
+    }
+
+    private static func testAutomaticSave(in directory: URL) throws {
+        try expect(ReaderWindow.automaticSaveIntervalForTests == 300, "automatic save interval is five minutes")
+
+        let savedSupport = directory.appendingPathComponent("automatic-saved-support", isDirectory: true)
+        let savedURL = directory.appendingPathComponent("automatic-saved.txt")
+        try Data("已保存文件\n".utf8).write(to: savedURL)
+        let savedReader = ReaderWindow(supportDirectory: savedSupport)
+        let savedWindow = try require(savedReader.window, "automatic save saved-file window exists")
+        savedReader.showWindow(nil); savedWindow.contentView?.layoutSubtreeIfNeeded()
+        defer { savedWindow.orderOut(nil) }
+        try wait("automatic save saved-file workspace ready") { hasEditableSource(in: savedWindow) }
+        savedReader.openURLs([savedURL])
+        try wait("automatic save saved-file opens") { savedWindow.representedURL?.path == savedURL.path }
+        let savedEditor = try editor(in: savedWindow)
+        savedEditor.insertText("不应进入新增自动保存", replacementRange: NSRange(location: savedEditor.string.utf16.count, length: 0))
+        savedReader.automaticSaveUntitledDocumentsForTests()
+        pump(for: 0.2)
+        let savedDrafts = (try? FileManager.default.contentsOfDirectory(at: savedSupport.appendingPathComponent("Drafts"), includingPropertiesForKeys: nil)) ?? []
+        try expect(savedDrafts.filter { $0.pathExtension == "json" }.isEmpty, "saved-path documents do not enter the new automatic-save path")
+        savedReader.undoEdit(nil)
+        try expect(savedReader.confirmQuit(), "saved-path automatic-save test can quit after undo")
+
+        let savedCloseSupport = directory.appendingPathComponent("saved-close-support", isDirectory: true)
+        let savedCloseReader = ReaderWindow(supportDirectory: savedCloseSupport)
+        let savedCloseWindow = try require(savedCloseReader.window, "saved-file close window exists")
+        savedCloseReader.showWindow(nil); savedCloseWindow.contentView?.layoutSubtreeIfNeeded()
+        try wait("saved-file close workspace ready") { hasEditableSource(in: savedCloseWindow) }
+        savedCloseReader.openURLs([savedURL])
+        try wait("saved-file close opens") { savedCloseWindow.representedURL?.path == savedURL.path }
+        savedCloseReader.closeCurrent(nil)
+        try expect(FileManager.default.fileExists(atPath: savedURL.path), "closing a saved file never deletes the original file")
+
+        let discardSupport = directory.appendingPathComponent("automatic-discard-support", isDirectory: true)
+        let discardReader = ReaderWindow(supportDirectory: discardSupport)
+        let discardWindow = try require(discardReader.window, "automatic discard window exists")
+        discardReader.showWindow(nil); discardWindow.contentView?.layoutSubtreeIfNeeded()
+        try wait("automatic discard workspace ready") { hasEditableSource(in: discardWindow) }
+        let discardEditor = try editor(in: discardWindow)
+        discardEditor.insertText("点击标签叉号后必须丢失", replacementRange: NSRange(location: 0, length: 0))
+        discardReader.automaticSaveUntitledDocumentsForTests()
+        try wait("automatic draft is written") {
+            ((try? FileManager.default.contentsOfDirectory(at: discardSupport.appendingPathComponent("Drafts"), includingPropertiesForKeys: nil)) ?? []).contains { $0.pathExtension == "json" }
+        }
+        discardReader.closeCurrent(nil)
+        try wait("discarded untitled draft is removed") {
+            ((try? FileManager.default.contentsOfDirectory(at: discardSupport.appendingPathComponent("Drafts"), includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "json" }.isEmpty
+        }
+
+        let windowSupport = directory.appendingPathComponent("automatic-window-support", isDirectory: true)
+        let windowReader = ReaderWindow(supportDirectory: windowSupport)
+        let windowWindow = try require(windowReader.window, "automatic window-close window exists")
+        windowReader.showWindow(nil); windowWindow.contentView?.layoutSubtreeIfNeeded()
+        try wait("automatic window-close workspace ready") { hasEditableSource(in: windowWindow) }
+        try editor(in: windowWindow).insertText("红色关闭按钮应保留这份草稿", replacementRange: NSRange(location: 0, length: 0))
+        windowWindow.performClose(nil)
+        try wait("window close hides the reader") { !windowWindow.isVisible }
+        try wait("red close writes an untitled draft") {
+            ((try? FileManager.default.contentsOfDirectory(at: windowSupport.appendingPathComponent("Drafts"), includingPropertiesForKeys: nil)) ?? []).contains { $0.pathExtension == "json" }
+        }
+
+        let quitSupport = directory.appendingPathComponent("automatic-quit-support", isDirectory: true)
+        let quitReader = ReaderWindow(supportDirectory: quitSupport)
+        let quitWindow = try require(quitReader.window, "automatic quit window exists")
+        quitReader.showWindow(nil); quitWindow.contentView?.layoutSubtreeIfNeeded()
+        try wait("automatic quit workspace ready") { hasEditableSource(in: quitWindow) }
+        let quitEditor = try editor(in: quitWindow)
+        quitEditor.insertText("关闭应用时保留这份新文档", replacementRange: NSRange(location: 0, length: 0))
+        try expect(quitReader.confirmQuit(), "quitting untitled documents does not open save panels")
+        let quitDrafts = (try? FileManager.default.contentsOfDirectory(at: quitSupport.appendingPathComponent("Drafts"), includingPropertiesForKeys: nil)) ?? []
+        try expect(quitDrafts.contains { $0.pathExtension == "json" }, "quitting writes an untitled automatic-save draft")
     }
 
     /// Exercises the public commands against actual text views and real temporary
@@ -390,6 +473,9 @@ struct UIWorkflowTests {
         guard selected.location != NSNotFound, selected.location <= source.length,
               selected.length <= source.length - selected.location else { return nil }
         return source.substring(with: selected)
+    }
+    private static func temporaryBackground(_ view: NSTextView, at location: Int) -> Any? {
+        view.layoutManager?.temporaryAttribute(.backgroundColor, atCharacterIndex: location, effectiveRange: nil)
     }
     private static func wait(_ description: String, timeout: TimeInterval = 6, until predicate: () -> Bool) throws {
         let deadline = ProcessInfo.processInfo.systemUptime + timeout

@@ -40,6 +40,7 @@ final class ReaderTab {
 }
 
 final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelegate, NSSearchFieldDelegate, NSMenuItemValidation, NSSplitViewDelegate {
+    static var automaticSaveIntervalForTests: TimeInterval { automaticSaveInterval }
     var sidebarToggleForTests: NSButton { sidebarToggleButton }
     var retainedPresentationCountForTests: Int { tabs.filter { $0.rendered != nil }.count }
     private var tabs: [ReaderTab] = []
@@ -133,6 +134,10 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     private let searchQueue = DispatchQueue(label: "qingyue.search", qos: .userInitiated)
     private var searchTask: DispatchWorkItem?
     private var searchCancellation: TextSearchCancellation?
+    private var selectionHighlightTask: DispatchWorkItem?
+    private var selectionHighlightCancellation: TextSearchCancellation?
+    private var selectionHighlightVersion = 0
+    private var selectionHighlightMatches: [SearchMatch] = []
     private var searchVersion = 0
     private var searchReady = false
     private var searchMatches: [SearchMatch] = []
@@ -173,6 +178,8 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     private var statusReadingTrailing: NSLayoutConstraint!
     private var highlightTask: DispatchWorkItem?
     private var recoveryTask: DispatchWorkItem?
+    private var automaticSaveTimer: Timer?
+    private static let automaticSaveInterval: TimeInterval = 5 * 60
     private var generation = 0
     private var shuttingDown = false
     private lazy var workspace = WorkspaceStore(root: dataDirectory)
@@ -243,6 +250,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         win.setFrameAutosaveName("QingyueMainWindow")
         if tabs.isEmpty { newDocument(nil) }
         restoreWorkspace()
+        startAutomaticSaveTimer()
         refreshRecent()
         NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: editorScroll.contentView)
         NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: previewScroll.contentView)
@@ -452,7 +460,11 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         window?.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         AppIconTheme.apply(AppIconTheme.parse(UserDefaults.standard.string(forKey: "iconTheme")))
         root.color = theme.window; sidebar.color = theme.panel; canvas.color = theme.editor
-        menuRow.color = theme.panel; tabRow.color = theme.main; footer.color = theme.panel; toolsContainer.color = theme.main
+        menuRow.color = theme.panel; tabRow.color = theme.main; footer.color = theme.panel
+        // The context actions sit above the editor. Keeping the container on
+        // the editor surface avoids a full-width blue band when a structured
+        // document exposes only a few actions on the leading edge.
+        toolsContainer.color = theme.editor
         for view in [menuRow, header, tabRow, sidebar, toolsContainer, footer] { view.wantsLayer = true; view.layer?.borderColor = theme.border.cgColor; view.layer?.borderWidth = 0.5 }
         windowMenuBar.applyAppearance(foreground: theme.text, background: theme.panel, highlight: theme.hover)
         for popup in [kindPopup, codecPopup, endingPopup, toolbarOptions!, markdownEditOptions!] { popup.applyTheme(theme) }
@@ -884,15 +896,28 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         updateWrap(); refreshTabs(); updateStatus(); scheduleHighlight()
         updateModeControls()
         let anchor = tab.sourceAnchor
+        let needsDeferredRestore = tab.hasWorkspacePosition
         if reading || active?.splitPreview == true { renderReading() }
         window?.contentView?.layoutSubtreeIfNeeded()
-        if reading || tab.hasWorkspacePosition { scrollToSource(anchor); tab.hasWorkspacePosition = false }
+        if reading || needsDeferredRestore { scrollToSource(anchor); tab.hasWorkspacePosition = false }
         else {
             restoringLocation = true
             editorScroll.contentView.scroll(to: tab.scroll); editorScroll.reflectScrolledClipView(editorScroll.contentView)
             restoringLocation = false
         }
-        scheduleSearch(); updateChangeMarks()
+        if needsDeferredRestore {
+            // Workspace restoration can finish before AppKit has laid out the
+            // context toolbar. Reapply the source anchor after that layout so
+            // the first line cannot sit underneath the toolbar on launch.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.active?.file.id == tab.file.id else { return }
+                self.window?.contentView?.layoutSubtreeIfNeeded()
+                self.updateContextToolbar()
+                self.layoutDocumentPanes()
+                self.scrollToSource(anchor)
+            }
+        }
+        scheduleSearch(); scheduleSelectionHighlight(); updateChangeMarks()
         if let path = tab.file.url?.standardizedFileURL.path, let offset = pendingFileOffsets.removeValue(forKey: path) {
             scrollToSource(offset)
             if !reading { editor.setSelectedRange(NSRange(location: min(max(0, offset), editor.string.utf16.count), length: 0)) }
@@ -932,7 +957,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             if !tab.recoverDraft, let path = tab.file.url?.path { var excluded = excludedDraftPaths; excluded.insert(path); excludedDraftPaths = excluded }
             if let url = tab.file.url { remember(url) }
             tab.savedText = tab.file.text; updateChangeMarks()
-            refreshTabs(); updateStatus("已保存"); writeRecovery(); return true
+            refreshTabs(); updateStatus("已保存"); writeRecoveryAndWait(); return true
         } catch TextFileError.externalChange {
             let result = alert("文件已在外部修改", "为避免覆盖其他程序的修改，请选择处理方式。当前编辑内容仍然保留。", buttons: ["另存为", "取消", "覆盖磁盘文件"])
             if result == .alertFirstButtonReturn { return saveCurrent(saveAs: true) }
@@ -944,7 +969,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             tab.file.lineEnding = result == .alertFirstButtonReturn ? .lf : .crlf
             endingPopup.selectItem(at: result == .alertFirstButtonReturn ? 0 : 1)
             // Keep the Save As destination selected earlier.
-            do { try tab.file.save(to: destination, allowOverwrite: overwrite); refreshAutomaticKind(tab); refreshTabs(); updateStatus("已保存"); writeRecovery(); return true }
+            do { try tab.file.save(to: destination, allowOverwrite: overwrite); refreshAutomaticKind(tab); refreshTabs(); updateStatus("已保存"); writeRecoveryAndWait(); return true }
             catch { showError(error); return false }
         } catch { showError(error); return false }
     }
@@ -993,7 +1018,15 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     @discardableResult private func closeTab(_ index: Int) -> Bool {
         guard tabs.indices.contains(index) else { return true }
         selectTab(index)
-        if let file = active?.file, file.isDirty && (!file.text.isEmpty || file.url != nil || file.suggestedName != nil && active?.automaticallyNamed != true) {
+        let tabID = tabs[index].file.id
+        let isUntitledDirty = tabs[index].file.url == nil && tabs[index].file.isDirty
+            && (!tabs[index].file.text.isEmpty || (tabs[index].file.suggestedName != nil && !tabs[index].automaticallyNamed))
+        if isUntitledDirty {
+            if let error = workspace.removeDraftsAndWait(ids: [tabID]) {
+                showError(error)
+                return false
+            }
+        } else if let file = active?.file, file.isDirty && (!file.text.isEmpty || file.url != nil || file.suggestedName != nil && active?.automaticallyNamed != true) {
             let result = alert("保存“\(active!.file.title)”的修改？", "保存会写回本机文件。", buttons: ["保存", "取消", "不保存"])
             if result == .alertSecondButtonReturn { return false }
             if result == .alertFirstButtonReturn && !saveCurrent() { return false }
@@ -1006,12 +1039,13 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         writeRecovery()
         return true
     }
-    private func confirmDocumentsClosure(allowKeep: Bool = false) -> (confirmed: Bool, discarded: Set<UUID>) {
+    private func confirmDocumentsClosure(allowKeep: Bool = false, skipUntitled: Bool = false) -> (confirmed: Bool, discarded: Set<UUID>) {
         stashCurrent()
         var discarded = Set<UUID>()
         for index in tabs.indices where tabs[index].file.isDirty && (!tabs[index].file.text.isEmpty || tabs[index].file.url != nil || tabs[index].file.suggestedName != nil && !tabs[index].automaticallyNamed) {
             selectTab(index)
             let tab = tabs[index]
+            if skipUntitled && tab.file.url == nil { continue }
             let canKeep = allowKeep && recoveryEnabled && tab.recoverDraft
             let choices = canKeep ? ["保存", "取消", "保留草稿", "不保存"] : ["保存", "取消", "不保存"]
             let detail = canKeep ? "可保存原文件，或保留本机草稿供下次恢复。" : "此文档没有启用恢复草稿，退出前请保存或明确放弃修改。"
@@ -1025,7 +1059,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     func confirmQuit() -> Bool {
         if shuttingDown { return true }
         if restoringWorkspace { updateStatus("正在恢复上次会话，请稍候再退出"); return false }
-        let outcome = confirmDocumentsClosure(allowKeep: true)
+        let outcome = confirmDocumentsClosure(allowKeep: true, skipUntitled: recoveryEnabled)
         guard outcome.confirmed else { return false }
         recoveryTask?.cancel()
         if !tabs.isEmpty {
@@ -1034,6 +1068,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             let result = workspace.saveAndWait(session: snapshot.0, drafts: snapshot.1)
             if !result.errors.isEmpty { updateStatus("会话或草稿保存失败"); showPersistenceErrors(result.errors); return false }
         } else { workspace.flush() }
+        automaticSaveTimer?.invalidate(); automaticSaveTimer = nil
         shuttingDown = true
         return true
     }
@@ -1042,7 +1077,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         // Closing the window hides it; the tab workspace stays in memory and
         // is persisted, matching the behavior users expect from editors. The
         // separate Quit command still runs the full save/keep-draft/abandon flow.
-        let outcome = confirmDocumentsClosure()
+        let outcome = confirmDocumentsClosure(skipUntitled: recoveryEnabled)
         guard outcome.confirmed else { return false }
         stashCurrent()
         recoveryTask?.cancel(); searchTask?.cancel(); searchCancellation?.cancel(); searchCancellation = nil; searchVersion += 1
@@ -1109,7 +1144,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         updateChangeMarks()
         if !lineIndexUpdated { ruler.updateLines(editor.string) }
         lineIndexUpdated = false; ruler.needsDisplay = true
-        refreshTabs(); updateStatus(); scheduleHighlight(); scheduleRecovery(); scheduleSearch()
+        refreshTabs(); updateStatus(); scheduleHighlight(); scheduleRecovery(); scheduleSearch(); scheduleSelectionHighlight()
     }
     func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
         guard textView === editor else { return false }
@@ -1119,7 +1154,10 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         }
         return true
     }
-    func textViewDidChangeSelection(_ notification: Notification) { if !changing { updateStatus() } }
+    func textViewDidChangeSelection(_ notification: Notification) {
+        guard !changing else { return }
+        updateStatus(); scheduleSelectionHighlight()
+    }
     @objc private func scrolled() {
         ruler.needsDisplay = true
         if !restoringLocation && liveResizeAnchor == nil { active?.sourceAnchor = currentSourceOffset() }
@@ -1217,6 +1255,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         toolbarCopyButton.isHidden = !md || (!reading && active?.splitPreview != true)
         toolbarOptions.isHidden = !md
         markdownEditOptions.isHidden = !md || reading
+        presentationHint.isHidden = !md
         markdownStateBadge.isHidden = !md || reading; markdownWritingHint.isHidden = !md || reading
         updateMarkdownWritingState()
         returnPositionButton.isEnabled = active?.navigation.isEmpty == false
@@ -1444,7 +1483,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         updateModeControls()
         if reading || active?.splitPreview == true { renderReading() }
         else { tab.releasePresentation(); installedPresentation = nil; preview.textStorage?.setAttributedString(NSAttributedString(string: "")); editor.font = editorFont(); updateWrap(); scheduleHighlight() }
-        scrollToSource(anchor); scheduleSearch()
+        scrollToSource(anchor); scheduleSearch(); scheduleSelectionHighlight()
         window?.makeFirstResponder(reading ? preview : editor); updateStatus()
     }
     private var displayedTextView: NSTextView { reading ? preview : editor }
@@ -1731,11 +1770,53 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         for view in [editor, preview] {
             view.layoutManager?.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: view.string.utf16.count))
         }
-        guard searchVisible, let lm = displayedTextView.layoutManager else { return }
+        guard let lm = displayedTextView.layoutManager else { return }
         let length = displayedTextView.string.utf16.count
+        for match in selectionHighlightMatches.prefix(3000) where match.range.length > 0 && NSMaxRange(match.range) <= length {
+            lm.addTemporaryAttribute(.backgroundColor, value: theme.accent.withAlphaComponent(0.22), forCharacterRange: match.range)
+        }
+        guard searchVisible else { return }
         for match in searchMatches.prefix(3000) where match.range.length > 0 && NSMaxRange(match.range) <= length {
             lm.addTemporaryAttribute(.backgroundColor, value: theme.accent.withAlphaComponent(0.18), forCharacterRange: match.range)
         }
+    }
+
+    private func scheduleSelectionHighlight() {
+        selectionHighlightTask?.cancel(); selectionHighlightCancellation?.cancel()
+        selectionHighlightTask = nil; selectionHighlightCancellation = nil
+        selectionHighlightVersion += 1; selectionHighlightMatches = []; paintSearchMatches()
+        guard let tab = active else { return }
+        let view = displayedTextView
+        let selected = view.selectedRange(); let source = view.string
+        guard selected.length > 0, selected.location >= 0,
+              NSMaxRange(selected) <= source.utf16.count else { return }
+        let query = (source as NSString).substring(with: selected)
+        guard !query.isEmpty, query.utf16.count <= 256,
+              !query.contains("\n"), !query.contains("\r"),
+              query.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { return }
+        let version = selectionHighlightVersion, id = tab.file.id, mode = reading
+        let cancellation = TextSearchCancellation(); selectionHighlightCancellation = cancellation
+        let task = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.searchQueue.async {
+                let result = Result { try TextSearch.matches(in: source, query: query,
+                                                              options: SearchOptions(caseSensitive: true),
+                                                              cancellation: cancellation) }
+                DispatchQueue.main.async {
+                    guard self.selectionHighlightVersion == version,
+                          self.active?.file.id == id, self.reading == mode,
+                          self.displayedTextView.string == source,
+                          self.displayedTextView.selectedRange() == selected else { return }
+                    if case .success(let matches) = result {
+                        self.selectionHighlightMatches = matches.filter { $0.range != selected }
+                    }
+                    self.paintSearchMatches()
+                    if self.selectionHighlightCancellation === cancellation { self.selectionHighlightCancellation = nil }
+                }
+            }
+        }
+        selectionHighlightTask = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: task)
     }
     private func paintAnnotationMatches() {
         for view in [editor, preview] {
@@ -1853,6 +1934,36 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         let task = DispatchWorkItem { [weak self] in self?.writeRecovery() }; recoveryTask = task
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: task)
     }
+
+    private func startAutomaticSaveTimer() {
+        automaticSaveTimer?.invalidate()
+        automaticSaveTimer = Timer.scheduledTimer(withTimeInterval: Self.automaticSaveInterval, repeats: true) { [weak self] _ in
+            self?.automaticSaveUntitledDocuments()
+        }
+    }
+
+    private func automaticSaveUntitledDocuments() {
+        guard recoveryEnabled, !restoringWorkspace, !shuttingDown else { return }
+        stashCurrent()
+        let drafts = tabs.filter { tab in
+            tab.file.url == nil && tab.recoverDraft && tab.file.isDirty
+                && (!tab.file.text.isEmpty || (tab.file.suggestedName != nil && !tab.automaticallyNamed))
+        }.map { $0.file.recoverySnapshot() }
+        guard !drafts.isEmpty else { return }
+        persistenceGeneration += 1
+        let generation = persistenceGeneration
+        workspace.saveDraftsOnly(drafts) { [weak self] result in
+            guard let self, generation == self.persistenceGeneration, !self.shuttingDown else { return }
+            if result.errors.isEmpty { self.lastDraftSave = result.savedAt }
+            else {
+                self.updateStatus("自动保存草稿失败 · 请手动保存")
+                self.statusLeft.toolTip = result.errors.joined(separator: "\n")
+            }
+        }
+    }
+
+    /// Exercises the timer path in tests without waiting five minutes.
+    func automaticSaveUntitledDocumentsForTests() { automaticSaveUntitledDocuments() }
     private func workspaceSnapshot(discarding ids: Set<UUID> = []) -> (WorkspaceSession, [TextFile.RecoverySnapshot]) {
         let visible = tabs.filter { !ids.contains($0.file.id) || $0.file.url != nil }
         let entries = visible.map { tab in
@@ -1874,6 +1985,22 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             guard let self = self, generation == self.persistenceGeneration, !self.shuttingDown else { return }
             if result.errors.isEmpty { self.lastDraftSave = result.savedAt }
             else { self.updateStatus("本机会话/草稿部分保存失败 · 请保存原文件"); self.statusLeft.toolTip = result.errors.joined(separator: "\n") }
+        }
+    }
+
+    /// Explicit saves must finish the session reconciliation before returning:
+    /// the user's chosen file is then the only authoritative copy and the old
+    /// UUID draft is removed in the same serialized store operation.
+    private func writeRecoveryAndWait() {
+        guard !shuttingDown && !restoringWorkspace else { return }
+        stashCurrent()
+        let value = workspaceSnapshot()
+        persistenceGeneration += 1
+        let result = workspace.saveAndWait(session: value.0, drafts: value.1)
+        if result.errors.isEmpty { lastDraftSave = result.savedAt }
+        else {
+            updateStatus("原文件已保存，但临时草稿清理失败")
+            statusLeft.toolTip = result.errors.joined(separator: "\n")
         }
     }
     private func restoreWorkspace() {

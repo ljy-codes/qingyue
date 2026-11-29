@@ -21,7 +21,11 @@ final class WindowsFlowToolbar: NSView {
         var y: CGFloat = 0
         for row in rows {
             let total = row.reduce(CGFloat(0)) { $0 + $1.1 } + CGFloat(max(0, row.count - 1)) * gap
-            var x = max(0, width - total)
+            // Structured/plain documents have no presentation hint; keep their
+            // actions at the leading edge instead of leaving a large empty
+            // blue toolbar region on every launch. Markdown keeps the hint on
+            // the leading side and actions on the trailing side.
+            var x = hints.isEmpty ? 0 : max(0, width - total)
             for (view, desired) in row { view.frame = NSRect(x: x, y: y, width: desired, height: height); x += desired + gap }
             y += height + gap
         }
