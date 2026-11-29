@@ -146,3 +146,73 @@
 - `check-artifact.sh` 通过：0.4.0 / 构建 14，架构 `x86_64 arm64`，签名和 SHA256 校验通过。
 - 已有测试覆盖大文件搜索、进度、取消、@2x 资源和自动保存路径；但自动保存测试把“关闭标签丢弃正文”写成了预期，需要先改产品行为再改测试。
 - 本轮只做评审，未修改代码。
+
+---
+
+# 2026-11-29 更新复核
+
+复核基线：`macos` 分支，0.4.0 / Mac 构建 14；新增提交 `e36868f`、`f090a89`、`c8e4db0`、`69548f9`、`ba20edb`。
+
+## 本轮已改善
+
+- **结构化工具栏空带**：`f090a89` 将 `toolsContainer` 改为编辑器底色，并在 `e36868f` 中隐藏非 Markdown 的 `presentationHint`；布局测试补了一条断言。
+- **启动滚动锚点**：`c8e4db0` 在布局完成后再次 `scrollToSource(anchor)`，避免启动时正文被工具栏遮挡。
+- **选区重复项提示**：`69548f9` 实现选中单词/短片段后异步高亮同文其他相同片段，主选区不变；`UIWorkflowTests` 覆盖高亮出现与清理。
+
+## 仍然未解决的高优先级问题
+
+### P0：关闭未命名脏标签仍会静默丢正文
+
+`ReaderWindow.swift:1018-1024` 仍是原逻辑：未命名且 dirty 的标签直接 `removeDraftsAndWait` 后关闭，不询问保存/保留/取消。`closeAllTabs`、右键关闭也复用该路径。测试仍以“点击标签叉号后必须丢失”为预期。
+
+### P0/P1：排除草稿的未命名文档退出时仍可能丢失
+
+`ReaderWindow.swift:1042-1048` 的 `skipUntitled` 仍只判断 `tab.file.url == nil`，没有判断 `tab.recoverDraft`。全局恢复开启但当前文档排除草稿时，退出/关窗既不提示也不写草稿。
+
+### P1：自动保存与关闭删除竞态仍在
+
+`automaticSaveUntitledDocuments`（`ReaderWindow.swift:1945`）排队 `saveDraftsOnly`，`closeTab` 使用 `removeDraftsAndWait` 删除草稿；`persistenceGeneration` 只过滤 UI 回调，不阻止已排队的写回。已关闭标签的草稿仍可能在关闭后被重新写回，并在下次启动作为孤儿草稿出现。
+
+### P1：AppIcon.icns 仍从 512 PNG 放大
+
+`开发空间/scripts/make-icon.swift:29` 仍使用 `Qingyue-sky.png`，没有优先使用 `Qingyue-sky@2x.png`。新增 @2x 只改善了 Dock 的 `AppIconTheme.load`，Finder/Launchpad 仍是 512 放大。`check-artifact.sh` 只校验 @2x 文件存在，不校验 ICNS 内是否有 1024 槽位。
+
+### P2：`writeRecoveryAndWait` 仍阻塞主线程
+
+`ReaderWindow.swift:1994` 在每次显式保存后同步调用全量 `saveAndWait`；大工作区/大草稿时 ⌘S 可能明显卡顿。
+
+### P2：更新检查仍可能推荐 legacy 构建
+
+`UpdateService.swift:49-60` 在找不到更高语义版本时，会回退到任意 `macos-build-*` 且 build > currentBuild 的发布；对 0.4.0 build14 用户，legacy build15 也会被当作更新。
+
+## 新增功能：选区重复高亮的评审
+
+实现位置：`ReaderWindow.swift:1784-1820`。
+
+### P1：大文档下每次选区变化可能阻塞/抖动
+
+- `scheduleSelectionHighlight` 在 120ms 防抖**之前**就执行 `let source = view.string`，对 50 MiB 文档每次拖选/移动选区都会复制整篇文本。
+- 进入搜索前还会调用 `paintSearchMatches()`，它会遍历 editor/preview，移除整篇文本的临时背景，并重跑 `paintAnnotationMatches()`（最多 500 条批注的锚点修复）。在长文档 + 多批注下，光标移动也会触发明显开销。
+- 建议：防抖后只取选区和必要范围；对超大文档限制或关闭重复提示；把清标记限制在旧标记范围，不要每次清全文。
+
+### P2：单字符/标点选择可能产生大量无意义匹配
+
+- 目前只拒绝空白和换行，不限制最小长度；选中 `e`、`.`、`的` 等常见字符时，最多会生成 100,000 个 `SearchMatch`，最终只绘制前 3,000 个。
+- 选中 `cat` 会高亮 `category`，因为没有全词限制。
+- 建议：至少要求 2–3 个字符；对单字符/标点默认不启用；考虑提供全词匹配开关。
+
+### P2：重复高亮与查找共用队列、可能互相延迟
+
+`searchQueue` 同时承载正式查找和选区重复搜索；选中常见词时，正式 ⌘F 查找可能排在重复搜索之后。建议为选区提示使用独立低优先级队列，或让正式查找优先。
+
+### P2：高亮闪烁与清理时序
+
+每次选区变化先清空旧标记，再异步搜索；快速拖选时会出现“先闪一下旧高亮消失、再重新出现”的视觉抖动。可在旧结果仍有效时保留到新结果到达，或使用更短的防抖。
+
+## 建议顺序
+
+1. 先修关闭未命名标签/排除草稿的静默丢失（P0）。
+2. 修自动保存与删除草稿的竞态。
+3. 修 AppIcon 512 → 1024 ICNS。
+4. 限制选区重复高亮的最小长度和文档规模，避免长文档滞后。
+5. 处理更新检查的 legacy 版本回退和保存时的全量阻塞。
