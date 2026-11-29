@@ -245,6 +245,16 @@ struct UIWorkflowTests {
         savedReader.undoEdit(nil)
         try expect(savedReader.confirmQuit(), "saved-path automatic-save test can quit after undo")
 
+        let savedCloseSupport = directory.appendingPathComponent("saved-close-support", isDirectory: true)
+        let savedCloseReader = ReaderWindow(supportDirectory: savedCloseSupport)
+        let savedCloseWindow = try require(savedCloseReader.window, "saved-file close window exists")
+        savedCloseReader.showWindow(nil); savedCloseWindow.contentView?.layoutSubtreeIfNeeded()
+        try wait("saved-file close workspace ready") { hasEditableSource(in: savedCloseWindow) }
+        savedCloseReader.openURLs([savedURL])
+        try wait("saved-file close opens") { savedCloseWindow.representedURL?.path == savedURL.path }
+        savedCloseReader.closeCurrent(nil)
+        try expect(FileManager.default.fileExists(atPath: savedURL.path), "closing a saved file never deletes the original file")
+
         let discardSupport = directory.appendingPathComponent("automatic-discard-support", isDirectory: true)
         let discardReader = ReaderWindow(supportDirectory: discardSupport)
         let discardWindow = try require(discardReader.window, "automatic discard window exists")
@@ -259,6 +269,18 @@ struct UIWorkflowTests {
         discardReader.closeCurrent(nil)
         try wait("discarded untitled draft is removed") {
             ((try? FileManager.default.contentsOfDirectory(at: discardSupport.appendingPathComponent("Drafts"), includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "json" }.isEmpty
+        }
+
+        let windowSupport = directory.appendingPathComponent("automatic-window-support", isDirectory: true)
+        let windowReader = ReaderWindow(supportDirectory: windowSupport)
+        let windowWindow = try require(windowReader.window, "automatic window-close window exists")
+        windowReader.showWindow(nil); windowWindow.contentView?.layoutSubtreeIfNeeded()
+        try wait("automatic window-close workspace ready") { hasEditableSource(in: windowWindow) }
+        try editor(in: windowWindow).insertText("红色关闭按钮应保留这份草稿", replacementRange: NSRange(location: 0, length: 0))
+        windowWindow.performClose(nil)
+        try wait("window close hides the reader") { !windowWindow.isVisible }
+        try wait("red close writes an untitled draft") {
+            ((try? FileManager.default.contentsOfDirectory(at: windowSupport.appendingPathComponent("Drafts"), includingPropertiesForKeys: nil)) ?? []).contains { $0.pathExtension == "json" }
         }
 
         let quitSupport = directory.appendingPathComponent("automatic-quit-support", isDirectory: true)
