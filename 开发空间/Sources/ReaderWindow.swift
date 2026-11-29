@@ -134,6 +134,10 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     private let searchQueue = DispatchQueue(label: "qingyue.search", qos: .userInitiated)
     private var searchTask: DispatchWorkItem?
     private var searchCancellation: TextSearchCancellation?
+    private var selectionHighlightTask: DispatchWorkItem?
+    private var selectionHighlightCancellation: TextSearchCancellation?
+    private var selectionHighlightVersion = 0
+    private var selectionHighlightMatches: [SearchMatch] = []
     private var searchVersion = 0
     private var searchReady = false
     private var searchMatches: [SearchMatch] = []
@@ -913,7 +917,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
                 self.scrollToSource(anchor)
             }
         }
-        scheduleSearch(); updateChangeMarks()
+        scheduleSearch(); scheduleSelectionHighlight(); updateChangeMarks()
         if let path = tab.file.url?.standardizedFileURL.path, let offset = pendingFileOffsets.removeValue(forKey: path) {
             scrollToSource(offset)
             if !reading { editor.setSelectedRange(NSRange(location: min(max(0, offset), editor.string.utf16.count), length: 0)) }
@@ -1140,7 +1144,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         updateChangeMarks()
         if !lineIndexUpdated { ruler.updateLines(editor.string) }
         lineIndexUpdated = false; ruler.needsDisplay = true
-        refreshTabs(); updateStatus(); scheduleHighlight(); scheduleRecovery(); scheduleSearch()
+        refreshTabs(); updateStatus(); scheduleHighlight(); scheduleRecovery(); scheduleSearch(); scheduleSelectionHighlight()
     }
     func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
         guard textView === editor else { return false }
@@ -1150,7 +1154,10 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         }
         return true
     }
-    func textViewDidChangeSelection(_ notification: Notification) { if !changing { updateStatus() } }
+    func textViewDidChangeSelection(_ notification: Notification) {
+        guard !changing else { return }
+        updateStatus(); scheduleSelectionHighlight()
+    }
     @objc private func scrolled() {
         ruler.needsDisplay = true
         if !restoringLocation && liveResizeAnchor == nil { active?.sourceAnchor = currentSourceOffset() }
@@ -1476,7 +1483,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         updateModeControls()
         if reading || active?.splitPreview == true { renderReading() }
         else { tab.releasePresentation(); installedPresentation = nil; preview.textStorage?.setAttributedString(NSAttributedString(string: "")); editor.font = editorFont(); updateWrap(); scheduleHighlight() }
-        scrollToSource(anchor); scheduleSearch()
+        scrollToSource(anchor); scheduleSearch(); scheduleSelectionHighlight()
         window?.makeFirstResponder(reading ? preview : editor); updateStatus()
     }
     private var displayedTextView: NSTextView { reading ? preview : editor }
@@ -1763,11 +1770,53 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         for view in [editor, preview] {
             view.layoutManager?.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: view.string.utf16.count))
         }
-        guard searchVisible, let lm = displayedTextView.layoutManager else { return }
+        guard let lm = displayedTextView.layoutManager else { return }
         let length = displayedTextView.string.utf16.count
+        for match in selectionHighlightMatches.prefix(3000) where match.range.length > 0 && NSMaxRange(match.range) <= length {
+            lm.addTemporaryAttribute(.backgroundColor, value: theme.accent.withAlphaComponent(0.22), forCharacterRange: match.range)
+        }
+        guard searchVisible else { return }
         for match in searchMatches.prefix(3000) where match.range.length > 0 && NSMaxRange(match.range) <= length {
             lm.addTemporaryAttribute(.backgroundColor, value: theme.accent.withAlphaComponent(0.18), forCharacterRange: match.range)
         }
+    }
+
+    private func scheduleSelectionHighlight() {
+        selectionHighlightTask?.cancel(); selectionHighlightCancellation?.cancel()
+        selectionHighlightTask = nil; selectionHighlightCancellation = nil
+        selectionHighlightVersion += 1; selectionHighlightMatches = []; paintSearchMatches()
+        guard let tab = active else { return }
+        let view = displayedTextView
+        let selected = view.selectedRange(); let source = view.string
+        guard selected.length > 0, selected.location >= 0,
+              NSMaxRange(selected) <= source.utf16.count else { return }
+        let query = (source as NSString).substring(with: selected)
+        guard !query.isEmpty, query.utf16.count <= 256,
+              !query.contains("\n"), !query.contains("\r"),
+              query.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { return }
+        let version = selectionHighlightVersion, id = tab.file.id, mode = reading
+        let cancellation = TextSearchCancellation(); selectionHighlightCancellation = cancellation
+        let task = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.searchQueue.async {
+                let result = Result { try TextSearch.matches(in: source, query: query,
+                                                              options: SearchOptions(caseSensitive: true),
+                                                              cancellation: cancellation) }
+                DispatchQueue.main.async {
+                    guard self.selectionHighlightVersion == version,
+                          self.active?.file.id == id, self.reading == mode,
+                          self.displayedTextView.string == source,
+                          self.displayedTextView.selectedRange() == selected else { return }
+                    if case .success(let matches) = result {
+                        self.selectionHighlightMatches = matches.filter { $0.range != selected }
+                    }
+                    self.paintSearchMatches()
+                    if self.selectionHighlightCancellation === cancellation { self.selectionHighlightCancellation = nil }
+                }
+            }
+        }
+        selectionHighlightTask = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: task)
     }
     private func paintAnnotationMatches() {
         for view in [editor, preview] {

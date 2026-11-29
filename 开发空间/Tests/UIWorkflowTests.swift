@@ -139,6 +139,16 @@ struct UIWorkflowTests {
         _ = try readingView(in: window)
         reader.toggleReading(nil)
         try expect(try editor(in: window).string == markdown, "Markdown can independently return to source mode")
+        let sourceEditor = try editor(in: window)
+        let firstNeedle = (sourceEditor.string as NSString).range(of: "needle")
+        let secondNeedle = (sourceEditor.string as NSString).range(of: "needle", range: NSRange(location: NSMaxRange(firstNeedle), length: sourceEditor.string.utf16.count - NSMaxRange(firstNeedle)))
+        sourceEditor.setSelectedRange(firstNeedle)
+        reader.textViewDidChangeSelection(Notification(name: NSTextView.didChangeSelectionNotification, object: sourceEditor))
+        try wait("selection duplicate highlight") { temporaryBackground(sourceEditor, at: secondNeedle.location) != nil }
+        try expect(sourceEditor.selectedRange() == firstNeedle, "duplicate highlighting keeps the primary selection")
+        sourceEditor.setSelectedRange(NSRange(location: firstNeedle.location, length: 0))
+        reader.textViewDidChangeSelection(Notification(name: NSTextView.didChangeSelectionNotification, object: sourceEditor))
+        try wait("selection duplicate highlight clears") { temporaryBackground(sourceEditor, at: secondNeedle.location) == nil }
         reader.nextTab(nil)
         try expect(window.representedURL?.lastPathComponent == jsonURL.lastPathComponent, "next tab selects structured text")
         _ = try readingView(in: window)
@@ -441,6 +451,9 @@ struct UIWorkflowTests {
         guard selected.location != NSNotFound, selected.location <= source.length,
               selected.length <= source.length - selected.location else { return nil }
         return source.substring(with: selected)
+    }
+    private static func temporaryBackground(_ view: NSTextView, at location: Int) -> Any? {
+        view.layoutManager?.temporaryAttribute(.backgroundColor, atCharacterIndex: location, effectiveRange: nil)
     }
     private static func wait(_ description: String, timeout: TimeInterval = 6, until predicate: () -> Bool) throws {
         let deadline = ProcessInfo.processInfo.systemUptime + timeout
