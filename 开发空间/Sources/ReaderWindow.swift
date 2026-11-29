@@ -1231,6 +1231,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         toolbarCopyButton.isHidden = !md || (!reading && active?.splitPreview != true)
         toolbarOptions.isHidden = !md
         markdownEditOptions.isHidden = !md || reading
+        presentationHint.isHidden = !md
         markdownStateBadge.isHidden = !md || reading; markdownWritingHint.isHidden = !md || reading
         updateMarkdownWritingState()
         returnPositionButton.isEnabled = active?.navigation.isEmpty == false

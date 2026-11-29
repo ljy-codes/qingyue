@@ -146,6 +146,7 @@ struct LayoutParityTests {
         toolButtons = visibleButtons(tools)
         try expect(toolButtons.contains { $0.title == "JSON 结构" } && !toolButtons.contains { $0.title == "分屏编辑" }, "JSON receives structure controls instead of Markdown controls")
         try expect(!toolButtons.contains { $0.title == "复制全文（含图片）" }, "JSON does not expose the Markdown copy shortcut")
+        try expect(!descendants(tools).compactMap { $0 as? NSTextField }.contains { !$0.isHiddenOrHasHiddenAncestor && $0.stringValue.isEmpty }, "structured documents hide the empty presentation hint")
         for width: CGFloat in [820, 1120] {
             window.setContentSize(NSSize(width: width, height: 700))
             root.layoutSubtreeIfNeeded()
