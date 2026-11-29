@@ -31,15 +31,15 @@
 
 ## 结果记录
 
-执行日期：2026-11-22。执行环境：Intel Mac，macOS 13 SDK，Swift 命令行工具；交付包按 universal 目标构建。
+执行日期：2026-11-29。执行环境：Intel Mac，macOS 13 SDK，Swift 命令行工具；交付包按 universal 目标构建。
 
 构建产物 SHA256（交付目录内 `SHA256SUMS.txt`）：
 
 ```text
-902ed1ac0d32a5621927e45403c7a2ff59cb91dd666ea47a08c7c2afcb0e16df  轻阅.app/Contents/MacOS/LightReader
+511dbd254897d120d63a7f2c11860ade0e6e345235dac6ee52c960e49ce3b7ea  轻阅.app/Contents/MacOS/LightReader
 6e2e3be658d7a9b0427dc0ea77f227c45a619a382f8fa2c6aac4275bfcea5d19  轻阅.app/Contents/Info.plist
 998884b9da9c6c4e77118dd88656c3669e90a5ce9617ba68b92aa7859697da83  轻阅.app/Contents/Resources/AppIcon.icns
-2a88e56a3a7e8f24ad1cfba945299e7fd965cf7a3915d647a003b7f52d1ce48e  使用说明.md
+0618a0be674637a4a351bb084e4acf393d522487d3b81e007a21953ab82b336b  使用说明.md
 ```
 
 失败或延期项应记录复现命令、日志位置和后续负责人；不要用手工截图或历史构建结果代替本构建的检查结果。
