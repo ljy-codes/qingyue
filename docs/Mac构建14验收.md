@@ -7,6 +7,7 @@
 ## 自动检查
 
 - [x] `bash 开发空间/scripts/test.sh`：完整单元和 UI 流程测试通过；TextSearch 1050、UIWorkflow 94、WorkspaceStore 102、MacParity 33、AppearanceParity 77、LayoutParity 117 等均通过。
+- [x] 结构化文档工具栏回归：LayoutParity 119 项通过，JSON/TXT 启动不再显示空的蓝色工具栏区域。
 - [x] `bash 开发空间/scripts/build.sh`：生成 `交付产品/轻阅-macOS-0.4.0/轻阅.app`、SHA256 文件和 ZIP。
 - [x] `bash 开发空间/scripts/check-artifact.sh`：版本、构建号、universal（x86_64 + arm64）架构、签名、校验和、四套 1024px 图标和 ZIP 内容全部通过。
 - [x] `git diff --check`：无空白错误。

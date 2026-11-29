@@ -456,7 +456,11 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         window?.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         AppIconTheme.apply(AppIconTheme.parse(UserDefaults.standard.string(forKey: "iconTheme")))
         root.color = theme.window; sidebar.color = theme.panel; canvas.color = theme.editor
-        menuRow.color = theme.panel; tabRow.color = theme.main; footer.color = theme.panel; toolsContainer.color = theme.main
+        menuRow.color = theme.panel; tabRow.color = theme.main; footer.color = theme.panel
+        // The context actions sit above the editor. Keeping the container on
+        // the editor surface avoids a full-width blue band when a structured
+        // document exposes only a few actions on the leading edge.
+        toolsContainer.color = theme.editor
         for view in [menuRow, header, tabRow, sidebar, toolsContainer, footer] { view.wantsLayer = true; view.layer?.borderColor = theme.border.cgColor; view.layer?.borderWidth = 0.5 }
         windowMenuBar.applyAppearance(foreground: theme.text, background: theme.panel, highlight: theme.hover)
         for popup in [kindPopup, codecPopup, endingPopup, toolbarOptions!, markdownEditOptions!] { popup.applyTheme(theme) }
