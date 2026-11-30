@@ -31,7 +31,6 @@
 - [Mac 构建 14 验收](docs/Mac构建14验收.md)
 - [Mac 0.4.0 新功能评审（2026-11-29）](docs/Mac0.4.0新功能评审-2026-11-29.md)
 - [Mac / Windows 功能对照](docs/功能对照表.md)
-- [Windows 完整实现交接清单](docs/Windows完整实现交接清单.md)
 - [跨平台版本与功能对齐规则](docs/跨平台版本与功能对齐规则.md)
 - [Windows 完整实现交接清单](docs/Windows完整实现交接清单.md)
 - [GitHub 与本地整理记录](docs/GitHub与本地整理记录.md)
