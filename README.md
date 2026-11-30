@@ -33,6 +33,7 @@
 - [Mac / Windows 功能对照](docs/功能对照表.md)
 - [Windows 完整实现交接清单](docs/Windows完整实现交接清单.md)
 - [跨平台版本与功能对齐规则](docs/跨平台版本与功能对齐规则.md)
+- [Windows 完整实现交接清单](docs/Windows完整实现交接清单.md)
 - [GitHub 与本地整理记录](docs/GitHub与本地整理记录.md)
 - [Mac 使用说明](操作指导/使用说明.md)
 - [Windows 使用说明](操作指导/Windows使用说明.md)
