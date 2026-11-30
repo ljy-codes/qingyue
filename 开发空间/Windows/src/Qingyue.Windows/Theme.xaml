@@ -22,6 +22,8 @@
   <SolidColorBrush x:Key="SavedBrush" Color="#7BDEB3"/>
   <SolidColorBrush x:Key="SearchHighlightBrush" Color="#80F2C14D"/>
   <SolidColorBrush x:Key="SearchHighlightBorderBrush" Color="#D5E1A128"/>
+  <SolidColorBrush x:Key="DuplicateHighlightBrush" Color="#6059C4B4"/>
+  <SolidColorBrush x:Key="DuplicateHighlightBorderBrush" Color="#A059C4B4"/>
   <SolidColorBrush x:Key="AnnotationAmberBrush" Color="#B8792E"/>
   <SolidColorBrush x:Key="AnnotationBlueBrush" Color="#4F8CC9"/>
   <SolidColorBrush x:Key="AnnotationGreenBrush" Color="#4C9B73"/>

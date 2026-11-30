@@ -87,6 +87,84 @@ public static class ReadingClipboard
         return data;
     }
 
+    /// <summary>
+    /// Publishes a detached clipboard snapshot. WPF can keep stream-backed data
+    /// alive only for the lifetime of the source object in some clipboard
+    /// providers, so the published object owns fresh streams and frozen images.
+    /// A text-only retry keeps the system clipboard usable if a native format is
+    /// rejected by the current clipboard broker.
+    /// </summary>
+    public static bool SetSystemClipboard(DataObject source, out string? degradationReason)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        source.GetData(DataFormats.UnicodeText, false);
+        DataObject detached = DetachClipboardData(source);
+        Exception? publishFailure = null;
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                Clipboard.SetDataObject(detached, true);
+                if (ClipboardContainsText()) { degradationReason = null; return true; }
+            }
+            catch (Exception error) when (error is ExternalException or InvalidOperationException
+                or System.Security.SecurityException)
+            {
+                publishFailure = error;
+            }
+            Thread.Sleep(30);
+        }
+
+        string text = source.GetData(DataFormats.UnicodeText, false) as string
+            ?? source.GetData(DataFormats.Text, false) as string
+            ?? "";
+        var fallback = TextData(text);
+        Clipboard.SetDataObject(fallback, true);
+        if (!ClipboardContainsText())
+            throw new ExternalException("系统剪贴板未接受复制内容。", publishFailure);
+        degradationReason = "系统剪贴板未保留富文本，已降级为纯文本。";
+        return false;
+    }
+
+    private static DataObject DetachClipboardData(IDataObject source)
+    {
+        var detached = new DataObject();
+        CopyString(DataFormats.UnicodeText);
+        CopyString(DataFormats.Text);
+        CopyString(DataFormats.Rtf);
+        CopyString(DataFormats.Html);
+        if (source.GetData(DataFormats.XamlPackage, false) is MemoryStream package)
+        {
+            var copy = new MemoryStream(package.ToArray(), writable: false);
+            copy.Position = 0;
+            detached.SetData(DataFormats.XamlPackage, copy, false);
+        }
+        if (source.GetData(DataFormats.Bitmap, false) is BitmapSource bitmap)
+            detached.SetData(DataFormats.Bitmap, FreezeBitmap(bitmap), false);
+        return detached;
+
+        void CopyString(string format)
+        {
+            if (source.GetData(format, false) is string value)
+                detached.SetData(format, value, false);
+        }
+    }
+
+    private static bool ClipboardContainsText()
+    {
+        try
+        {
+            IDataObject? current = Clipboard.GetDataObject();
+            return current?.GetDataPresent(DataFormats.UnicodeText, false) == true ||
+                current?.GetDataPresent(DataFormats.Text, false) == true;
+        }
+        catch (Exception error) when (error is ExternalException or InvalidOperationException
+            or System.Security.SecurityException)
+        {
+            return false;
+        }
+    }
+
     public static ReadingClipboardResult? CreateCurrentCodeBlockData(RichTextBox preview) =>
         CreateCurrentBlockData(preview, code: true);
 
@@ -259,7 +337,8 @@ public static class ReadingClipboard
                     if (result.DegradationReason is { Length: > 0 } reason)
                     {
                         e.CancelCommand();
-                        Clipboard.SetDataObject(result.Data, true);
+                        string? ignoredDegradation;
+                        SetSystemClipboard(result.Data, out ignoredDegradation);
                         registration.Report?.Invoke(reason);
                         return;
                     }

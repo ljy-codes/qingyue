@@ -10,6 +10,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Qingyue.Core;
 
 namespace Qingyue.Windows;
@@ -489,6 +490,14 @@ internal sealed class MarkdownImages
                         if (!closed) break;
                         continue;
                     }
+                    if (source[i] == '<' && TryParseHtmlImage(source, i, lineEnd,
+                        out int htmlEnd, out string htmlAlt, out string htmlTarget))
+                    {
+                        references.Add(ProjectReferenceImage(i, htmlEnd, htmlAlt, htmlTarget));
+                        copied = htmlEnd;
+                        i = htmlEnd - 1;
+                        continue;
+                    }
                     if (source[i] != '!' || i + 1 >= lineEnd || source[i + 1] != '[') continue;
                     int altEnd = i + 2;
                     while (altEnd < lineEnd && source[altEnd] != ']')
@@ -591,6 +600,100 @@ internal sealed class MarkdownImages
         return new(projected.ToString(), references);
     }
 
+    private static bool TryParseHtmlImage(string source, int start, int lineEnd,
+        out int end, out string alt, out string target)
+    {
+        end = 0;
+        alt = "";
+        target = "";
+        if (start + 4 > lineEnd || !source.AsSpan(start + 1, 3).Equals("img", StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (start + 4 < lineEnd && !char.IsWhiteSpace(source[start + 4]) &&
+            source[start + 4] is not '/' and not '>')
+            return false;
+
+        int close = start + 4;
+        char quote = '\0';
+        for (; close < lineEnd; close++)
+        {
+            char value = source[close];
+            if (quote != '\0')
+            {
+                if (value == quote) quote = '\0';
+                continue;
+            }
+            if (value is '\'' or '"') { quote = value; continue; }
+            if (value == '>') break;
+        }
+        if (close >= lineEnd || quote != '\0') return false;
+
+        string? sourceValue = null;
+        int cursor = start + 4;
+        while (cursor < close)
+        {
+            while (cursor < close && char.IsWhiteSpace(source[cursor])) cursor++;
+            if (cursor >= close || source[cursor] == '/')
+            {
+                cursor++;
+                continue;
+            }
+
+            int nameStart = cursor;
+            while (cursor < close && (char.IsLetterOrDigit(source[cursor]) ||
+                source[cursor] is ':' or '_' or '-')) cursor++;
+            if (cursor == nameStart) return false;
+            string name = source[nameStart..cursor];
+            while (cursor < close && char.IsWhiteSpace(source[cursor])) cursor++;
+            if (cursor >= close || source[cursor] != '=') return false;
+            cursor++;
+            while (cursor < close && char.IsWhiteSpace(source[cursor])) cursor++;
+            if (cursor >= close) return false;
+
+            string value;
+            if (source[cursor] is '\'' or '"')
+            {
+                char valueQuote = source[cursor++];
+                int valueStart = cursor;
+                while (cursor < close && source[cursor] != valueQuote) cursor++;
+                if (cursor >= close) return false;
+                value = source[valueStart..cursor];
+                cursor++;
+            }
+            else
+            {
+                int valueStart = cursor;
+                while (cursor < close && !char.IsWhiteSpace(source[cursor]) && source[cursor] != '/') cursor++;
+                if (cursor == valueStart) return false;
+                value = source[valueStart..cursor];
+            }
+
+            if (name.Equals("src", StringComparison.OrdinalIgnoreCase))
+            {
+                if (sourceValue is not null) return false;
+                sourceValue = value;
+            }
+            else if (name.Equals("alt", StringComparison.OrdinalIgnoreCase))
+            {
+                if (alt.Length > 0) return false;
+                alt = value;
+            }
+            else
+            {
+                // Keep the HTML surface deliberately small. In particular, event
+                // attributes, style, href and arbitrary namespaces never enter the
+                // image loader.
+                return false;
+            }
+        }
+
+        if (sourceValue is null) return false;
+        target = System.Net.WebUtility.HtmlDecode(sourceValue).Trim();
+        alt = System.Net.WebUtility.HtmlDecode(alt);
+        if (target.Length == 0 || target.Length > 32767) return false;
+        end = close + 1;
+        return true;
+    }
+
     internal static bool IsRemote(string target)
     {
         if (target.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return false;
@@ -642,7 +745,7 @@ internal static class MarkdownImageLoader
 {
     private sealed class ImageSourceException(string message) : Exception(message);
     private sealed record ImageInput(
-        string? Path, byte[]? InlineBytes, long SourceLength, long LastWriteUtcTicks);
+        string? Path, byte[]? InlineBytes, long SourceLength, long LastWriteUtcTicks, bool IsSvg);
     internal const int MaximumBytes = 8 * 1024 * 1024;
     internal const int MaximumDecodedPngBytes = 32 * 1024 * 1024;
     internal const long MaximumPixels = 16_000_000;
@@ -652,6 +755,7 @@ internal static class MarkdownImageLoader
     internal static async Task<MarkdownImageResult> LoadAsync(string target, string? sourcePath,
         MarkdownImageBudget budget, CancellationToken cancellation)
     {
+        Dispatcher dispatcher = Dispatcher.FromThread(Thread.CurrentThread) ?? Dispatcher.CurrentDispatcher;
         ImageInput input;
         try { input = await Task.Run(() => PrepareInput(target, sourcePath), cancellation).ConfigureAwait(false); }
         catch (OperationCanceledException) { throw; }
@@ -661,6 +765,9 @@ internal static class MarkdownImageLoader
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException or
             FormatException or ArgumentException or OverflowException)
         { return new(null, "图片缺失、损坏或无法读取"); }
+
+        if (input.IsSvg)
+            return await LoadSvgAsync(input, budget, cancellation, dispatcher).ConfigureAwait(false);
 
         await DecodeSlots.WaitAsync(cancellation).ConfigureAwait(false);
         try
@@ -747,20 +854,45 @@ internal static class MarkdownImageLoader
     {
         if (target.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
         {
-            const string header = "data:image/png;base64,";
-            const string invalid = "仅支持有界的内嵌 PNG。";
-            if (!target.StartsWith(header, StringComparison.OrdinalIgnoreCase) ||
-                Encoding.UTF8.GetByteCount(target) > MaximumBytes * 4 / 3 + 128)
-                throw new ImageSourceException(invalid);
-            byte[] bytes = DecodeEmbeddedPng(target[header.Length..]);
-            return new ImageInput(null, bytes, 0, 0);
+            const string pngHeader = "data:image/png;base64,";
+            const string svgHeader = "data:image/svg+xml;base64,";
+            const string svgPlainHeader = "data:image/svg+xml,";
+            if (target.StartsWith(pngHeader, StringComparison.OrdinalIgnoreCase))
+            {
+                if (Encoding.UTF8.GetByteCount(target) > MaximumBytes * 4 / 3 + 128)
+                    throw new ImageSourceException("仅支持有界的内嵌 PNG。");
+                byte[] bytes = DecodeEmbeddedPng(target[pngHeader.Length..]);
+                return new ImageInput(null, bytes, bytes.Length, 0, false);
+            }
+            if (target.StartsWith(svgHeader, StringComparison.OrdinalIgnoreCase))
+            {
+                int maximumChars = SafeSvgRenderer.MaximumBytes * 4 / 3 + 128;
+                if (Encoding.UTF8.GetByteCount(target) > maximumChars)
+                    throw new ImageSourceException("SVG 超过 2 MiB 上限");
+                byte[] bytes = DecodeEmbeddedBase64(target[svgHeader.Length..], "SVG");
+                if (bytes.Length > SafeSvgRenderer.MaximumBytes)
+                    throw new ImageSourceException("SVG 超过 2 MiB 上限");
+                return new ImageInput(null, bytes, bytes.Length, 0, true);
+            }
+            if (target.StartsWith(svgPlainHeader, StringComparison.OrdinalIgnoreCase))
+            {
+                string encoded = target[svgPlainHeader.Length..];
+                byte[] bytes;
+                try { bytes = Encoding.UTF8.GetBytes(Uri.UnescapeDataString(encoded)); }
+                catch (UriFormatException) { throw new ImageSourceException("SVG 数据无效"); }
+                if (bytes.Length > SafeSvgRenderer.MaximumBytes)
+                    throw new ImageSourceException("SVG 超过 2 MiB 上限");
+                return new ImageInput(null, bytes, bytes.Length, 0, true);
+            }
+            throw new ImageSourceException("仅支持有界的内嵌 PNG 或 SVG。");
         }
 
         string path = LocalPath(target, sourcePath);
         var info = new FileInfo(path);
         if (!info.Exists) throw new FileNotFoundException(path);
         if (info.Length > MaximumBytes) throw new ImageSourceException("图片超过 8 MiB 上限");
-        return new ImageInput(path, null, info.Length, info.LastWriteTimeUtc.Ticks);
+        return new ImageInput(path, null, info.Length, info.LastWriteTimeUtc.Ticks,
+            Path.GetExtension(path).Equals(".svg", StringComparison.OrdinalIgnoreCase));
     }
 
     private static byte[] DecodeEmbeddedPng(string encoded)
@@ -782,6 +914,72 @@ internal static class MarkdownImageLoader
         if (!bytes.AsSpan().StartsWith(signature))
             throw new ImageSourceException("仅支持有界的内嵌 PNG。");
         return bytes;
+    }
+
+    private static byte[] DecodeEmbeddedBase64(string encoded, string kind)
+    {
+        var filtered = new StringBuilder(encoded.Length);
+        foreach (char value in encoded)
+            if (value is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '+' or '/' or '=')
+                filtered.Append(value);
+        while (filtered.Length > 0 && filtered[^1] == '=') filtered.Length--;
+        int padding = (4 - filtered.Length % 4) % 4;
+        if (padding > 0) filtered.Append('=', padding);
+        try { return Convert.FromBase64String(filtered.ToString()); }
+        catch (FormatException) { throw new ImageSourceException(kind + " 数据无效"); }
+    }
+
+    private static async Task<MarkdownImageResult> LoadSvgAsync(ImageInput input,
+        MarkdownImageBudget budget, CancellationToken cancellation, Dispatcher dispatcher)
+    {
+        try
+        {
+            cancellation.ThrowIfCancellationRequested();
+            byte[] bytes = input.InlineBytes ?? await ReadFileAsync(input.Path!, cancellation).ConfigureAwait(false);
+            if (bytes.Length > SafeSvgRenderer.MaximumBytes)
+                return new(null, "SVG 超过 2 MiB 上限");
+            if (input.Path is not null)
+            {
+                var info = new FileInfo(input.Path);
+                if (!info.Exists || info.Length != input.SourceLength ||
+                    info.LastWriteTimeUtc.Ticks != input.LastWriteUtcTicks)
+                    return new(null, "图片读取期间发生变化，请刷新预览");
+            }
+
+            var cacheKey = MarkdownImageCacheKey.FromBytes(bytes);
+            if (MarkdownImageCache.TryGet(cacheKey, out var cached))
+            {
+                if (!budget.Reserve(cached.SourceBytes, cached.OriginalPixels))
+                    return new(null, "本篇图片总量超过上限（32 MiB / 4800 万原图像素）");
+                return new MarkdownImageResult(cached.Bitmap, null, cached.DecodedPng,
+                    () => budget.Release(cached.SourceBytes, cached.OriginalPixels));
+            }
+
+            SafeSvgRenderResult rendered = await dispatcher.InvokeAsync(
+                () => SafeSvgRenderer.Render(bytes), DispatcherPriority.Background).Task.ConfigureAwait(false);
+            long originalPixels = (long)rendered.Width * rendered.Height;
+            if (!budget.Reserve(bytes.Length, originalPixels))
+                return new(null, "本篇图片总量超过上限（32 MiB / 4800 万原图像素）");
+            bool success = false;
+            try
+            {
+                MarkdownImageCache.Add(cacheKey, new MarkdownImageCacheEntry(
+                    rendered.Bitmap, rendered.Png, bytes.Length, originalPixels, originalPixels,
+                    rendered.Png.Length + originalPixels * 4));
+                success = true;
+                return new MarkdownImageResult(rendered.Bitmap, null, rendered.Png,
+                    () => budget.Release(bytes.Length, originalPixels));
+            }
+            finally { if (!success) budget.Release(bytes.Length, originalPixels); }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (SafeSvgRenderer.SafeSvgException error) { return new(null, error.Message); }
+        catch (FileNotFoundException) { return new(null, "找不到图片文件"); }
+        catch (DirectoryNotFoundException) { return new(null, "找不到图片目录"); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+            SecurityException or FormatException or ArgumentException or OverflowException or
+            InvalidOperationException or COMException)
+        { return new(null, "SVG 缺失、损坏或无法读取"); }
     }
 
     private static async Task<byte[]> ReadFileAsync(string path, CancellationToken cancellation)

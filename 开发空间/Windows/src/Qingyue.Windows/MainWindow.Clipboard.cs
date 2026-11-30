@@ -36,8 +36,9 @@ public partial class MainWindow
                 throw new InvalidOperationException("请先打开 Markdown 文档。");
             DataObject data = markdown ? ReadingClipboard.CreateMarkdownData(tab.File.Text)
                 : ReadingClipboard.CreatePlainTextData(ReadingSharingPreview(tab));
-            Clipboard.SetDataObject(data, true);
-            StatusText.Text = markdown ? "已复制原始 Markdown 全文。" : "已复制阅读纯文本全文。";
+            bool rich = ReadingClipboard.SetSystemClipboard(data, out string? degradation);
+            StatusText.Text = (markdown ? "已复制原始 Markdown 全文。" : "已复制阅读纯文本全文。") +
+                (rich ? "" : " " + degradation);
         }
         catch (Exception ex) when (SharingFailure(ex)) { StatusText.Text = "复制未完成：" + ex.Message; }
     }
@@ -52,8 +53,9 @@ public partial class MainWindow
             var preview = ReadingSharingPreview(tab);
             var result = code ? ReadingClipboard.CreateCurrentCodeBlockData(preview) : ReadingClipboard.CreateCurrentTableData(preview);
             if (result is null) throw new IOException("请将光标或选区放在同一个目标块内；内容仍须满足复制上限。");
-            Clipboard.SetDataObject(result.Data, true);
-            StatusText.Text = SharingComplete(code ? "已复制当前代码块" : "已复制当前表格", result);
+            bool rich = ReadingClipboard.SetSystemClipboard(result.Data, out string? degradation);
+            StatusText.Text = SharingComplete(code ? "已复制当前代码块" : "已复制当前表格", result) +
+                (rich ? "" : " " + degradation);
         }
         catch (Exception ex) when (SharingFailure(ex)) { StatusText.Text = "复制未完成：" + ex.Message; }
     }
@@ -133,8 +135,9 @@ public partial class MainWindow
                 var result = ReadingClipboard.CreateFullDocumentData(preview)
                     ?? throw new IOException("内容超过安全复制预算或无法序列化。可选择部分内容复制。");
                 token.ThrowIfCancellationRequested();
-                Clipboard.SetDataObject(result.Data, true);
-                StatusText.Text = SharingComplete("已复制全文，可粘贴到支持富文本的应用", result);
+                bool rich = ReadingClipboard.SetSystemClipboard(result.Data, out string? degradation);
+                StatusText.Text = SharingComplete("已复制全文，可粘贴到支持富文本的应用", result) +
+                    (rich ? "" : " " + degradation);
             }
         }
         catch (OperationCanceledException) { StatusText.Text = export ? "已取消 HTML 导出。" : "已取消全文复制。"; }

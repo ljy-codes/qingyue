@@ -5,9 +5,9 @@
 ## 当前版本
 
 - 产品版本：`0.19.0`
-- Windows 构建：`1`
-- 文件版本：`0.19.0.1`
-- InformationalVersion：`0.19.0+windows-build.1`
+- Windows 构建：`2`
+- 文件版本：`0.19.0.2`
+- InformationalVersion：`0.19.0+windows-build.2`
 - 目标：Windows 10 22H2 / Windows 11 x64
 
 Windows 0.19.0 已按 Mac 0.4.0 的用户功能契约完成对齐。功能矩阵与验证边界见[功能对照表](../../docs/功能对照表.md)。

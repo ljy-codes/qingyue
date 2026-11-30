@@ -438,7 +438,7 @@ internal static class ParityBehaviorChecks
             .GetMethod("VersionCaption", BindingFlags.Static | BindingFlags.NonPublic)?
             .Invoke(null, null) ?? "");
         var version = typeof(MainWindow).Assembly.GetName().Version ?? new Version(0, 0, 0);
-        check(caption == $"{version.Major}.{version.Minor}.{version.Build} · Windows 构建 1",
+        check(caption == $"{version.Major}.{version.Minor}.{version.Build} · Windows 构建 2",
             "帮助与关于窗口版本动态读取程序集版本");
     }
 

@@ -4,6 +4,7 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -47,6 +48,7 @@ internal static partial class Program
         Directory.CreateDirectory(FixtureDirectory);
         File.WriteAllBytes(Path.Combine(FixtureDirectory, "本地 图 (1).png"), Png);
         Test("embedded PNG becomes a real frozen WPF bitmap", Embedded);
+        Test("whitelisted HTML images support PNG and safe inline SVG", HtmlImages);
         Test("repeated image loads reuse the frozen bitmap cache", CacheReuse);
         Test("decoded image cache keeps at most 32 entries", CacheCountLimit);
         Test("decoded image cache trims to 24 MiB cost", CacheCostLimit);
@@ -117,6 +119,48 @@ internal static partial class Program
         Check(bitmap.IsFrozen && bitmap.PixelWidth == 640 && bitmap.PixelHeight == 320,
             "位图必须解码、冻结并保留尺寸");
         Check(!Text(preview.Document).Contains("base64,"), "Base64 不应显示为正文");
+    }
+
+    private static void HtmlImages()
+    {
+        const string svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"6\">" +
+            "<rect width=\"8\" height=\"6\" fill=\"#59c4b4\"/></svg>";
+        string svgUri = "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg));
+        string source = "<img src=\"" + DataUri + "\" alt=\"PNG内嵌\">\n\n" +
+            "<img src='" + svgUri + "' alt='SVG内嵌'>\n\n" +
+            "`<img src=\"" + DataUri + "\">`\n\n" +
+            "```html\n<img src=\"" + DataUri + "\">\n```";
+        var preview = new MarkdownPreview(source, 16, 680);
+        var images = Images(preview.Document).ToArray();
+        Check(images.Length == 2, "HTML 图片白名单错误解析了代码内容");
+        Activate(preview.Document);
+        PumpUntil(() => images.All(image => image.Source is not null), "HTML PNG/SVG 图片未完成");
+        Check(images.All(image => image.Source is BitmapImage { IsFrozen: true }),
+            "HTML PNG/SVG 没有转换为可复制的冻结 BitmapImage");
+        Check(images[1].Source is BitmapSource { PixelWidth: 8, PixelHeight: 6 },
+            "内嵌 SVG 的安全栅格尺寸不正确");
+        string visible = Text(preview.Document);
+        Check(visible.Contains("[图片：PNG内嵌]", StringComparison.Ordinal) &&
+            visible.Contains("[图片：SVG内嵌]", StringComparison.Ordinal),
+            "HTML 图片数据泄漏为正文或图注缺失");
+        Check(visible.Contains("<img src=\"" + DataUri + "\">", StringComparison.Ordinal),
+            "代码中的 HTML 图片没有按字面保留");
+
+        string unsafeSvg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"6\">" +
+            "<script>alert(1)</script></svg>";
+        string unsafeSource = "<img src=\"data:image/svg+xml;base64," +
+            Convert.ToBase64String(Encoding.UTF8.GetBytes(unsafeSvg)) + "\">";
+        var unsafePreview = new MarkdownPreview(unsafeSource, 16, 680);
+        var unsafeImage = Images(unsafePreview.Document).Single();
+        Activate(unsafePreview.Document);
+        PumpUntil(() => Status(unsafePreview.Document).Any(text => text.Contains("不支持的元素")),
+            "不安全 SVG 没有明确拒绝原因");
+        Check(unsafeImage.Source is null, "不安全 SVG 仍然生成了位图");
+
+        string eventSource = "<img src=\"" + DataUri + "\" onerror=\"alert(1)\">";
+        var eventPreview = new MarkdownPreview(eventSource, 16, 680);
+        Check(!Images(eventPreview.Document).Any() && Text(eventPreview.Document).Contains("onerror"),
+            "事件属性 HTML 没有作为字面量保留");
     }
 
     private static void CacheReuse()
@@ -419,7 +463,9 @@ internal static partial class Program
             (Target: "损坏.png", Path: (string?)SourcePath, Reason: "损坏"),
             (Target: "本地 图 (1).png", Path: (string?)null, Reason: "文档路径"),
             (Target: "data:image/png;base64,!!!", Path: (string?)null, Reason: "仅支持有界"),
-            (Target: "data:image/svg+xml;base64,PHN2Zy8+", Path: (string?)null, Reason: "仅支持")
+            (Target: "data:image/svg+xml;base64," +
+                "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxzY3JpcHQ+eD" +
+                "wvc2NyaXB0Pjwvc3ZnPg==", Path: (string?)null, Reason: "不支持的元素")
         })
         {
             var preview = new MarkdownPreview("![错误图](" + item.Target + ")\n\n后文保留", 16, 680, item.Path);

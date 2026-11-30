@@ -11,6 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Qingyue.$(Suite)Tests/*.cs" Link="Regression/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Qingyue.Windows/SafeSvg.cs" Link="Production/SafeSvg.cs" />
     <Compile Include="../../src/Qingyue.Windows/ReadingRenderer*.cs" Link="Production/%(Filename)%(Extension)" />
     <Compile Include="../../src/Qingyue.Windows/MarkdownPreview.cs" Link="Production/MarkdownPreview.cs" />
     <Compile Include="../../src/Qingyue.Windows/RichDocumentMap.cs" Link="Production/RichDocumentMap.cs" />

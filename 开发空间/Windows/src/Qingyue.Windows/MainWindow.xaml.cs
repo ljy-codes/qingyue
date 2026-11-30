@@ -229,6 +229,7 @@ public partial class MainWindow : Window
             {
                 OutlineList.ItemsSource = null;
                 RefreshStatus(); RefreshLocation(); QueueSearch(); QueueOutline(tab);
+                QueueDuplicateHighlights(tab);
             }
             SchedulePersist();
         };
@@ -237,6 +238,7 @@ public partial class MainWindow : Window
             if (CurrentTab == tab)
             {
                 RefreshLocation(); RefreshAnnotationHighlights(); RefreshMarkdownWriting();
+                QueueDuplicateHighlights(tab);
                 if (tab.Editor.IsKeyboardFocusWithin) QueueMarkdownLocate(tab, true);
             }
         };
@@ -248,7 +250,11 @@ public partial class MainWindow : Window
         {
             preview.SelectionChanged += (_, _) =>
             {
-                if (CurrentTab == tab) { RefreshLocation(); RefreshAnnotationHighlights(); }
+                if (CurrentTab == tab)
+                {
+                    RefreshLocation(); RefreshAnnotationHighlights();
+                    QueueDuplicateHighlights(tab);
+                }
             };
             preview.Loaded += (_, _) =>
             {
@@ -258,7 +264,11 @@ public partial class MainWindow : Window
                     && ReferenceEquals(DocumentHost.Content, preview))
                     preview.Focus();
             };
-            preview.SizeChanged += (_, _) => { UpdateReadingWidth(tab); RefreshAnnotationHighlights(); };
+            preview.SizeChanged += (_, _) =>
+            {
+                UpdateReadingWidth(tab); RefreshAnnotationHighlights();
+                QueueDuplicateHighlights(tab);
+            };
             AttachReadingNavigation(tab, preview);
             ReadingClipboard.Attach(preview, () => tab.Kind == TextKind.Markdown && tab.IsReading,
                 reason => StatusText.Text = "复制已降级：" + reason,
@@ -335,6 +345,7 @@ public partial class MainWindow : Window
         RefreshAnnotationHighlights();
         RefreshLocation();
         QueueSearch();
+        QueueDuplicateHighlights(tab);
         SchedulePersist();
         RefreshMenuState();
     }
