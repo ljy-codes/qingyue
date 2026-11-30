@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -19,6 +20,7 @@ internal static class ParityBehaviorChecks
         await CheckAnnotationPanelOrder(root, check);
         await CheckWorkspaceParity(root, check);
         await CheckReadingWidthParity(root, check);
+        await CheckDocumentAdornerLayer(root, check);
         CheckHelpVersionParity(check);
         await CheckTabCloseButton(root, check);
         await CheckReadingListParity(root, check);
@@ -438,8 +440,35 @@ internal static class ParityBehaviorChecks
             .GetMethod("VersionCaption", BindingFlags.Static | BindingFlags.NonPublic)?
             .Invoke(null, null) ?? "");
         var version = typeof(MainWindow).Assembly.GetName().Version ?? new Version(0, 0, 0);
-        check(caption == $"{version.Major}.{version.Minor}.{version.Build} · Windows 构建 2",
+        check(caption == $"{version.Major}.{version.Minor}.{version.Build} · Windows 构建 3",
             "帮助与关于窗口版本动态读取程序集版本");
+    }
+
+    private static async Task CheckDocumentAdornerLayer(string root, Action<bool, string> check)
+    {
+        string profile = Path.Combine(root, "parity-adorner-layer");
+        MainWindow? window = null;
+        EditorTab? tab = null;
+        try
+        {
+            window = await OpenWindow(profile);
+            await Pump(window);
+            tab = window.CurrentTab!;
+            tab.Editor.Text = "alpha beta alpha\nalpha";
+            check(window.FindName("DocumentHost") is ContentControl { Content: Grid } &&
+                AdornerLayer.GetAdornerLayer(tab.Editor) is not null,
+                "高亮层：文档编辑器挂载在可用的 AdornerLayer 上");
+            tab.Editor.Select(0, "alpha".Length);
+            check(await WaitUntil(() =>
+                    AdornerLayer.GetAdornerLayer(tab.Editor)?.GetAdorners(tab.Editor)?.Length > 0,
+                TimeSpan.FromSeconds(4)),
+                "重复高亮：选中文本后实际挂载重复项高亮");
+        }
+        finally
+        {
+            if (tab is not null) tab.Editor.Clear();
+            window?.CloseForShutdown();
+        }
     }
 
     private static async Task CheckTabCloseButton(string root, Action<bool, string> check)

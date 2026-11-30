@@ -5,9 +5,9 @@
 ## 当前版本
 
 - 产品版本：`0.19.0`
-- Windows 构建：`2`
-- 文件版本：`0.19.0.2`
-- InformationalVersion：`0.19.0+windows-build.2`
+- Windows 构建：`3`
+- 文件版本：`0.19.0.3`
+- InformationalVersion：`0.19.0+windows-build.3`
 - 目标：Windows 10 22H2 / Windows 11 x64
 
 Windows 0.19.0 已按 Mac 0.4.0 的用户功能契约完成对齐。功能矩阵与验证边界见[功能对照表](../../docs/功能对照表.md)。
@@ -62,8 +62,8 @@ pwsh -File 开发空间/Windows/scripts/build-installer.ps1
 输出：
 
 - `交付产品/轻阅-Windows-x64/Qingyue.exe`
-- `交付产品/轻阅-0.19.0-Windows构建1-x64.zip`
-- `交付产品/轻阅-0.19.0-Windows构建1-x64-setup.exe`
+- `交付产品/轻阅-0.19.0-Windows构建3-x64.zip`
+- `交付产品/轻阅-0.19.0-Windows构建3-x64-setup.exe`
 
 采用自包含目录发布，整个目录必须一起保留。版本源为 `Directory.Build.props` 和 `installer/version.nsh`。安装包默认未签名；正式外部分发前必须补充 Authenticode 签名。
 

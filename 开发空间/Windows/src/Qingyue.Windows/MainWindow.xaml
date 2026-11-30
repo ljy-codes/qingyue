@@ -527,7 +527,9 @@
             </Grid>
           </Border>
         </StackPanel>
-        <ContentControl x:Name="DocumentHost" Grid.Row="2" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+        <AdornerDecorator Grid.Row="2">
+          <ContentControl x:Name="DocumentHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+        </AdornerDecorator>
       </Grid>
     </Grid>
     <Border x:Name="Footer" Grid.Row="4" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,7">
