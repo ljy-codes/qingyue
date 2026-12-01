@@ -68,6 +68,7 @@ CI 配置保存在 `docs/ci/macos.yml.template`，目前未启用；本地完整
 
 - [Mac 0.6.0 方案与验收](docs/Mac0.6.0方案与验收.md)
 - [Mac 构建 16 验收](docs/Mac构建16验收.md)
+- [Mac 0.6.0 全覆盖验收（2026-12-01）](docs/Mac0.6.0全覆盖验收-2026-12-01.md)
 - [Mac 0.6.0 新功能评审](docs/Mac0.6.0新功能评审.md)
 - [跨平台版本与功能对齐规则](docs/跨平台版本与功能对齐规则.md)
 - [GitHub 与本地整理记录](docs/GitHub与本地整理记录.md)
