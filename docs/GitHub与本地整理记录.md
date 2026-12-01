@@ -2,6 +2,13 @@
 
 执行日期：2026-11-29。参考仓库：<https://github.com/ljy-codes/api-workbench>。
 
+## 2026-12-01 Mac 0.6.0 交付
+
+- Mac 版本升级为 `0.6.0` / 构建 `16`，使用 `codex/macos-0.6.0` 完成回归后合入长期 `macos` 分支。
+- 最新 Mac Release 为 `v0.6.0-macos`，只保留该 Mac Release 及其 ZIP/SHA256 附件；Windows Release、标签和源码不改动。
+- 本机 `/Applications/轻阅.app` 已切换为 0.6.0 / 构建 16，universal（x86_64 + arm64）。本地只保留 `交付产品/轻阅-macOS-0.6.0/`、对应 ZIP 和 SHA256；构建缓存不纳入交付。
+- 0.6.0 关闭状态机、草稿 tombstone、选区高亮性能、更新筛选和产物校验细节见 [Mac 0.6.0 方案与验收](Mac0.6.0方案与验收.md)。Windows 只在 `main` 维护功能契约，不在本轮修改 Windows 源码。
+
 ## GitHub
 
 - 长期分支仅 `main`、`macos`、`windows`，默认 `main`。

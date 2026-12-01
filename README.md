@@ -2,7 +2,7 @@
 
 轻量的本地文本阅读与编辑工具，面向 Intel 与 Apple Silicon Mac / macOS 13+。
 
-当前 Mac 版本：**0.4.0 · 构建 14（预览版）**。Windows 历史版本为 0.18.0。
+当前 Mac 版本：**0.6.0 · 构建 16（预览版）**。Windows 历史版本为 0.18.0。
 2026-11-24 已将 Windows 源码中的 Markdown `<br>` 行为与 Mac 对齐，并重新生成 Windows ZIP/NSIS 安装包后安装到本机 `D:\Program Files\Qingyue`；全量自动回归退出码为 0，目标软件人工粘贴验收仍待完成。
 
 ## GitHub 分支与版本
@@ -12,15 +12,15 @@
 ## 本轮跨平台同步
 
 - Windows 已同步 Mac 的 Markdown 段内 `<br>` 行为：正文、表格、预览、编辑器高亮、纯文本、RTF/XamlPackage 和 HTML 导出均保留实际换行；反引号代码跨度中的标签保持字面内容。
-- 该同步只覆盖已验收的 `<br>` 子集，不代表 Windows 已完整对齐 Mac 0.4.0。Windows 大文件搜索、独立设置窗口、7 套主题和 1024px 图标等差异仍未移植。
+- 该同步只覆盖已验收的 `<br>` 子集，不代表 Windows 已完整对齐 Mac 0.6.0。Windows 大文件搜索、独立设置窗口、7 套主题和 1024px 图标等差异仍未移植。
 - Windows 仍使用历史身份 **0.18.0 · Windows 构建 1**，但本轮已重新生成 ZIP 和 NSIS 安装包，并安装到 `D:\Program Files\Qingyue`；安装包未签名，未创建新 Release，Windows 人工验收仍待完成。
 
 ## 安装与交付
 
-- [下载 Mac 最新版（v0.4.0-macos）](https://github.com/ljy-codes/qingyue/releases/tag/v0.4.0-macos)
+- [下载 Mac 最新版（v0.6.0-macos）](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.0-macos)
 - 本机安装：`/Applications/轻阅.app`
-- 本地交付目录：`交付产品/轻阅-macOS-0.4.0/`
-- 本地压缩包：`交付产品/轻阅-macOS-0.4.0-交付.zip`
+- 本地交付目录：`交付产品/轻阅-macOS-0.6.0/`
+- 本地压缩包：`交付产品/轻阅-macOS-0.6.0-交付.zip`
 - 校验文件：交付目录中的 `SHA256SUMS.txt`（GitHub Release 同步提供）
 
 仓库不提交生成的 App/ZIP；GitHub 下载使用上面的 Release，以下交付路径仅供本机构建。外部实机验收范围见验收记录。
@@ -58,7 +58,7 @@ bash 开发空间/scripts/test.sh
 bash 开发空间/scripts/check-artifact.sh
 ```
 
-构建输出到 `交付产品/轻阅-macOS-0.4.0/轻阅.app`，同时生成 SHA256SUMS 和交付 ZIP；`check-artifact.sh` 会复核版本、架构、签名、校验和及 ZIP 内容。默认构建 universal（x86_64 + arm64），使用 macOS 13 SDK 和 ad-hoc 本机签名；尚未做 Developer ID、公证和 Apple Silicon 实机验收。
+构建输出到 `交付产品/轻阅-macOS-0.6.0/轻阅.app`，同时生成 SHA256SUMS 和交付 ZIP；`check-artifact.sh` 会复核版本、架构、签名、校验和及 ZIP 内容。默认构建 universal（x86_64 + arm64），使用 macOS 13 SDK 和 ad-hoc 本机签名；尚未做 Developer ID、公证和 Apple Silicon 实机验收。
 
 需要单架构包时，可以使用 `QINGYUE_ARCH=x86_64` 或 `QINGYUE_ARCH=arm64`；检查单架构产物时相应设置 `QINGYUE_EXPECTED_ARCH=x86_64` 或 `QINGYUE_EXPECTED_ARCH=arm64`。
 
@@ -66,9 +66,9 @@ CI 配置保存在 `docs/ci/macos.yml.template`，目前未启用；本地完整
 
 ## 文档
 
-- [Mac 0.4.0 方案与验收](docs/Mac0.4.0方案与验收.md)
-- [Mac 构建 14 验收](docs/Mac构建14验收.md)
-- [Mac 0.4.0 新功能评审](docs/Mac0.4.0新功能评审.md)
+- [Mac 0.6.0 方案与验收](docs/Mac0.6.0方案与验收.md)
+- [Mac 构建 16 验收](docs/Mac构建16验收.md)
+- [Mac 0.6.0 新功能评审](docs/Mac0.6.0新功能评审.md)
 - [跨平台版本与功能对齐规则](docs/跨平台版本与功能对齐规则.md)
 - [GitHub 与本地整理记录](docs/GitHub与本地整理记录.md)
 - [轻阅配色方案（Palette Atlas 版）](docs/配色方案.md)
@@ -78,4 +78,4 @@ CI 配置保存在 `docs/ci/macos.yml.template`，目前未启用；本地完整
 
 - Intel Mac：universal 包包含 x86_64 架构。
 - Apple Silicon：universal 包包含 arm64 架构，尚未做实机启动和性能验收。
-- Windows：独立 WPF 实现保留在 `开发空间/Windows`，版本 0.18.0；本轮已完成 Markdown `<br>` 源码对齐、全量自动回归和安装包重建，并安装到 `D:\Program Files\Qingyue`；目标软件人工粘贴验收及完整 Mac 0.4.0 功能移植仍待完成。
+- Windows：独立 WPF 实现保留在 `开发空间/Windows`，版本 0.18.0；本轮已完成 Markdown `<br>` 源码对齐、全量自动回归和安装包重建，并安装到 `D:\Program Files\Qingyue`；目标软件人工粘贴验收及完整 Mac 0.6.0 功能移植仍待完成。
