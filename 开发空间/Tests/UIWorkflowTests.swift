@@ -266,6 +266,9 @@ struct UIWorkflowTests {
         try wait("automatic draft is written") {
             ((try? FileManager.default.contentsOfDirectory(at: discardSupport.appendingPathComponent("Drafts"), includingPropertiesForKeys: nil)) ?? []).contains { $0.pathExtension == "json" }
         }
+        try wait("automatic save feedback is visible") {
+            fields(in: discardWindow).contains { $0.stringValue == "临时草稿已自动保存" }
+        }
         discardReader.closeCurrent(nil)
         try wait("discarded untitled draft is removed") {
             ((try? FileManager.default.contentsOfDirectory(at: discardSupport.appendingPathComponent("Drafts"), includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "json" }.isEmpty

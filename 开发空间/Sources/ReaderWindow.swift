@@ -1998,7 +1998,11 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         let generation = persistenceGeneration
         workspace.saveDraftsOnly(drafts) { [weak self] result in
             guard let self, generation == self.persistenceGeneration, !self.shuttingDown else { return }
-            if result.errors.isEmpty { self.lastDraftSave = result.savedAt }
+            if result.errors.isEmpty {
+                self.lastDraftSave = result.savedAt
+                self.updateStatus("临时草稿已自动保存")
+                self.statusLeft.toolTip = "最近自动保存：" + DateFormatter.localizedString(from: result.savedAt, dateStyle: .none, timeStyle: .medium)
+            }
             else {
                 self.updateStatus("自动保存草稿失败 · 请手动保存")
                 self.statusLeft.toolTip = result.errors.joined(separator: "\n")
