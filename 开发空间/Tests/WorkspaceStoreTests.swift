@@ -173,6 +173,15 @@ struct WorkspaceStoreTests {
             let loaded = try load(store)
             expect(loaded.entries[0].file.text == "latest", "latest queued write wins after clear")
         }
+        try group("Discard tombstones prevent a queued automatic save from resurrecting a draft") {
+            let file = TextFile(text: "temporary"), store = WorkspaceStore(root: fixture("tombstone"))
+            let session = WorkspaceSession(entries: [entry(file)], activeID: file.id)
+            expect(store.saveAndWait(session: session, drafts: [file.recoverySnapshot()]).errors.isEmpty, "initial tombstone fixture saves")
+            expect(store.removeDraftsAndWait(ids: [file.id]) == nil, "discard removes the existing draft")
+            let result = store.saveDraftsOnlyAndWait([file.recoverySnapshot()])
+            expect(result.errors.isEmpty, "discarded queued snapshot is ignored without an error")
+            try expect(try contents(fixture("tombstone/Drafts")).isEmpty, "a discarded draft cannot be recreated by a later save")
+        }
         try group("Legacy recovery migrates without deleting the only recoverable source early") {
             let oldRoot = fixture("legacy"), oldURL = oldRoot.appendingPathComponent("Recovery.json")
             let file = TextFile(text: "legacy draft")

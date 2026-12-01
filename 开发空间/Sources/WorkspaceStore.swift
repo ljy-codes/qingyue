@@ -44,6 +44,9 @@ final class WorkspaceStore {
     private let root: URL
     private let queue = DispatchQueue(label: "qingyue.workspace", qos: .utility)
     private var legacyWasLoaded = false
+    /// Tombstones share the persistence queue with draft writes, so a queued
+    /// automatic save cannot recreate a draft after the user discards it.
+    private var deletedDraftIDs = Set<UUID>()
     private var sessionURL: URL { root.appendingPathComponent("Session.json") }
     private var draftDirectory: URL { root.appendingPathComponent("Drafts", isDirectory: true) }
     private var quarantineDirectory: URL { root.appendingPathComponent("Quarantine", isDirectory: true) }
@@ -88,6 +91,7 @@ final class WorkspaceStore {
         queue.sync {
             do {
                 try ensureDirectories()
+                deletedDraftIDs.formUnion(ids)
                 for id in ids {
                     let url = draftURL(id)
                     if FileManager.default.fileExists(atPath: url.path) {
@@ -123,6 +127,7 @@ final class WorkspaceStore {
                     }
                 }
                 self.legacyWasLoaded = false
+                self.deletedDraftIDs.removeAll()
             } catch { failure = error }
             DispatchQueue.main.async { completion(failure) }
         }
@@ -139,11 +144,11 @@ final class WorkspaceStore {
             guard metadata.count <= Self.maximumSessionBytes else { throw storeError("会话信息过大，原有记录已保留。") }
             try ensureDirectories()
             let allowedIDs = Set(session.entries.filter { $0.recoverDraft }.map { $0.id })
-            let liveIDs = Set(drafts.map { $0.id })
-            guard liveIDs.count == drafts.count, liveIDs.isSubset(of: allowedIDs) else {
+            let snapshots = drafts.filter { !deletedDraftIDs.contains($0.id) }
+            let liveIDs = Set(snapshots.map { $0.id })
+            guard liveIDs.count == snapshots.count, liveIDs.isSubset(of: allowedIDs) else {
                 throw storeError("草稿标识与可恢复标签不一致，原有会话和草稿已保留。")
             }
-            let snapshots = drafts
             let existing = try draftFiles()
             var totalBytes = 0
             for url in existing {
@@ -197,7 +202,8 @@ final class WorkspaceStore {
                 do { totalBytes += try fileSize(url) }
                 catch { errors.append("现有草稿容量无法读取：\(error.localizedDescription)") }
             }
-            for snapshot in drafts {
+            let snapshots = drafts.filter { !deletedDraftIDs.contains($0.id) }
+            for snapshot in snapshots {
                 let target = draftURL(snapshot.id)
                 do {
                     _ = try TextFile.restore(snapshot: snapshot)

@@ -4,6 +4,10 @@ struct SearchOptions {
     var caseSensitive: Bool = false
     var regularExpression: Bool = false
     var wholeWord: Bool = false
+    /// A caller may request a smaller result budget for lightweight previews
+    /// (for example, duplicate selection highlighting). The normal document
+    /// search keeps the historical 100,000-match limit.
+    var maximumMatches: Int = 100_000
 }
 
 struct SearchMatch {
@@ -95,6 +99,7 @@ enum TextSearch {
                         progress: ((TextSearchProgress) -> Void)? = nil,
                         cancellation: TextSearchCancellation? = nil) throws -> [SearchMatch] {
         guard !query.isEmpty else { return [] }
+        guard options.maximumMatches > 0 else { throw TextSearchError.tooManyMatches }
         let textLength = text.utf16.count
         try validateTextLength(textLength)
         guard query.utf16.count <= maximumQueryLength else { throw TextSearchError.queryTooLong }
@@ -145,7 +150,7 @@ enum TextSearch {
                 progress?(TextSearchProgress(completedUTF16: lastProgress, totalUTF16: textLength))
                 while nextProgress <= lastProgress { nextProgress += Self.progressChunkSize }
             }
-            guard results.count < maximumMatchCount else {
+            guard results.count < options.maximumMatches else {
                 failure = .tooManyMatches; stop.pointee = true; return
             }
             let expanded = options.regularExpression
@@ -221,7 +226,7 @@ enum TextSearch {
                 let wordStart = index == 0 || !isASCIIWord(textBytes[index - 1])
                 let wordEnd = end == textBytes.count || !isASCIIWord(textBytes[end])
                 if !options.wholeWord || (wordStart && wordEnd) {
-                    guard results.count < maximumMatchCount else { throw TextSearchError.tooManyMatches }
+                    guard results.count < options.maximumMatches else { throw TextSearchError.tooManyMatches }
                     outputLength += replacement.utf16.count - needle.count
                     guard outputLength <= maximumResultLength else { throw TextSearchError.resultTooLarge }
                     results.append(SearchMatch(range: NSRange(location: index, length: needle.count), replacement: replacement))
@@ -262,7 +267,7 @@ enum TextSearch {
                 let wordStart = start == 0 || !isWordCharacter(in: source, at: start - 1)
                 let wordEnd = end == total || !isWordCharacter(in: source, at: end)
                 if !options.wholeWord || (wordStart && wordEnd) {
-                    guard results.count < maximumMatchCount else { throw TextSearchError.tooManyMatches }
+                    guard results.count < options.maximumMatches else { throw TextSearchError.tooManyMatches }
                     outputLength += replacement.utf16.count - pattern.count
                     guard outputLength <= maximumResultLength else { throw TextSearchError.resultTooLarge }
                     results.append(SearchMatch(range: NSRange(location: start, length: pattern.count), replacement: replacement))
@@ -312,7 +317,7 @@ enum TextSearch {
                 let end = NSMaxRange(found)
                 let wordEnd = end == total || !isWordCharacter(in: source, at: end)
                 if !options.wholeWord || (wordStart && wordEnd) {
-                    guard results.count < maximumMatchCount else { throw TextSearchError.tooManyMatches }
+                    guard results.count < options.maximumMatches else { throw TextSearchError.tooManyMatches }
                     outputLength += replacement.utf16.count - found.length
                     guard outputLength <= maximumResultLength else { throw TextSearchError.resultTooLarge }
                     results.append(SearchMatch(range: found, replacement: replacement))

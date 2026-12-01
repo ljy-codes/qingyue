@@ -138,6 +138,8 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     private var selectionHighlightCancellation: TextSearchCancellation?
     private var selectionHighlightVersion = 0
     private var selectionHighlightMatches: [SearchMatch] = []
+    private weak var paintedBackgroundView: NSTextView?
+    private var paintedBackgroundRanges: [NSRange] = []
     private var searchVersion = 0
     private var searchReady = false
     private var searchMatches: [SearchMatch] = []
@@ -509,7 +511,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
                 }
                 b.menu = context
                 let x = ActionButton("×") { [weak self] in
-                    if let self = self, let i = self.tabs.firstIndex(where: { $0.file.id == id }) { self.closeTab(i) }
+                    if let self = self, let i = self.tabs.firstIndex(where: { $0.file.id == id }) { self.closeTab(i, origin: .tabX) }
                 }
                 x.fill = .clear; x.ink = theme.muted; x.borderColor = .clear; x.cornerRadius = 0; x.controlHeight = 22; x.horizontalPadding = 0
                 x.widthAnchor.constraint(equalToConstant: 22).isActive = true; x.setAccessibilityLabel("关闭 \(tab.file.title)")
@@ -1015,13 +1017,19 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     @objc private func moveContextLeft(_ item: NSMenuItem) { if let i = contextIndex(item), i > 0 { reorderTab(id: tabs[i].file.id, insertion: i - 1) } }
     @objc private func moveContextRight(_ item: NSMenuItem) { if let i = contextIndex(item), i + 1 < tabs.count { reorderTab(id: tabs[i].file.id, insertion: i + 2) } }
     @objc private func toggleContextRecovery(_ item: NSMenuItem) { if let i = contextIndex(item) { selectTab(i); toggleCurrentDraftRecovery(nil) } }
-    @discardableResult private func closeTab(_ index: Int) -> Bool {
+    private enum CloseOrigin { case tabX, command }
+
+    @discardableResult private func closeTab(_ index: Int, origin: CloseOrigin = .command) -> Bool {
         guard tabs.indices.contains(index) else { return true }
         selectTab(index)
         let tabID = tabs[index].file.id
         let isUntitledDirty = tabs[index].file.url == nil && tabs[index].file.isDirty
             && (!tabs[index].file.text.isEmpty || (tabs[index].file.suggestedName != nil && !tabs[index].automaticallyNamed))
         if isUntitledDirty {
+            if origin == .tabX {
+                let result = alert("未保存的临时文档", "这份新文档尚未保存。确定丢弃这份临时文档吗？", buttons: ["丢弃临时文档", "取消"])
+                if result != .alertFirstButtonReturn { return false }
+            }
             if let error = workspace.removeDraftsAndWait(ids: [tabID]) {
                 showError(error)
                 return false
@@ -1045,7 +1053,9 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         for index in tabs.indices where tabs[index].file.isDirty && (!tabs[index].file.text.isEmpty || tabs[index].file.url != nil || tabs[index].file.suggestedName != nil && !tabs[index].automaticallyNamed) {
             selectTab(index)
             let tab = tabs[index]
-            if skipUntitled && tab.file.url == nil { continue }
+            // Skip only untitled documents that explicitly participate in
+            // recovery. An excluded draft must still receive a safety prompt.
+            if skipUntitled && tab.file.url == nil && recoveryEnabled && tab.recoverDraft { continue }
             let canKeep = allowKeep && recoveryEnabled && tab.recoverDraft
             let choices = canKeep ? ["保存", "取消", "保留草稿", "不保存"] : ["保存", "取消", "不保存"]
             let detail = canKeep ? "可保存原文件，或保留本机草稿供下次恢复。" : "此文档没有启用恢复草稿，退出前请保存或明确放弃修改。"
@@ -1081,7 +1091,16 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         guard outcome.confirmed else { return false }
         stashCurrent()
         recoveryTask?.cancel(); searchTask?.cancel(); searchCancellation?.cancel(); searchCancellation = nil; searchVersion += 1
-        writeRecovery()
+        // A window close is a lifecycle boundary. Complete the write before
+        // AppKit hides the window so an immediate process exit cannot lose the
+        // temporary document.
+        let snapshot = workspaceSnapshot(discarding: outcome.discarded)
+        let result = workspace.saveAndWait(session: snapshot.0, drafts: snapshot.1)
+        if !result.errors.isEmpty {
+            updateStatus("关闭前的会话或草稿保存失败")
+            showPersistenceErrors(result.errors)
+            return false
+        }
         return true
     }
     override func showWindow(_ sender: Any?) {
@@ -1332,7 +1351,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     @objc func checkForUpdates(_ sender: Any?) {
         updateRequest?.cancel(); updateStatus("正在检查 Mac 更新…")
         let build = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "8") ?? 8
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.4.0"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.6.0"
         updateRequest = QingyueUpdateService.checkMac(currentBuild: build, currentVersion: version) { [weak self] result in
             guard let self else { return }; self.updateRequest = nil
             switch result {
@@ -1767,18 +1786,33 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     }
     private func paintSearchMatches() {
         paintAnnotationMatches()
-        for view in [editor, preview] {
-            view.layoutManager?.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: view.string.utf16.count))
+        if let oldView = paintedBackgroundView {
+            let length = oldView.string.utf16.count
+            for range in paintedBackgroundRanges where range.length > 0 && NSMaxRange(range) <= length {
+                oldView.layoutManager?.removeTemporaryAttribute(.backgroundColor, forCharacterRange: range)
+            }
+            // When the find bar is closed there is no other background layer
+            // to preserve. Clear the complete old view as a defensive cleanup
+            // for overlapping ranges coalesced by NSLayoutManager.
+            if !searchVisible {
+                oldView.layoutManager?.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: length))
+            }
         }
+        paintedBackgroundView = nil; paintedBackgroundRanges = []
         guard let lm = displayedTextView.layoutManager else { return }
         let length = displayedTextView.string.utf16.count
+        var ranges: [NSRange] = []
         for match in selectionHighlightMatches.prefix(3000) where match.range.length > 0 && NSMaxRange(match.range) <= length {
             lm.addTemporaryAttribute(.backgroundColor, value: theme.accent.withAlphaComponent(0.22), forCharacterRange: match.range)
+            ranges.append(match.range)
         }
-        guard searchVisible else { return }
-        for match in searchMatches.prefix(3000) where match.range.length > 0 && NSMaxRange(match.range) <= length {
-            lm.addTemporaryAttribute(.backgroundColor, value: theme.accent.withAlphaComponent(0.18), forCharacterRange: match.range)
+        if searchVisible {
+            for match in searchMatches.prefix(3000) where match.range.length > 0 && NSMaxRange(match.range) <= length {
+                lm.addTemporaryAttribute(.backgroundColor, value: theme.accent.withAlphaComponent(0.18), forCharacterRange: match.range)
+                ranges.append(match.range)
+            }
         }
+        paintedBackgroundView = displayedTextView; paintedBackgroundRanges = ranges
     }
 
     private func scheduleSelectionHighlight() {
@@ -1787,20 +1821,30 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         selectionHighlightVersion += 1; selectionHighlightMatches = []; paintSearchMatches()
         guard let tab = active else { return }
         let view = displayedTextView
-        let selected = view.selectedRange(); let source = view.string
+        let selected = view.selectedRange()
         guard selected.length > 0, selected.location >= 0,
-              NSMaxRange(selected) <= source.utf16.count else { return }
-        let query = (source as NSString).substring(with: selected)
-        guard !query.isEmpty, query.utf16.count <= 256,
-              !query.contains("\n"), !query.contains("\r"),
-              query.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { return }
+              NSMaxRange(selected) <= view.string.utf16.count else { return }
         let version = selectionHighlightVersion, id = tab.file.id, mode = reading
-        let cancellation = TextSearchCancellation(); selectionHighlightCancellation = cancellation
         let task = DispatchWorkItem { [weak self] in
             guard let self else { return }
+            guard self.selectionHighlightVersion == version,
+                  self.active?.file.id == id, self.reading == mode,
+                  self.displayedTextView.selectedRange() == selected else { return }
+            // Copy the source only after the debounce has elapsed. Typing or
+            // moving the selection repeatedly therefore never allocates a
+            // second copy of a large document for an obsolete request.
+            let source = self.displayedTextView.string
+            guard NSMaxRange(selected) <= source.utf16.count else { return }
+            let query = (source as NSString).substring(with: selected)
+            guard !query.isEmpty, query.utf16.count <= 256,
+                  !query.contains("\n"), !query.contains("\r"),
+                  query.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { return }
+            var options = SearchOptions(caseSensitive: true)
+            options.maximumMatches = 3000
+            let cancellation = TextSearchCancellation(); self.selectionHighlightCancellation = cancellation
             self.searchQueue.async {
                 let result = Result { try TextSearch.matches(in: source, query: query,
-                                                              options: SearchOptions(caseSensitive: true),
+                                                              options: options,
                                                               cancellation: cancellation) }
                 DispatchQueue.main.async {
                     guard self.selectionHighlightVersion == version,

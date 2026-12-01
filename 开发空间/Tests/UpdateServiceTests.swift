@@ -47,8 +47,10 @@ struct UpdateServiceTests {
                "较旧产品版本不会因本机构建号较小而触发更新")
         let legacy = try! QingyueUpdateService.latestMacRelease(data: macJSON, currentBuild: 8, currentVersion: "0.1.0")
         expect(legacy?.build == 9 && legacy?.version == nil, "新API仍接受历史Mac预发布构建标签")
-        expect((try! QingyueUpdateService.latestMacRelease(data: sameVersion, currentBuild: 13, currentVersion: "0.4.0"))?.build == 14,
-               "没有更高产品版本时仍识别更高历史构建号")
+        expect((try! QingyueUpdateService.latestMacRelease(data: sameVersion, currentBuild: 13, currentVersion: "0.4.0")) == nil,
+               "语义版本用户不会被旧历史构建号误导")
+        expect((try! QingyueUpdateService.latestMacRelease(data: macJSON, currentBuild: 8, currentVersion: "0.1.0"))?.build == 9,
+               "原始0.1.0用户仍可通过历史构建号迁移")
         expect((try! QingyueUpdateService.latestMacRelease(data: newer, currentBuild: 14)) == nil,
                "只提供构建号的旧API不拿语义版本与构建号混比")
         for tag in ["v99.0.0", "v99.0.0-windows", "windows-build-999", "v99.0-macos",

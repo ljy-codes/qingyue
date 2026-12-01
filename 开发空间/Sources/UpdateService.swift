@@ -60,6 +60,10 @@ enum QingyueUpdateService {
             .max(by: { $0.version! < $1.version! }) {
             return latest
         }
+        // Legacy build tags predate semantic Mac releases. They are only a
+        // migration path for the original 0.1.0 line; never recommend an old
+        // build-only artifact to a semantic-versioned 0.4/0.6 user.
+        guard current == QingyueVersion("0.1.0") else { return nil }
         return releases.filter { $0.build.map { $0 > currentBuild } ?? false }
             .max { $0.build! < $1.build! }
     }
