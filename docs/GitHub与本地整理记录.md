@@ -2,7 +2,15 @@
 
 参考仓库：<https://github.com/ljy-codes/api-workbench>。
 
-## 当前状态（2026-12-01）
+## 当前 Mac 交付（2026-12-02）
+
+- Mac 最新版本为 0.6.2 / 构建 18，修复正文内嵌 SVG 流程图显示为代码的问题；详情见 [修复与验收](Mac0.6.2内嵌SVG修复与验收.md)。
+- `macos` 修复已推送，最新 Release/标签为 `v0.6.2-macos`。旧 Mac 0.6.0 Release/标签已清理，Windows 发布物不动。
+- 最新 ZIP 为 `qingyue-macos-universal-0.6.2.zip`，GitHub SHA256 与本地均为 `cbbf310dfa571d5bdcc8379ca95e512910090771b834aad87101717061a62882`。
+- `/Applications/轻阅.app` 已替换为 0.6.2 / 18 并验证实际图表；本地只保留 0.6.2 交付目录与 ZIP，构建缓存已清理。
+- 用户的 cf.md 留在本机且未改写、未提交；跨平台质量分析继续暂停。
+
+## 0.6.0 历史交付（2026-12-01）
 
 - 长期分支为 `main`、`macos`、`windows`；`main` 只保存功能契约和发布记录，Mac/Windows 源码分别留在对应平台分支。
 - Mac 已升级为 `0.6.0` / 构建 `16`，`macos` 分支已推送并通过全量 Mac 回归。
