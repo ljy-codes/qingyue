@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "specRevision": "WIN-REWRITE-1",
-  "macVersion": "0.6.2",
-  "macBuild": 18,
-  "macCommit": "a181c4856c6367726196164c4713794110fc496c",
-  "macTag": "v0.6.2-macos",
+  "specRevision": "WIN-REWRITE-2",
+  "macVersion": "0.6.4",
+  "macBuild": 20,
+  "macCommit": "30321cc1746f0e779c9066804d9feeef23fb1997",
+  "macTag": "v0.6.4-macos",
   "legacyWindowsCommit": "ec26a0973134eafaea5f5e714f0770690106f8dd",
   "windowsResetCommit": "6af1579",
   "reservedWindowsVersion": "0.21.0",
@@ -20,9 +20,7 @@
     "scriptEngine": "Windows PowerShell 5.1",
     "installer": "NSIS 3.12"
   },
-  "holdItems": [
-    "HOLD-CLOSE"
-  ],
+  "holdItems": [],
   "macSourceSha256": {
     "开发空间/Sources/AnnotationAnchorResolver.swift": "efe9d68e8bff1aa15140485381fc3add0f25b1d7bb7dce384ae646ec4207f3c4",
     "开发空间/Sources/AnnotationPanelWindow.swift": "2e71dc835b0c836f8830871a165387ef72a8505c71d31049768935100238d62c",
@@ -44,7 +42,7 @@
     "开发空间/Sources/QuickOpenController.swift": "459c740098273aefdede26b49bd8e1e3dbe7db60b984984c1d308504e78bccba",
     "开发空间/Sources/ReaderMenus.swift": "58404b670b95e4595e45cc91d3020e6d8661f5a845e64de676421c352bbd9a2f",
     "开发空间/Sources/ReaderPresentation.swift": "732a1f4ceebe6adf08e04a29e7a6e14140f4b1150c7a3621c03e9ca3551b10d4",
-    "开发空间/Sources/ReaderWindow.swift": "373b5d8b481e4caa8008a80a57aa5016e2f9435c30e427d5dfa69cb0d14182f7",
+    "开发空间/Sources/ReaderWindow.swift": "6a51a4d45eb2ca29b0d10556f65bc4bb5174b9a27d504b98f163a1b66d4537c9",
     "开发空间/Sources/ReadingBriefExporter.swift": "a291dc2f6d3af0bf04a99dae2adc6b0df7a26a77d70c655b28919c9656afc346",
     "开发空间/Sources/ReadingDocument.swift": "2bdaa00ae26639caedb0685dabb6622bfa3c213e33a80c67a70abe7fd4d1b0a7",
     "开发空间/Sources/ReadingListStore.swift": "125a92989b457e0edc31653d77419939bd0f24a24d83de8b7c66eafb04aa6762",
@@ -63,7 +61,33 @@
     "开发空间/Sources/WindowsPanelLayout.swift": "21cf76e35ab6e0a0532b698f0f98625867262de5ed56a6ceffdd2bdd010cd990",
     "开发空间/Sources/WorkspaceBrowserWindow.swift": "420809f653b0ca8cb723e5f0c71d19f718bc27e1f0400b4517c8c431ead20122",
     "开发空间/Sources/WorkspaceScanner.swift": "ea0d7fd922518524f182f661e30f6dbd01616db702b0974b33f5ac5d78cddd4e",
-    "开发空间/Sources/WorkspaceStore.swift": "b917733fe71316463d10c76b00a60458b32c42e3c7eabb6dbf1d5c5066e84556",
+    "开发空间/Sources/WorkspaceStore.swift": "cbc07e7eade93a844e8af4ddcd101b8aa71d995e54a4905d7682130b06438b9f",
     "开发空间/Sources/main.swift": "72758eb83c93a7c01714b757f9560954748c00543633d0b69ae620c6845170b6"
+  },
+  "closeDecision": {
+    "status": "frozen",
+    "revisionDate": "2026-12-03",
+    "appliesTo": [
+      "tab-x",
+      "close-current-shortcut",
+      "close-current-menu",
+      "context-close-tab",
+      "close-other-tabs",
+      "close-all-tabs"
+    ],
+    "documentScope": "untitled-dirty-with-actual-content-or-manual-suggested-name",
+    "buttons": [
+      "丢弃临时文档",
+      "取消"
+    ],
+    "confirm": "delete-only-target-UUID-draft-then-close",
+    "cancel": "preserve-text-dirty-selection-tab-draft-and-stop-remaining-batch",
+    "windowCloseAndQuit": "synchronously-save-allowed-recovery-drafts",
+    "formalFile": "save-cancel-dont-save; never-delete-original-file",
+    "macFixTargetVersion": "0.6.4",
+    "macFixTargetBuild": 20,
+    "macVerificationStatus": "passed-local-regression-and-artifact",
+    "windowsImplementationStatus": "not-started",
+    "macCommit": "30321cc1746f0e779c9066804d9feeef23fb1997"
   }
 }

@@ -2,7 +2,7 @@
 
 本地文本阅读与编辑工具。新功能在 **macos** 先开发和验收；**main** 固定设计、技术、细节、参考资源和验收标准；**windows** 按规格执行，不再自行设计另一套行为。
 
-- Mac 当前参考：**0.6.2 / 构建18**，[Mac Release](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.2-macos)。
+- Mac 当前参考：**0.6.4 / 构建20**，[Mac Release](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.4-macos)。
 - Windows：**已清空旧实现，等待从零重写**。当前仅保留入口说明/执行约束/忽略规则；历史Release不表示当前代码可用。
 - Windows 预留：0.21.0 / build1，尚未实现、尚未发布。
 
@@ -24,8 +24,12 @@
 
 [功能状态](docs/功能对照表.md) · [跨平台规则](docs/跨平台版本与功能对齐规则.md) · [Windows清空记录](docs/windows/分支清空记录.md)
 
-## 已知未决项
+## 本轮关闭规则已冻结
 
-`HOLD-CLOSE` 只针对Mac现有CtrlW等价命令/菜单/右键关闭临时脏文档的已知冲突。不能自行新增确认或复制静默丢失缺陷；按规格保留正文并挂起该动作，其他明确项继续。完整对齐和发布必须解决此项。
+用户已确认：所有小关闭入口（标签小×、Ctrl+W、菜单、右键及批量关闭）对未命名有实际内容的脏文档统一二次确认，按钮为“丢弃临时文档 / 取消”。确认才删除对应UUID草稿并关闭；取消保留正文、dirty、选区、标签和草稿，并停止后续批量关闭。红色窗口关闭和退出仍同步保存草稿，正式路径文件关闭不删除原文件。
+
+原 `HOLD-CLOSE` 产品语义阻塞已解除。Mac修复目标为0.6.4/build20，修复已通过本机全量回归与构建/产物验收；Windows仍无实现，85个CASE全部为NOT_RUN。规则已冻结且Mac通过本机验收，但Windows仍未验收；最终Mac参考为`30321cc1746f0e779c9066804d9feeef23fb1997`，源码哈希已更新。
+
+详情：[关闭数据丢失问题与本轮决议](docs/issues/2026-12-02-macos-untitled-dirty-close-data-loss.md)。
 
 “同一效果”以逐项可复现用例和最终Windows桌面/产物证据证明；文档本身不证明Windows应用已经可用。

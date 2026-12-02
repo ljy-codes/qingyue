@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "specRevision": "WIN-REWRITE-1",
+  "specRevision": "WIN-REWRITE-2",
   "implementationStatus": "not-started",
   "cases": [
     {
@@ -59,8 +59,8 @@
     },
     {
       "caseId": "CASE-010",
-      "status": "HOLD",
-      "reason": "HOLD-CLOSE",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
       "evidence": []
     },
     {
