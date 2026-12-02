@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "logicalWidth": 640,
+  "logicalHeight": 180,
+  "rasterWidth": 1280,
+  "rasterHeight": 360,
+  "attachmentCount": 1,
+  "alt": "合成流程图",
+  "rawSvgVisible": false,
+  "surroundingText": [
+    "图前正文必须保留。",
+    "图后步骤必须保留。",
+    "后续标题",
+    "不覆盖源文件。"
+  ],
+  "renderContract": {
+    "boundaryFill": "#EFF6FF",
+    "noteFill": "#FFF5D6",
+    "lineFill": "#526B8B",
+    "textFill": "#1E293B",
+    "arrowTipLogical": [
+      425,
+      80
+    ],
+    "textCenterToleranceDIP": 2,
+    "shapeEdgeToleranceDIP": 1,
+    "fontRasterExactMatchRequired": false,
+    "labels": [
+      {
+        "horizontalCenterX": 120,
+        "baselineY": 85
+      },
+      {
+        "horizontalCenterX": 530,
+        "baselineY": 85
+      }
+    ]
+  },
+  "htmlImageCount": 1,
+  "htmlMustContain": "data:image/png;base64,",
+  "htmlMustNotContain": [
+    "<svg",
+    "file://",
+    "<script"
+  ]
+}

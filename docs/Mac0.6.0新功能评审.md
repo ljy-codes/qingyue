@@ -1,5 +1,7 @@
 # Mac 0.6.0 新功能评审
 
+> 历史/背景资料：不能覆盖 [Windows 重写执行规格](windows/README.md)。Windows 当前分支已清空；本文件不表示新实现已完成，也不授权选择另一套技术或行为。
+
 评审对象：`macos` 分支，0.6.0 / Mac 构建 16；已安装 `/Applications/轻阅.app` 为 universal（x86_64 + arm64）。重点检查本轮新增的 universal 升级、大文件搜索、自动保存未命名文档、@2x 图标、更新检查和产物检查。
 
 ## 总体结论

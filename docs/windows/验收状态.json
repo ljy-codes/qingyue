@@ -1,0 +1,517 @@
+{
+  "schemaVersion": 1,
+  "specRevision": "WIN-REWRITE-1",
+  "implementationStatus": "not-started",
+  "cases": [
+    {
+      "caseId": "CASE-001",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-002",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-003",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-004",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-005",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-006",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-007",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-008",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-009",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-010",
+      "status": "HOLD",
+      "reason": "HOLD-CLOSE",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-011",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-012",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-013",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-014",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-020",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-021",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-022",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-023",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-024",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-025",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-026",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-027",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-028",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-029",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-030",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-031",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-032",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-033",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-034",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-040",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-041",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-042",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-043",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-044",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-045",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-046",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-047",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-048",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-049",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-050",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-051",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-052",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-053",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-054",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-055",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-056",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-057",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-058",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-060",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-061",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-062",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-063",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-064",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-065",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-066",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-070",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-071",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-072",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-073",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-074",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-075",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-076",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-077",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-080",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-081",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-082",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-083",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-084",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-085",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-086",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-090",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-091",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-092",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-093",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-094",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-095",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-096",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-097",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-098",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-099",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-100",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-101",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-102",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-103",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    },
+    {
+      "caseId": "CASE-104",
+      "status": "NOT_RUN",
+      "reason": "Windows implementation not started",
+      "evidence": []
+    }
+  ]
+}

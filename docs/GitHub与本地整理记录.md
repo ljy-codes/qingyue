@@ -1,5 +1,15 @@
 # GitHub 与本地整理记录
 
+## 2026-12-02 Windows 从零重写准备
+
+- main当前合同改为[Windows重写规格](windows/README.md)，参考Mac0.6.2/build18/a181c48；工具、模块、数据、界面、渲染、测试和发布规则固定。
+- windows已正常提交清空旧实现，仅保留入口/约束/忽略文件；[清空记录](windows/分支清空记录.md)含旧SHA、清空提交和离线bundle校验。
+- 当前Windows全部功能为待实现，预留0.21.0/build1，未生成新应用/安装器/Release；历史Windows发布物未删除。
+- Mac当前源码/本机应用/Release保持原状，本轮不修改Mac实现。
+
+以下是历史交付记录，版本和状态不作为当前Windows实现声明。
+
+
 参考仓库：<https://github.com/ljy-codes/api-workbench>。
 
 ## 当前状态（2026-12-01）

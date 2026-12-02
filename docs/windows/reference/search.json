@@ -1,0 +1,162 @@
+{
+  "positionUnit": "UTF-16",
+  "cases": [
+    {
+      "id": "LITERAL-1",
+      "text": "导入 😀 再导入",
+      "query": "导入",
+      "caseSensitive": true,
+      "ranges": [
+        [
+          0,
+          2
+        ],
+        [
+          7,
+          2
+        ]
+      ]
+    },
+    {
+      "id": "LITERAL-2",
+      "text": "Aa aA AA",
+      "query": "AA",
+      "caseSensitive": false,
+      "ranges": [
+        [
+          0,
+          2
+        ],
+        [
+          3,
+          2
+        ],
+        [
+          6,
+          2
+        ]
+      ]
+    },
+    {
+      "id": "CASE-1",
+      "text": "Aa aA AA",
+      "query": "AA",
+      "caseSensitive": true,
+      "ranges": [
+        [
+          6,
+          2
+        ]
+      ]
+    },
+    {
+      "id": "SINGLE-1",
+      "text": "中A中",
+      "query": "中",
+      "selected": [
+        0,
+        1
+      ],
+      "duplicateRanges": [
+        [
+          2,
+          1
+        ]
+      ]
+    },
+    {
+      "id": "BADREGEX-1",
+      "text": "保持原文",
+      "query": "[",
+      "regex": true,
+      "expected": "error-no-edit"
+    },
+    {
+      "id": "REGEX-CAPTURE",
+      "text": "id=12 id=34",
+      "query": "id=(\\d+)",
+      "regularExpression": true,
+      "replacement": "[$1]",
+      "ranges": [
+        [
+          0,
+          5
+        ],
+        [
+          6,
+          5
+        ]
+      ],
+      "replacementText": "[12] [34]"
+    },
+    {
+      "id": "WHOLE-UNICODE",
+      "text": "中文 中 中_",
+      "query": "中",
+      "wholeWord": true,
+      "caseSensitive": true,
+      "ranges": [
+        [
+          3,
+          1
+        ]
+      ]
+    },
+    {
+      "id": "REGEX-ZERO",
+      "text": "ab",
+      "query": "(?=b)",
+      "regularExpression": true,
+      "ranges": [
+        [
+          1,
+          0
+        ]
+      ]
+    },
+    {
+      "id": "REGEX-QUOTED",
+      "text": "a.b axb",
+      "query": "\\Qa.b\\E",
+      "regularExpression": true,
+      "ranges": [
+        [
+          0,
+          3
+        ]
+      ]
+    }
+  ],
+  "generatedCases": [
+    {
+      "id": "DUP-BUDGET-3000",
+      "generator": {
+        "repeat": "中",
+        "count": 3000
+      },
+      "query": "中",
+      "selected": [
+        0,
+        1
+      ],
+      "totalMatches": 3000,
+      "duplicateCount": 2999,
+      "error": null
+    },
+    {
+      "id": "DUP-BUDGET-3001",
+      "generator": {
+        "repeat": "中",
+        "count": 3001
+      },
+      "query": "中",
+      "selected": [
+        0,
+        1
+      ],
+      "totalMatches": 3001,
+      "duplicateCount": 0,
+      "error": "tooManyMatches"
+    }
+  ]
+}
