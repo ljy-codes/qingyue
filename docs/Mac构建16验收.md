@@ -1,14 +1,14 @@
 # Mac 构建 16 验收记录
 
-产品版本：**0.6.0**。目标构建号：**14**。记录状态：**自动检查通过，外部实机项目保留待验收**。
+产品版本：**0.6.0**。目标构建号：**16**。记录状态：**自动检查通过；关闭入口 P0 和外部实机项目保留待验收**。
 
 本记录用于收集 Mac 0.6.0 的可复现检查结果。完整范围、延期项和外部验收条件见 [Mac 0.6.0 方案与验收](Mac0.6.0方案与验收.md)。未执行的项目保留未勾选状态，不以文档默认值代替实际结果。
 
 ## 自动检查
 
-- [x] `bash 开发空间/scripts/test.sh`：完整单元和 UI 流程测试通过；TextSearch 1050、UIWorkflow 95、WorkspaceStore 102、MacParity 33、AppearanceParity 77、LayoutParity 119 等均通过。
+- [x] `bash 开发空间/scripts/test.sh`：完整单元和 UI 流程测试通过；TextSearch 1050、UIWorkflow 96、WorkspaceStore 22 组/106、MacParity 33、AppearanceParity 77、LayoutParity 119 等均通过。
 - [x] 结构化文档工具栏回归：LayoutParity 119 项通过，JSON/TXT 启动不再显示空的蓝色工具栏区域。
-- [x] 选区重复项提示：UIWorkflow 95 项通过，主选区、重复位置提示和清理路径均覆盖。
+- [x] 选区重复项提示：UIWorkflow 96 项通过，主选区、重复位置提示、清理路径和自动保存反馈均覆盖。
 - [x] `bash 开发空间/scripts/build.sh`：生成 `交付产品/轻阅-macOS-0.6.0/轻阅.app`、SHA256 文件和 ZIP。
 - [x] `bash 开发空间/scripts/check-artifact.sh`：版本、构建号、universal（x86_64 + arm64）架构、签名、校验和、四套 1024px 图标和 ZIP 内容全部通过。
 - [x] `git diff --check`：无空白错误。
@@ -31,15 +31,15 @@
 
 ## 结果记录
 
-执行日期：2026-11-29。执行环境：Intel Mac，macOS 13 SDK，Swift 命令行工具；交付包按 universal 目标构建。
+执行日期：2026-12-01。执行环境：Intel Mac，macOS 13 SDK，Swift 命令行工具；交付包按 universal 目标构建。
 
 构建产物 SHA256（交付目录内 `SHA256SUMS.txt`）：
 
 ```text
-511dbd254897d120d63a7f2c11860ade0e6e345235dac6ee52c960e49ce3b7ea  轻阅.app/Contents/MacOS/LightReader
-6e2e3be658d7a9b0427dc0ea77f227c45a619a382f8fa2c6aac4275bfcea5d19  轻阅.app/Contents/Info.plist
+096a004a51faad6c9b0e84130cfb42279c5ca4813b3d58369f9a64f1d8af0782  轻阅.app/Contents/MacOS/LightReader
+6afc90fc60264c571d090ea111083792e6ace67207aafd3740aac0e304286c3a  轻阅.app/Contents/Info.plist
 998884b9da9c6c4e77118dd88656c3669e90a5ce9617ba68b92aa7859697da83  轻阅.app/Contents/Resources/AppIcon.icns
-0618a0be674637a4a351bb084e4acf393d522487d3b81e007a21953ab82b336b  使用说明.md
+2d893e0c7dc68f0f1a54dd4914770d05c0cb055e744e56d3a8d4797436334a6c  使用说明.md
 ```
 
 失败或延期项应记录复现命令、日志位置和后续负责人；不要用手工截图或历史构建结果代替本构建的检查结果。
