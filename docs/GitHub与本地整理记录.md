@@ -2,7 +2,17 @@
 
 参考仓库：<https://github.com/ljy-codes/api-workbench>。
 
-## 当前 Mac 交付（2026-12-02）
+## 当前Mac交付（2026-12-03）
+
+- 最新Mac为0.6.4/build20，所有临时脏文档小关闭入口统一确认；[修复与验收](Mac0.6.4关闭安全修复与验收.md)。
+- Release/标签为v0.6.4-macos，仅提供universal ZIP和SHA256。旧0.6.2 Mac发布物已清理，Windows历史发布物不动。
+- ZIP SHA256：4465d64b2de56dafe8ca231f8b890df299247b64238a156e5dc8d55937fc50a8，与GitHub服务端一致。
+- 全量回归通过，关闭专项160、UIWorkflow97、存储23组113项、保存面板专项23项通过。本机应用已替换，源码/已安装可执行文件一致。
+- main更新关闭决议并解除HOLD-CLOSE，Windows代码保持已清空，85个用例仍未执行。
+- 本地只保留0.6.4交付目录/ZIP，构建缓存已清理；用户cf.md未改写、未提交。
+
+
+## 0.6.2 历史交付（2026-12-02）
 
 - Mac 最新版本为 0.6.2 / 构建 18，修复正文内嵌 SVG 流程图显示为代码的问题；详情见 [修复与验收](Mac0.6.2内嵌SVG修复与验收.md)。
 - `macos` 修复已推送，最新 Release/标签为 `v0.6.2-macos`。旧 Mac 0.6.0 Release/标签已清理，Windows 发布物不动。
