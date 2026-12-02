@@ -51,6 +51,8 @@ xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "$reader_test_r
 "$reader_test_build/FormattingParityTests"
 xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "$reader_test_root/Sources/TextFeatures.swift" "$reader_test_root/Sources/MarkdownLinks.swift" "$reader_test_root/Sources/ReadingDocument.swift" "$reader_test_root/Sources/ReadingMedia.swift" "$reader_test_root/Sources/ReadingShare.swift" "$reader_test_root/Tests/RichReadingTests.swift" -o "$reader_test_build/RichReadingTests"
 "$reader_test_build/RichReadingTests"
+xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "$reader_test_root/Sources/TextFeatures.swift" "$reader_test_root/Sources/MarkdownLinks.swift" "$reader_test_root/Sources/ReadingDocument.swift" "$reader_test_root/Sources/ReadingMedia.swift" "$reader_test_root/Sources/ReadingShare.swift" "$reader_test_root/Tests/InlineSVGTests.swift" -o "$reader_test_build/InlineSVGTests"
+"$reader_test_build/InlineSVGTests"
 xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "$reader_test_root/Sources/TextFeatures.swift" "$reader_test_root/Sources/MarkdownLinks.swift" "$reader_test_root/Sources/ReadingDocument.swift" "$reader_test_root/Sources/ReadingMedia.swift" "$reader_test_root/Sources/ReadingShare.swift" "$reader_test_root/Tests/MarkdownBreakTests.swift" -o "$reader_test_build/MarkdownBreakTests"
 "$reader_test_build/MarkdownBreakTests"
 reader_ui_sources=()

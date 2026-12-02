@@ -1,6 +1,6 @@
 # 轻阅 · 开发空间
 
-当前版本：**0.6.0 · Mac 构建 16（预览版）**。目标为 Intel 与 Apple Silicon Mac / macOS 13+，使用 Swift、AppKit 和系统文本组件，无第三方运行时。
+当前版本：**0.6.2 · Mac 构建 18（预览版）**。目标为 Intel 与 Apple Silicon Mac / macOS 13+，使用 Swift、AppKit 和系统文本组件，无第三方运行时。
 
 ## 目录
 
@@ -19,7 +19,7 @@
 bash scripts/build.sh
 ```
 
-输出：`../交付产品/轻阅-macOS-0.6.0/轻阅.app`、`SHA256SUMS.txt` 和 `轻阅-macOS-0.6.0-交付.zip`。构建缓存写入 `build/`，不提交到 Git。
+输出：`../交付产品/轻阅-macOS-0.6.2/轻阅.app`、`SHA256SUMS.txt` 和 `轻阅-macOS-0.6.2-交付.zip`。构建缓存写入 `build/`，不提交到 Git。
 
 默认目标为 universal（x86_64 + arm64）。可用 `QINGYUE_ARCH=x86_64` 或 `QINGYUE_ARCH=arm64` 选择单架构构建；`QINGYUE_MACOS_TARGET` 可显式提高最低系统版本，默认 macOS 13.0。
 

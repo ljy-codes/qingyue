@@ -1,6 +1,201 @@
 import AppKit
 import Foundation
 
+/// Local SVG diagrams are parsed into an allowlisted tree and serialized again
+/// before AppKit decodes them. No browser, CSS engine, external files or scripts.
+private enum MarkdownSVGRenderer {
+    struct Result { let image: NSImage; let title: String; let pixels: Int }
+    static let maximumPixels = 4_000_000
+    private static let names: [String: String] = [
+        "viewbox": "viewBox", "markerwidth": "markerWidth", "markerheight": "markerHeight",
+        "refx": "refX", "refy": "refY", "markerunits": "markerUnits", "preserveaspectratio": "preserveAspectRatio"
+    ]
+    private static let elements: Set<String> = ["svg", "title", "desc", "defs", "marker", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan"]
+    private static let attributes: Set<String> = [
+        "width", "height", "viewbox", "preserveaspectratio", "role", "aria-labelledby", "id", "class",
+        "x", "y", "dx", "dy", "cx", "cy", "r", "rx", "ry", "x1", "x2", "y1", "y2", "d", "points",
+        "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "fill-rule", "opacity",
+        "fill-opacity", "stroke-opacity", "text-anchor", "transform", "marker-start", "marker-mid",
+        "marker-end", "orient", "refx", "refy", "markerwidth", "markerheight", "markerunits",
+        "font-size", "font-family", "font-weight", "font-style", "dominant-baseline"
+    ]
+    private static let presentation: Set<String> = ["fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "fill-rule", "opacity", "fill-opacity", "stroke-opacity", "text-anchor", "font-size", "font-family", "font-weight", "font-style", "dominant-baseline"]
+
+    static func render(_ source: String, remainingPixels: Int) -> Result? {
+        guard source.utf8.count <= 256_000,
+              source.range(of: #"(?is)<!|<\?"#, options: .regularExpression) == nil else { return nil }
+        let delegate = SafeTree()
+        let parser = XMLParser(data: Data(source.utf8))
+        parser.shouldResolveExternalEntities = false; parser.delegate = delegate
+        guard parser.parse(), !delegate.rejected, let root = delegate.root else { return nil }
+        let viewBox = root.attrs["viewBox"]?.split { $0.isWhitespace || $0 == "," }.compactMap { Double($0) }
+        if let box = viewBox, box.count != 4 || !box.allSatisfy({ $0.isFinite && abs($0) <= 100_000 }) { return nil }
+        func dimension(_ name: String, fallback: Double?) -> Double? {
+            guard let raw = root.attrs[name] else { return fallback }
+            return Double(raw.hasSuffix("px") ? String(raw.dropLast(2)) : raw)
+        }
+        guard let w = dimension("width", fallback: viewBox?[2]), let h = dimension("height", fallback: viewBox?[3]),
+              w.isFinite, h.isFinite, w > 0, h > 0, w <= 4096, h <= 4096,
+              viewBox == nil || (viewBox![2] > 0 && viewBox![3] > 0) else { return nil }
+        let scale = min(2, 4096 / max(w, h))
+        let pw = Int(ceil(w * scale)), ph = Int(ceil(h * scale))
+        let pixels = pw * ph
+        guard pixels <= maximumPixels, pixels <= remainingPixels else { return nil }
+        root.attrs["width"] = String(w); root.attrs["height"] = String(h)
+        root.attrs["xmlns"] = "http://www.w3.org/2000/svg"
+        root.attrs["font-family"] = root.attrs["font-family"] ?? "PingFang SC, sans-serif"
+        root.attrs["font-size"] = root.attrs["font-size"] ?? "16"
+        root.attrs["fill"] = root.attrs["fill"] ?? "#1e293b"
+        guard let vector = NSImage(data: Data(root.xml.utf8)),
+              let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pw, pixelsHigh: ph,
+                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+              let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return nil }
+        NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = context
+        NSColor.white.setFill(); NSRect(x: 0, y: 0, width: CGFloat(pw), height: CGFloat(ph)).fill()
+        vector.draw(in: NSRect(x: 0, y: 0, width: CGFloat(pw), height: CGFloat(ph)), from: .zero, operation: .sourceOver, fraction: 1)
+        NSGraphicsContext.restoreGraphicsState()
+        let image = NSImage(size: NSSize(width: w, height: h)); image.addRepresentation(bitmap)
+        return Result(image: image, title: delegate.title.isEmpty ? "SVG 流程图" : delegate.title, pixels: pixels)
+    }
+
+    private static func escaped(_ value: String) -> String {
+        value.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
+    }
+    private final class Node {
+        let name: String
+        var attrs: [String: String]
+        var contents = "", plainText = ""
+        init(_ name: String, _ attrs: [String: String]) { self.name = name; self.attrs = attrs }
+        var xml: String {
+            let values = attrs.keys.sorted().map { " \($0)=\"\(escaped(attrs[$0]!))\"" }.joined()
+            return "<\(name)\(values)>\(contents)</\(name)>"
+        }
+    }
+    private final class SafeTree: NSObject, XMLParserDelegate {
+        var root: Node?, rejected = false, title = ""
+        private var stack: [Node] = [], count = 0
+        private var ids = Set<String>()
+        private var markers: [String: Node] = [:]
+        private func reject(_ parser: XMLParser) { rejected = true; parser.abortParsing() }
+        func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes input: [String: String]) {
+            let name = elementName.lowercased(); count += 1
+            guard elements.contains(name), count <= 2000, stack.count < 32,
+                  (root == nil && name == "svg") || (root != nil && !stack.isEmpty && name != "svg") else { reject(parser); return }
+            var output: [String: String] = [:]
+            func set(_ key: String, _ value: String) -> Bool {
+                guard attributes.contains(key), value.utf8.count <= 32_000,
+                      value.range(of: #"^[a-zA-Z0-9_#.,%+()' /:;=\-\s]*$"#, options: .regularExpression) != nil else { return false }
+                if ["marker-end", "marker-mid", "marker-start"].contains(key) {
+                    guard value.range(of: #"^url\(#[A-Za-z_][A-Za-z0-9_.-]*\)$"#, options: .regularExpression) != nil || value == "none" else { return false }
+                } else if value.lowercased().contains("url") || value.contains(":") || value.contains(";") || value.contains("=") { return false }
+                let numeric: Set<String> = ["width", "height", "viewbox", "x", "y", "dx", "dy", "cx", "cy", "r", "rx", "ry", "x1", "x2", "y1", "y2", "d", "points", "transform", "stroke-width", "font-size", "refx", "refy", "markerwidth", "markerheight", "opacity", "fill-opacity", "stroke-opacity"]
+                if numeric.contains(key), let regex = try? NSRegularExpression(pattern: #"[-+]?(?:[0-9]*\.)?[0-9]+(?:[eE][-+]?[0-9]+)?"#) {
+                    let ns = value as NSString
+                    for match in regex.matches(in: value, range: NSRange(location: 0, length: ns.length)) {
+                        guard let number = Double(ns.substring(with: match.range)), number.isFinite, abs(number) <= 100_000 else { return false }
+                    }
+                }
+                output[names[key] ?? key] = value
+                return true
+            }
+            for (rawKey, value) in input {
+                let key = rawKey.lowercased()
+                if key == "xmlns" {
+                    guard value == "http://www.w3.org/2000/svg" else { reject(parser); return }; continue
+                }
+                if key == "style" {
+                    for declaration in value.split(separator: ";") {
+                        let pieces = declaration.split(separator: ":", maxSplits: 1)
+                        guard pieces.count == 2 else { reject(parser); return }
+                        let property = pieces[0].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                        guard presentation.contains(property), set(property, pieces[1].trimmingCharacters(in: .whitespacesAndNewlines)) else { reject(parser); return }
+                    }
+                } else if !set(key, value) { reject(parser); return }
+            }
+            if let id = output["id"] {
+                guard ids.insert(id).inserted else { reject(parser); return }
+            }
+            // Common documentation diagrams omit the page stylesheet. Supply
+            // readable defaults for those semantic classes, without loading CSS.
+            let classes = Set((output["class"] ?? "").split(separator: " ").map(String.init))
+            if classes.contains("diagram-boundary") || classes.contains("diagram-note") {
+                output["fill"] = output["fill"] ?? (classes.contains("diagram-note") ? "#fff5d6" : "#eff6ff")
+                output["stroke"] = output["stroke"] ?? "#526b8b"
+                output["stroke-width"] = output["stroke-width"] ?? "1.5"
+            }
+            if classes.contains("diagram-call") { output["fill"] = output["fill"] ?? "none"; output["stroke"] = output["stroke"] ?? "#526b8b"; output["stroke-width"] = output["stroke-width"] ?? "1.6" }
+            if classes.contains("diagram-arrow") { output["fill"] = output["fill"] ?? "#526b8b" }
+            if name == "text" {
+                output["fill"] = output["fill"] ?? "#1e293b"
+                output["font-size"] = output["font-size"] ?? stack.reversed().compactMap { $0.attrs["font-size"] }.first ?? "16"
+                output["font-family"] = output["font-family"] ?? stack.reversed().compactMap { $0.attrs["font-family"] }.first ?? "PingFang SC"
+            }
+            let node = Node(name, output)
+            if root == nil { root = node }
+            stack.append(node)
+        }
+        func parser(_ parser: XMLParser, foundCharacters string: String) {
+            stack.last?.contents += escaped(string)
+            stack.last?.plainText += string
+            if stack.last?.name == "title" { title += string }
+        }
+        func parser(_ parser: XMLParser, foundCDATA data: Data) { reject(parser) }
+        func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
+            guard let node = stack.popLast() else { reject(parser); return }
+            // macOS 13's native SVG decoder ignores text-anchor and markers.
+            // Resolve these static constructs into coordinates/plain paths.
+            if node.name == "text", let anchor = node.attrs.removeValue(forKey: "text-anchor"),
+               ["middle", "end"].contains(anchor), let x = Double(node.attrs["x"] ?? "") {
+                let size = CGFloat(Double(node.attrs["font-size"] ?? "16") ?? 16)
+                let font = NSFont(name: node.attrs["font-family"] ?? "PingFang SC", size: size) ?? .systemFont(ofSize: size)
+                let width = (node.plainText as NSString).size(withAttributes: [.font: font]).width
+                node.attrs["x"] = String(x - Double(width) * (anchor == "middle" ? 0.5 : 1))
+            }
+            if node.name == "marker", let id = node.attrs["id"] { markers[id] = node }
+            var extra = ""
+            if node.name == "path", let value = node.attrs.removeValue(forKey: "marker-end"),
+               let id = value.range(of: #"#[A-Za-z_][A-Za-z0-9_.-]*"#, options: .regularExpression).map({ String(value[$0].dropFirst()) }),
+               let marker = markers[id], let end = endpoint(node.attrs["d"] ?? "") {
+                let refX = Double(marker.attrs["refX"] ?? "0") ?? 0, refY = Double(marker.attrs["refY"] ?? "0") ?? 0
+                let stroke = Double(node.attrs["stroke-width"] ?? "1") ?? 1
+                let scale = marker.attrs["markerUnits"] == "userSpaceOnUse" ? 1 : stroke
+                let angle = atan2(end.dy, end.dx) * 180 / .pi
+                extra = "<g transform=\"translate(\(end.x) \(end.y)) rotate(\(angle)) scale(\(scale)) translate(\(-refX) \(-refY))\">\(marker.contents)</g>"
+            }
+            stack.last?.contents += node.xml + extra
+            stack.last?.plainText += node.plainText
+        }
+
+        /// Endpoint/tangent for static M/L/H/V paths, including the documentation
+        /// flowcharts. Other SVG paths still render normally without an arrow.
+        private func endpoint(_ path: String) -> (x: Double, y: Double, dx: Double, dy: Double)? {
+            guard let regex = try? NSRegularExpression(pattern: #"[A-Za-z]|[-+]?(?:[0-9]*\.)?[0-9]+(?:[eE][-+]?[0-9]+)?"#) else { return nil }
+            let ns = path as NSString
+            let tokens = regex.matches(in: path, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range) }
+            var i = 0, command = "", x = 0.0, y = 0.0, dx = 0.0, dy = 0.0
+            while i < tokens.count {
+                if tokens[i].first?.isLetter == true { command = tokens[i]; i += 1 }
+                let oldX = x, oldY = y
+                switch command {
+                case "M", "L", "m", "l":
+                    guard i + 1 < tokens.count, let a = Double(tokens[i]), let b = Double(tokens[i+1]) else { return nil }
+                    x = command == command.lowercased() ? x + a : a; y = command == command.lowercased() ? y + b : b; i += 2
+                    if command == "M" { command = "L" }; if command == "m" { command = "l" }
+                case "H", "h":
+                    guard i < tokens.count, let a = Double(tokens[i]) else { return nil }; x = command == "h" ? x + a : a; i += 1
+                case "V", "v":
+                    guard i < tokens.count, let a = Double(tokens[i]) else { return nil }; y = command == "v" ? y + a : a; i += 1
+                default: return nil
+                }
+                dx = x-oldX; dy = y-oldY
+            }
+            return dx == 0 && dy == 0 ? nil : (x, y, dx, dy)
+        }
+    }
+}
+
 enum TextKind: String, CaseIterable {
     case plain, json, jsonc, yaml, ini, markdown, xml
     case javascript, typescript, python, java, csharp, sql, html, css, go, rust, shell, powershell, toml, csv
@@ -220,8 +415,8 @@ enum TextFeatures {
         return result
     }
 
-    /// A deliberately small native renderer: no HTML evaluation, scripts, attachments,
-    /// image downloads or WebView. Basic GFM tables use TextKit's native table blocks.
+    /// A deliberately small native renderer: no HTML evaluation, scripts,
+    /// image downloads or WebView. Safe inline SVG is rasterized locally. Basic GFM tables use TextKit's native table blocks.
     static func markdownPreview(_ text: String, palette: EditorPalette, fontSize: CGFloat) -> NSAttributedString {
         let output = NSMutableAttributedString()
         let baseFont = NSFont.systemFont(ofSize: fontSize)
@@ -237,6 +432,7 @@ enum TextFeatures {
         var fence: Character?
         var fenceLength = 0
         let metadataEnd = frontmatterEnd(sourceLines)
+        var svgCount = 0, svgPixels = 0
         var index = 0
         while index < sourceLines.count {
             let sourceStart = sourceLines[index].range.location
@@ -280,6 +476,33 @@ enum TextFeatures {
                 attrs[.backgroundColor] = palette.muted.withAlphaComponent(0.09)
                 output.append(NSAttributedString(string: line.text + "\n", attributes: attrs))
                 index += 1; continue
+            }
+            if let svg = svgBlock(at: index, in: sourceLines) {
+                blockKind = "svg"
+                svgCount += 1
+                if svgCount <= 12, let result = MarkdownSVGRenderer.render(svg.source, remainingPixels: 16_000_000 - svgPixels) {
+                    svgPixels += result.pixels
+                    let image = result.image
+                    let attachment = NSTextAttachment()
+                    attachment.image = image
+                    let width = min(760, max(1, image.size.width))
+                    let height = image.size.height * width / max(1, image.size.width)
+                    attachment.bounds = NSRect(x: 0, y: 0, width: width, height: height)
+                    let rendered = NSMutableAttributedString(attachment: attachment)
+                    rendered.addAttribute(NSAttributedString.Key("qingyue.svgSource"), value: svg.source,
+                                          range: NSRange(location: 0, length: rendered.length))
+                    rendered.addAttribute(NSAttributedString.Key("qingyue.imageAlt"), value: result.title, range: NSRange(location: 0, length: rendered.length))
+                    output.append(rendered)
+                    output.append(NSAttributedString(string: "\n", attributes: base))
+                } else {
+                    var attrs = base
+                    attrs[.foregroundColor] = palette.muted
+                    output.append(NSAttributedString(string: "〔SVG 图表不支持、损坏或超限；以下保留源码〕\n", attributes: attrs))
+                    attrs[.font] = codeFont
+                    output.append(NSAttributedString(string: svg.source + "\n", attributes: attrs))
+                }
+                index = svg.end
+                continue
             }
             let lineRange = NSRange(location: 0, length: (line.text as NSString).length)
             if (line.text.hasPrefix("    ") || line.text.hasPrefix("\t")),
@@ -349,6 +572,39 @@ enum TextFeatures {
     private static let taskPattern = try? NSRegularExpression(pattern: #"^([ \t]*)(?:[-+*]|[0-9]{1,9}[.)])[ \t]+\[([ xX])\](?:[ \t]+|$)"#)
     private static let bulletPattern = try? NSRegularExpression(pattern: #"^([ \t]*)[-+*][ \t]+"#)
     private static let orderedListPattern = try? NSRegularExpression(pattern: #"^[ \t]*[0-9]{1,9}[.)][ \t]+"#)
+
+    private static func svgBlock(at index: Int, in sourceLines: [SourceLine]) -> (end: Int, source: String)? {
+        guard sourceLines.indices.contains(index) else { return nil }
+        let line = sourceLines[index].text
+        // Respect code blocks: four spaces or a tab still means literal code.
+        guard !line.hasPrefix("    "), !line.hasPrefix("\t") else { return nil }
+        let first = line.trimmingCharacters(in: .whitespaces)
+        let wrapped = first.range(of: #"(?i)^<div(?:\s+class=["'][A-Za-z0-9_ -]*["'])?\s*>$"#, options: .regularExpression) != nil
+        var start = index
+        if wrapped {
+            start += 1
+            while start < sourceLines.count && sourceLines[start].text.trimmingCharacters(in: .whitespaces).isEmpty { start += 1 }
+        }
+        guard start < sourceLines.count,
+              sourceLines[start].text.trimmingCharacters(in: .whitespaces).range(of: #"(?i)^<svg\b"#, options: .regularExpression) != nil else { return nil }
+        var collected = ""
+        for next in start..<min(sourceLines.count, start + 2048) {
+            let value = sourceLines[next].text
+            collected += value + "\n"
+            if let close = value.range(of: #"(?i)</svg\s*>"#, options: .regularExpression) {
+                guard value[close.upperBound...].trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+                var end = next + 1
+                if wrapped {
+                    while end < sourceLines.count && sourceLines[end].text.trimmingCharacters(in: .whitespaces).isEmpty { end += 1 }
+                    guard end < sourceLines.count, sourceLines[end].text.trimmingCharacters(in: .whitespaces).lowercased() == "</div>" else { return nil }
+                    end += 1
+                }
+                return (end, collected.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+            if collected.utf8.count > 256_000 { return nil }
+        }
+        return nil
+    }
 
     private struct MarkdownTable {
         let rows: [[String]]

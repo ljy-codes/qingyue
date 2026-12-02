@@ -77,6 +77,22 @@ struct TextFeatureTests {
         expect(links == ["https://example.test"], "Only allowed link schemes are interactive")
         expect(!hasAttachment, "Preview has no remote attachments")
 
+        let inlineSVG = """
+        <div class="flow-wrap">
+        <svg width="320" height="90" viewBox="0 0 320 90"><rect x="8" y="8" width="304" height="74" rx="6"/><text x="160" y="52" text-anchor="middle">查询配置流程</text></svg>
+        </div>
+        """
+        let svgPreview = TextFeatures.markdownPreview(inlineSVG, palette: palette, fontSize: 16)
+        var svgAttachment: NSTextAttachment?
+        svgPreview.enumerateAttribute(.attachment, in: NSRange(location: 0, length: svgPreview.length)) { value, _, _ in
+            if let value = value as? NSTextAttachment { svgAttachment = value }
+        }
+        expect(svgAttachment?.image != nil && !svgPreview.string.contains("<svg"), "Safe inline SVG renders as a native diagram attachment")
+        expect(svgPreview.attribute(NSAttributedString.Key("qingyue.blockKind"), at: 0, effectiveRange: nil) as? String == "svg", "Inline SVG keeps diagram block metadata")
+        let unsafeSVG = "<svg width=\"10\" height=\"10\"><script>alert(1)</script><rect width=\"10\" height=\"10\"/></svg>"
+        let unsafePreview = TextFeatures.markdownPreview(unsafeSVG, palette: palette, fontSize: 16)
+        expect(unsafePreview.string.contains("以下保留源码") && unsafePreview.string.contains(unsafeSVG), "Unsafe SVG is rejected while its source remains available as literal text")
+
         let tasks = TextFeatures.markdownPreview("- [ ] 待办 😀\n- [x] 完成\n1. [X] 有序任务\n- [not] 普通列表\n`- [x] inline code`\n```md\n- [x] fenced code\n```\n", palette: palette, fontSize: 16)
         expect(tasks.string.contains("☐ 待办 😀") && tasks.string.contains("☑ 完成") && tasks.string.contains("☑ 有序任务"), "Task lists show checked and unchecked states")
         expect(tasks.string.contains("• [not] 普通列表"), "Non-task brackets stay ordinary list text")
