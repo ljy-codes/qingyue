@@ -269,7 +269,7 @@ struct UIWorkflowTests {
         try wait("automatic save feedback is visible") {
             fields(in: discardWindow).contains { $0.stringValue == "临时草稿已自动保存" }
         }
-        discardReader.closeCurrent(nil)
+        try answerDiscardConfirmation { discardReader.closeCurrent(nil) }
         try wait("discarded untitled draft is removed") {
             ((try? FileManager.default.contentsOfDirectory(at: discardSupport.appendingPathComponent("Drafts"), includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "json" }.isEmpty
         }
@@ -477,6 +477,31 @@ struct UIWorkflowTests {
               selected.length <= source.length - selected.location else { return nil }
         return source.substring(with: selected)
     }
+    /// Answers the real NSAlert used by the production close path. The timer
+    /// runs in AppKit's modal mode and a deadline fails safely instead of
+    /// allowing an unattended regression run to hang behind a dialog.
+    private static func answerDiscardConfirmation(_ action: () -> Void) throws {
+        let app = NSApplication.shared
+        var answered = false, failure: String?
+        let deadline = Date(timeIntervalSinceNow: 6)
+        let timer = Timer(timeInterval: 0.02, repeats: true) { _ in
+            guard let modal = app.modalWindow else { return }
+            let modalButtons = modal.contentView.map(allViews)?.compactMap { $0 as? NSButton } ?? []
+            if let button = modalButtons.first(where: { $0.title == "丢弃临时文档" }) {
+                answered = true; button.performClick(nil)
+            } else if Date() > deadline {
+                failure = "Close did not show the expected temporary-document confirmation"
+                app.abortModal()
+            }
+        }
+        RunLoop.current.add(timer, forMode: .common)
+        RunLoop.current.add(timer, forMode: .modalPanel)
+        defer { timer.invalidate() }
+        action()
+        if let failure { throw self.failure(failure) }
+        try expect(answered, "command close shows and answers the actual discard confirmation")
+    }
+
     private static func temporaryBackground(_ view: NSTextView, at location: Int) -> Any? {
         view.layoutManager?.temporaryAttribute(.backgroundColor, atCharacterIndex: location, effectiveRange: nil)
     }

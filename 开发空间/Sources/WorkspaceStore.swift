@@ -91,12 +91,14 @@ final class WorkspaceStore {
         queue.sync {
             do {
                 try ensureDirectories()
-                deletedDraftIDs.formUnion(ids)
                 for id in ids {
                     let url = draftURL(id)
                     if FileManager.default.fileExists(atPath: url.path) {
                         try FileManager.default.removeItem(at: url)
                     }
+                    // Only commit a discard after deletion succeeds. A failed
+                    // close keeps the live tab, which must remain recoverable.
+                    deletedDraftIDs.insert(id)
                 }
                 return nil
             } catch { return error }

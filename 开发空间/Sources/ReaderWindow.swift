@@ -511,7 +511,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
                 }
                 b.menu = context
                 let x = ActionButton("×") { [weak self] in
-                    if let self = self, let i = self.tabs.firstIndex(where: { $0.file.id == id }) { self.closeTab(i, origin: .tabX) }
+                    if let self = self, let i = self.tabs.firstIndex(where: { $0.file.id == id }) { self.closeTab(i) }
                 }
                 x.fill = .clear; x.ink = theme.muted; x.borderColor = .clear; x.cornerRadius = 0; x.controlHeight = 22; x.horizontalPadding = 0
                 x.widthAnchor.constraint(equalToConstant: 22).isActive = true; x.setAccessibilityLabel("关闭 \(tab.file.title)")
@@ -998,7 +998,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         summary = "保存全部完成 · \(count) 份"
     }
     @objc func closeAllTabs(_ sender: Any?) {
-        guard !restoringWorkspace else { return }
+        guard !restoringWorkspace, !shuttingDown, modalDepth == 0 else { return }
         closeBatch = true
         defer { closeBatch = false; if tabs.isEmpty { window?.performClose(nil) }; writeRecovery() }
         let ids = tabs.map { $0.file.id }
@@ -1017,32 +1017,41 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     @objc private func moveContextLeft(_ item: NSMenuItem) { if let i = contextIndex(item), i > 0 { reorderTab(id: tabs[i].file.id, insertion: i - 1) } }
     @objc private func moveContextRight(_ item: NSMenuItem) { if let i = contextIndex(item), i + 1 < tabs.count { reorderTab(id: tabs[i].file.id, insertion: i + 2) } }
     @objc private func toggleContextRecovery(_ item: NSMenuItem) { if let i = contextIndex(item) { selectTab(i); toggleCurrentDraftRecovery(nil) } }
-    private enum CloseOrigin { case tabX, command }
-
-    @discardableResult private func closeTab(_ index: Int, origin: CloseOrigin = .command) -> Bool {
+    @discardableResult private func closeTab(_ index: Int) -> Bool {
+        // Closing a tab is destructive for an untitled buffer. All small-close
+        // entry points share this confirmation, including keyboard and menus.
+        // Ignore nested close requests while a modal prompt owns the document.
+        guard !restoringWorkspace, !shuttingDown, modalDepth == 0 else { return false }
         guard tabs.indices.contains(index) else { return true }
-        selectTab(index)
+        // Keep the current editor/undo/selection intact when the user cancels.
+        if index == current { stashCurrent() } else { selectTab(index) }
         let tabID = tabs[index].file.id
         let isUntitledDirty = tabs[index].file.url == nil && tabs[index].file.isDirty
             && (!tabs[index].file.text.isEmpty || (tabs[index].file.suggestedName != nil && !tabs[index].automaticallyNamed))
         if isUntitledDirty {
-            if origin == .tabX {
-                let result = alert("未保存的临时文档", "这份新文档尚未保存。确定丢弃这份临时文档吗？", buttons: ["丢弃临时文档", "取消"])
-                if result != .alertFirstButtonReturn { return false }
-            }
+            let result = alert("未保存的临时文档", "这份新文档尚未保存。确定丢弃这份临时文档吗？", buttons: ["丢弃临时文档", "取消"])
+            if result != .alertFirstButtonReturn { return false }
             if let error = workspace.removeDraftsAndWait(ids: [tabID]) {
                 showError(error)
                 return false
             }
         } else if let file = active?.file, file.isDirty && (!file.text.isEmpty || file.url != nil || file.suggestedName != nil && active?.automaticallyNamed != true) {
             let result = alert("保存“\(active!.file.title)”的修改？", "保存会写回本机文件。", buttons: ["保存", "取消", "不保存"])
-            if result == .alertSecondButtonReturn { return false }
-            if result == .alertFirstButtonReturn && !saveCurrent() { return false }
+            if result == .alertFirstButtonReturn {
+                if !saveCurrent() { return false }
+            } else if result == .alertThirdButtonReturn {
+                // Discard only the recoverable edit, never the formal file.
+                // Finish this before closing so an immediate process exit
+                // cannot resurrect an edit the user explicitly abandoned.
+                if let error = workspace.removeDraftsAndWait(ids: [tabID]) {
+                    showError(error); return false
+                }
+            } else { return false }
         }
         tabs[index].releasePresentation()
         changing = true; tabs.remove(at: index); changing = false
         installedPresentation = nil; preview.textStorage?.setAttributedString(NSAttributedString(string: ""))
-        if tabs.isEmpty { current = 0; if !closeBatch { window?.performClose(nil) } }
+        if tabs.isEmpty { current = 0; refreshTabs(); if !closeBatch { window?.performClose(nil) } }
         else { selectTab(min(index, tabs.count - 1), stash: false) }
         writeRecovery()
         return true
@@ -1060,6 +1069,8 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             let choices = canKeep ? ["保存", "取消", "保留草稿", "不保存"] : ["保存", "取消", "不保存"]
             let detail = canKeep ? "可保存原文件，或保留本机草稿供下次恢复。" : "此文档没有启用恢复草稿，退出前请保存或明确放弃修改。"
             let result = alert("如何处理“\(tab.file.title)”的修改？", detail, buttons: choices)
+            let choice = result.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+            guard (0..<choices.count).contains(choice) else { return (false, []) }
             if result == .alertSecondButtonReturn { return (false, []) }
             if result == .alertFirstButtonReturn && !saveCurrent() { return (false, []) }
             if (!canKeep && result == .alertThirdButtonReturn) || (canKeep && result.rawValue == NSApplication.ModalResponse.alertFirstButtonReturn.rawValue + 3) { discarded.insert(tab.file.id) }
@@ -1068,6 +1079,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     }
     func confirmQuit() -> Bool {
         if shuttingDown { return true }
+        guard modalDepth == 0 else { return false }
         if restoringWorkspace { updateStatus("正在恢复上次会话，请稍候再退出"); return false }
         let outcome = confirmDocumentsClosure(allowKeep: true, skipUntitled: recoveryEnabled)
         guard outcome.confirmed else { return false }
@@ -1083,7 +1095,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         return true
     }
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        guard !restoringWorkspace else { return false }
+        guard !restoringWorkspace, modalDepth == 0 else { return false }
         // Closing the window hides it; the tab workspace stays in memory and
         // is persisted, matching the behavior users expect from editors. The
         // separate Quit command still runs the full save/keep-draft/abandon flow.
@@ -1115,9 +1127,10 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     private func contextIndex(_ item: NSMenuItem) -> Int? { guard let id = item.representedObject as? UUID else { return nil }; return tabs.firstIndex { $0.file.id == id } }
     @objc private func closeContextTab(_ item: NSMenuItem) { if let i = contextIndex(item) { closeTab(i) } }
     @objc private func closeOtherTabs(_ item: NSMenuItem) {
+        guard !restoringWorkspace, !shuttingDown, modalDepth == 0 else { return }
         guard let keep = item.representedObject as? UUID else { return }
         let ids = tabs.map { $0.file.id }.filter { $0 != keep }
-        for id in ids.reversed() { if let i = tabs.firstIndex(where: { $0.file.id == id }), !closeTab(i) { break } }
+        for id in ids.reversed() { if let i = tabs.firstIndex(where: { $0.file.id == id }), !closeTab(i) { return } }
         if let i = tabs.firstIndex(where: { $0.file.id == keep }) { selectTab(i) }
     }
     @objc private func copyContextPath(_ item: NSMenuItem) {
@@ -1351,7 +1364,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     @objc func checkForUpdates(_ sender: Any?) {
         updateRequest?.cancel(); updateStatus("正在检查 Mac 更新…")
         let build = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "8") ?? 8
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.6.2"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.6.4"
         updateRequest = QingyueUpdateService.checkMac(currentBuild: build, currentVersion: version) { [weak self] result in
             guard let self else { return }; self.updateRequest = nil
             switch result {

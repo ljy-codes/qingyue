@@ -20,8 +20,10 @@ struct ModalSafetyTests {
         let window: NSWindow
         let app: NSApplication
         let chooseSave: Bool
-        init(reader: ReaderWindow, app: NSApplication, chooseSave: Bool) {
+        let expectedURL: URL?
+        init(reader: ReaderWindow, app: NSApplication, chooseSave: Bool, expectedURL: URL?) {
             self.reader = reader; self.window = reader.window!; self.app = app; self.chooseSave = chooseSave
+            self.expectedURL = expectedURL
         }
         func start() {
             // The read has enough time to finish while NSAlert is pumping its
@@ -37,25 +39,35 @@ struct ModalSafetyTests {
         private func answerPrompt() {
             guard let modal = app.modalWindow else { failure = "Expected the original document save prompt"; return }
             promptSeen = true
-            originalStayedActive = window.representedURL == nil
+            originalStayedActive = window.representedURL == expectedURL
                 && ModalSafetyTests.activeEditor(window)?.string == "ORIGINAL UNSAVED 😀"
             let title = chooseSave ? "保存" : "取消"
             guard let button = ModalSafetyTests.allViews(modal.contentView).compactMap({ $0 as? NSButton }).first(where: { $0.title == title }) else {
                 failure = "Missing modal button: " + title; app.abortModal(); return
             }
             if chooseSave {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.cancelSavePanel() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.chooseSaveAsAfterConflict() }
             }
+            button.performClick(nil)
+        }
+        private func chooseSaveAsAfterConflict() {
+            guard let modal = app.modalWindow,
+                  let button = ModalSafetyTests.allViews(modal.contentView).compactMap({ $0 as? NSButton }).first(where: { $0.title == "另存为" }) else {
+                failure = "The externally changed formal file must show a conflict prompt before Save As"
+                if app.modalWindow != nil { app.abortModal() }
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.cancelSavePanel() }
             button.performClick(nil)
         }
         private func cancelSavePanel() {
             guard let panel = app.modalWindow as? NSSavePanel else {
-                failure = "Saving an untitled original must show its save panel, not save the newly opened file"
+                failure = "Saving the conflicted original through Save As must show its save panel, not save the incoming file"
                 if app.modalWindow != nil { app.abortModal() }
                 return
             }
             savePanelSeen = true
-            if window.representedURL != nil { failure = "A pending open changed the active document inside the save panel" }
+            if window.representedURL != expectedURL { failure = "A pending open changed the active document inside the save panel" }
             panel.cancel(nil)
         }
     }
@@ -94,13 +106,20 @@ struct ModalSafetyTests {
         reader.showWindow(nil)
         guard let window = reader.window else { throw error("Reader window missing") }
         try wait("initial workspace load") { activeEditor(window)?.isEditable == true }
+        let expectedURL: URL? = chooseSave ? root.appendingPathComponent("original.txt") : nil
+        if let expectedURL {
+            try Data("BASELINE ORIGINAL\n".utf8).write(to: expectedURL)
+            reader.openURLs([expectedURL])
+            try wait("original saved document opens") { window.representedURL == expectedURL }
+        }
         guard let editor = activeEditor(window) else { throw error("Source editor missing") }
         editor.string = "ORIGINAL UNSAVED 😀"
         reader.textDidChange(Notification(name: NSText.didChangeNotification, object: editor))
-        try expect(window.isDocumentEdited && window.representedURL == nil, "original untitled document is dirty")
+        try expect(window.isDocumentEdited && window.representedURL == expectedURL, "original document is dirty before pending open")
+        if let expectedURL { try Data("EXTERNAL DISK\n".utf8).write(to: expectedURL) }
 
         reader.openURLs([incoming])
-        let driver = ModalDriver(reader: reader, app: app, chooseSave: chooseSave)
+        let driver = ModalDriver(reader: reader, app: app, chooseSave: chooseSave, expectedURL: expectedURL)
         driver.start()
         reader.closeCurrent(nil)
         driver.finished = true
@@ -111,7 +130,7 @@ struct ModalSafetyTests {
         try wait("deferred open after modal completion") { window.representedURL?.standardizedFileURL == incoming.standardizedFileURL }
         try expect(activeEditor(window)?.string == "DISK INCOMING\n", "deferred file opens after the close attempt has returned")
         let first = NSMenuItem(); first.tag = 0; reader.selectNumberedTab(first)
-        try expect(window.representedURL == nil, "cancelled close retains the untitled tab")
+        try expect(window.representedURL == expectedURL, "cancelled close retains the original tab identity")
         try expect(activeEditor(window)?.string == "ORIGINAL UNSAVED 😀", "cancelled close retains all original text")
         try expect(window.isDocumentEdited, "cancelled close leaves the original marked dirty")
         let second = NSMenuItem(); second.tag = 1; reader.selectNumberedTab(second)
@@ -121,7 +140,8 @@ struct ModalSafetyTests {
         // Clear the unsaved test text without a modal prompt, then close this
         // isolated controller. No real Application Support data is touched.
         reader.selectNumberedTab(first)
-        activeEditor(window)?.string = ""
+        activeEditor(window)?.string = chooseSave ? "BASELINE ORIGINAL\n" : ""
+        if let expectedURL { try expect(try Data(contentsOf: expectedURL) == Data("EXTERNAL DISK\n".utf8), "cancelled Save As never overwrites the externally changed original") }
         if let editor = activeEditor(window) { reader.textDidChange(Notification(name: NSText.didChangeNotification, object: editor)) }
         window.performClose(nil)
         try expect(!window.isVisible, "test windows close without leaving a modal session")

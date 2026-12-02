@@ -182,6 +182,24 @@ struct WorkspaceStoreTests {
             expect(result.errors.isEmpty, "discarded queued snapshot is ignored without an error")
             try expect(try contents(fixture("tombstone/Drafts")).isEmpty, "a discarded draft cannot be recreated by a later save")
         }
+        try group("Failed discard keeps the live document eligible for future recovery writes") {
+            let file = TextFile(text: "before failed discard"), storeRoot = fixture("discard-failure")
+            let store = WorkspaceStore(root: storeRoot)
+            let session = WorkspaceSession(entries: [entry(file)], activeID: file.id)
+            expect(store.saveAndWait(session: session, drafts: [file.recoverySnapshot()]).errors.isEmpty, "failure fixture saves")
+            let draft = storeRoot.appendingPathComponent("Drafts/\(file.id.uuidString).json")
+            defer { _ = chflags(draft.path, 0) }
+            guard chflags(draft.path, UInt32(UF_IMMUTABLE)) == 0 else {
+                throw NSError(domain: "WorkspaceStoreTests", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "Unable to inject immutable-file deletion failure"])
+            }
+            expect(store.removeDraftsAndWait(ids: [file.id]) != nil, "immutable draft deletion fails visibly")
+            expect(FileManager.default.fileExists(atPath: draft.path), "failed discard retains the original draft")
+            expect(chflags(draft.path, 0) == 0, "failure injection is removed")
+            file.text = "new content after cancelled-by-error close"
+            expect(store.saveDraftsOnlyAndWait([file.recoverySnapshot()]).errors.isEmpty, "live document can save a later snapshot")
+            let restored = try load(WorkspaceStore(root: storeRoot))
+            expect(restored.entries.count == 1 && restored.entries[0].file.text == file.text, "fresh store restores the later text instead of a stale tombstoned snapshot")
+        }
         try group("Legacy recovery migrates without deleting the only recoverable source early") {
             let oldRoot = fixture("legacy"), oldURL = oldRoot.appendingPathComponent("Recovery.json")
             let file = TextFile(text: "legacy draft")

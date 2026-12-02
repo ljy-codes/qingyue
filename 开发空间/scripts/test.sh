@@ -60,6 +60,8 @@ for reader_source in "$reader_test_root"/Sources/*.swift; do
     if [ "$(basename "$reader_source")" != "main.swift" ]; then reader_ui_sources+=("$reader_source"); fi
 done
 xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "${reader_ui_sources[@]}" "$reader_test_root/Tests/UIWorkflowTests.swift" -o "$reader_test_build/UIWorkflowTests"
+xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "${reader_ui_sources[@]}" "$reader_test_root/Tests/CloseSafetyWorkflowTests.swift" -o "$reader_test_build/CloseSafetyWorkflowTests"
+"$reader_test_build/CloseSafetyWorkflowTests"
 "$reader_test_build/UIWorkflowTests"
 xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "$reader_test_root/Sources/WindowMenuBar.swift" "$reader_test_root/Tests/WindowMenuBarTests.swift" -o "$reader_test_build/WindowMenuBarTests"
 "$reader_test_build/WindowMenuBarTests"
