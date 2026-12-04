@@ -1,0 +1,732 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="轻阅浮光书房：把继续阅读、摘录、章节脉络和阅读节奏放在同一张阅读舞台上。">
+  <title>轻阅 · 浮光书房</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0c1618;
+      --bg-soft: #102023;
+      --surface: #15282a;
+      --surface-strong: #1b3031;
+      --surface-muted: #112021;
+      --paper: #f5f0e6;
+      --paper-deep: #e9e1d2;
+      --ink: #172321;
+      --text: #edf5f0;
+      --muted: #94aaa4;
+      --muted-strong: #bacac4;
+      --line: rgba(206, 229, 219, .13);
+      --line-strong: rgba(206, 229, 219, .22);
+      --teal: #61c7b5;
+      --teal-deep: #2b8f86;
+      --coral: #d97a5a;
+      --gold: #c7a85a;
+      --danger: #f19c84;
+      --orb-inner: #142628;
+      --shadow: 0 28px 70px rgba(0, 0, 0, .32);
+      --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --serif: "Iowan Old Style", "Songti SC", "STSong", "Noto Serif CJK SC", serif;
+      --mono: "SFMono-Regular", Consolas, monospace;
+      --ease: 180ms cubic-bezier(.2, .8, .2, 1);
+      --stage-surface: #1b3031;
+      --stage-surface-2: #132123;
+      --stage-text: #edf5f0;
+      --stage-muted: #94aaa4;
+      --stage-muted-strong: #bacac4;
+      --stage-excerpt: #cad7d0;
+      --stage-paper: #f5f0e6;
+      --stage-teal: #61c7b5;
+      --stage-coral: #d97a5a;
+      --stage-gold: #c7a85a;
+      --stage-orb-inner: #142628;
+      --stage-track: rgba(255,255,255,.09);
+      --stage-line: rgba(255,255,255,.11);
+      --stage-on-accent: #09201d;
+      --panel-bg: rgba(21,40,42,.78);
+      --constellation-bg: linear-gradient(135deg, rgba(20,38,40,.82), rgba(17,31,32,.65));
+      --rail-bg: rgba(21,40,42,.92);
+      --on-accent: #09201d;
+    }
+
+    :root[data-appearance="paper"] {
+      color-scheme: light;
+      --bg: #f1ede5;
+      --bg-soft: #f7f4ee;
+      --surface: #fffdf8;
+      --surface-strong: #fffaf0;
+      --surface-muted: #eee8de;
+      --paper: #fffdf8;
+      --paper-deep: #f1e9dc;
+      --ink: #241f1a;
+      --text: #262b27;
+      --muted: #5f6a63;
+      --muted-strong: #4b5952;
+      --line: rgba(35, 47, 40, .13);
+      --line-strong: rgba(35, 47, 40, .22);
+      --teal: #0f6f64;
+      --teal-deep: #0d5f57;
+      --coral: #9f442b;
+      --gold: #86631f;
+      --danger: #a74736;
+      --orb-inner: #f4eee3;
+      --shadow: 0 24px 64px rgba(83, 65, 40, .14);
+      --panel-bg: rgba(255,253,248,.92);
+      --constellation-bg: linear-gradient(135deg, rgba(255,253,248,.96), rgba(241,233,220,.92));
+      --rail-bg: rgba(255,253,248,.94);
+      --on-accent: #ffffff;
+    }
+
+    * { box-sizing: border-box; }
+    html { min-width: 320px; background: var(--bg); }
+    body {
+      min-height: 100vh;
+      margin: 0;
+      background:
+        radial-gradient(circle at 78% 4%, rgba(74, 159, 145, .15), transparent 30rem),
+        radial-gradient(circle at 12% 92%, rgba(205, 117, 83, .11), transparent 24rem),
+        var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input { font: inherit; }
+    button { color: inherit; }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+    }
+
+    .app-shell { width: min(1440px, 100%); min-height: 100vh; margin: 0 auto; padding: 24px 28px 30px; }
+    .topbar { display: flex; align-items: center; gap: 22px; min-height: 56px; border-bottom: 1px solid var(--line); }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 218px; }
+    .brand-mark {
+      display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px;
+      background: linear-gradient(135deg, var(--stage-teal), var(--stage-coral)); color: var(--stage-on-accent);
+      font-family: var(--serif); font-size: 18px; font-weight: 700; box-shadow: 0 8px 20px rgba(66, 166, 148, .18);
+    }
+    .brand-name { letter-spacing: .03em; font-size: 16px; font-weight: 600; }
+    .brand-sub { margin-top: 3px; color: var(--muted); font-size: 10px; letter-spacing: .2em; text-transform: uppercase; }
+    .command-trigger {
+      display: flex; align-items: center; gap: 10px; width: min(520px, 44vw); height: 38px; padding: 0 12px;
+      border: 1px solid var(--line); border-radius: 11px; background: rgba(255,255,255,.035); color: var(--muted);
+      cursor: pointer; transition: border-color var(--ease), background var(--ease), color var(--ease);
+    }
+    .command-trigger:hover { border-color: var(--line-strong); background: rgba(255,255,255,.065); color: var(--muted-strong); }
+    .command-key { display: inline-grid; place-items: center; width: 24px; height: 22px; border: 1px solid var(--line-strong); border-radius: 6px; font-family: var(--mono); font-size: 11px; color: var(--muted-strong); }
+    .command-copy { flex: 1; text-align: left; font-size: 12px; }
+    .command-hint { color: var(--muted); font-size: 11px; }
+    .top-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+    .icon-btn, .avatar-btn {
+      display: inline-grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--line);
+      border-radius: 10px; background: transparent; cursor: pointer; color: var(--muted-strong); transition: all var(--ease);
+    }
+    .icon-btn:hover, .avatar-btn:hover { border-color: var(--teal); color: var(--teal); background: rgba(97,199,181,.08); }
+    .avatar-btn { border: 0; background: linear-gradient(135deg, var(--stage-coral), var(--stage-gold)); color: var(--stage-on-accent); font-weight: 700; }
+
+    .layout { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 24px; padding-top: 26px; }
+    .rail { display: flex; flex-direction: column; align-items: center; min-height: 760px; padding: 8px 0; }
+    .rail-nav { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .rail-btn {
+      position: relative; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 14px;
+      background: transparent; color: var(--muted); cursor: pointer; transition: all var(--ease); font-size: 17px;
+    }
+    .rail-btn:hover { background: rgba(255,255,255,.06); color: var(--text); }
+    .rail-btn[aria-current="page"] { background: var(--teal); color: var(--on-accent); box-shadow: 0 8px 20px rgba(97,199,181,.16); }
+    .rail-btn[aria-current="page"]::after { content: ""; position: absolute; right: -16px; width: 3px; height: 18px; border-radius: 3px; background: var(--teal); }
+    .rail-bottom { display: flex; flex-direction: column; gap: 10px; margin-top: auto; align-items: center; }
+    .rail-divider { width: 22px; border-top: 1px solid var(--line); margin: 4px 0; }
+
+    .workspace { min-width: 0; }
+    .welcome { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: 22px; }
+    .eyebrow { margin: 0 0 9px; color: var(--teal); font-size: 11px; letter-spacing: .2em; text-transform: uppercase; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: clamp(28px, 3.4vw, 44px); line-height: 1.06; letter-spacing: -.04em; font-weight: 560; }
+    .welcome-copy { color: var(--muted); margin-top: 10px; font-size: 13px; }
+    .date-note { color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .dashboard { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, .84fr); gap: 18px; }
+
+    .continue-card {
+      position: relative; min-height: 344px; overflow: hidden; padding: 28px 30px; border: 1px solid rgba(255,255,255,.11);
+      border-radius: 20px; background: linear-gradient(118deg, var(--stage-surface), var(--stage-surface-2)); box-shadow: var(--shadow);
+    }
+    .continue-card::before { content: ""; position: absolute; width: 420px; height: 420px; top: -190px; right: -100px; border-radius: 50%; background: radial-gradient(circle, rgba(97,199,181,.19), transparent 68%); pointer-events: none; }
+    .card-kicker { display: flex; align-items: center; justify-content: space-between; color: var(--stage-muted); font-size: 11px; letter-spacing: .15em; text-transform: uppercase; }
+    .live-dot { display: inline-flex; align-items: center; gap: 7px; letter-spacing: .02em; text-transform: none; color: var(--stage-teal); }
+    .live-dot::before { content: ""; width: 7px; height: 7px; border-radius: 99px; background: var(--stage-teal); box-shadow: 0 0 0 5px rgba(97,199,181,.11); }
+    .book-layout { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 194px; gap: 26px; align-items: end; min-height: 272px; padding-top: 30px; }
+    .book-label { color: var(--stage-gold); font-size: 11px; letter-spacing: .24em; text-transform: uppercase; }
+    .book-title { max-width: 590px; margin-top: 14px; color: var(--stage-paper); font-family: var(--serif); font-size: clamp(33px, 4.2vw, 58px); font-weight: 500; letter-spacing: -.04em; line-height: 1.07; }
+    .book-meta { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-top: 16px; color: var(--stage-muted-strong); font-size: 12px; }
+    .book-meta span + span { position: relative; padding-left: 18px; }
+    .book-meta span + span::before { content: ""; position: absolute; left: 0; top: 5px; width: 4px; height: 4px; border-radius: 50%; background: var(--stage-coral); }
+    .book-excerpt { max-width: 620px; margin-top: 26px; color: var(--stage-excerpt); font-family: var(--serif); font-size: 16px; line-height: 1.85; }
+    .continue-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+    .primary-btn, .quiet-btn {
+      min-height: 38px; border-radius: 10px; padding: 0 16px; border: 1px solid transparent; cursor: pointer; transition: all var(--ease); font-size: 12px;
+    }
+    .primary-btn { background: var(--stage-teal); color: var(--stage-on-accent); font-weight: 650; box-shadow: 0 8px 20px rgba(97,199,181,.16); }
+    .primary-btn:hover { background: #7adac9; transform: translateY(-1px); }
+    .quiet-btn { border-color: var(--stage-line); background: rgba(255,255,255,.05); color: var(--stage-muted-strong); }
+    .quiet-btn:hover { border-color: var(--stage-teal); color: var(--stage-teal); }
+    .progress-orb { position: relative; display: grid; justify-items: center; align-content: center; width: 156px; height: 156px; margin-left: auto; border-radius: 50%; background: conic-gradient(var(--stage-teal) 42%, var(--stage-track) 0); box-shadow: 0 0 0 1px rgba(255,255,255,.06), 0 20px 44px rgba(0,0,0,.18); }
+    .progress-orb::before { content: ""; position: absolute; width: 123px; height: 123px; border-radius: 50%; background: var(--stage-orb-inner); }
+    .progress-value, .progress-label { position: relative; z-index: 1; }
+    .progress-value { color: var(--stage-paper); font-size: 28px; font-weight: 500; letter-spacing: -.04em; }
+    .progress-label { margin-top: 3px; color: var(--stage-muted); font-size: 10px; }
+    .orb-caption { margin-top: 12px; text-align: center; color: var(--stage-muted); font-size: 11px; }
+
+    .side-column { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+    .panel { border: 1px solid var(--line); border-radius: 18px; background: var(--panel-bg); }
+    .panel-heading { display: flex; align-items: center; justify-content: space-between; padding: 19px 20px 13px; }
+    .panel-heading h2 { font-size: 13px; font-weight: 600; letter-spacing: .01em; }
+    .panel-heading span { color: var(--muted); font-size: 11px; }
+    .quote-list { display: flex; flex-direction: column; gap: 1px; padding: 0 9px 10px; }
+    .quote-item { display: block; width: 100%; padding: 12px 11px; border: 0; border-radius: 11px; background: transparent; color: inherit; text-align: left; cursor: pointer; transition: background var(--ease); }
+    .quote-item:hover, .quote-item[aria-checked="true"] { background: rgba(97,199,181,.08); }
+    .quote-text { display: block; color: var(--muted-strong); font-family: var(--serif); font-size: 13px; line-height: 1.65; }
+    .quote-text::before { content: "“"; margin-right: 2px; color: var(--coral); font-size: 16px; }
+    .quote-meta { display: flex; justify-content: space-between; gap: 10px; margin-top: 8px; color: var(--muted); font-size: 10px; }
+    .quote-tag { color: var(--gold); }
+    .rhythm-panel { padding-bottom: 16px; }
+    .rhythm-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0 12px; }
+    .rhythm-btn { min-height: 67px; padding: 10px 8px; border: 1px solid var(--line); border-radius: 11px; background: transparent; color: var(--muted); cursor: pointer; text-align: left; transition: all var(--ease); }
+    .rhythm-btn strong { display: block; color: var(--muted-strong); font-size: 12px; font-weight: 550; }
+    .rhythm-btn small { display: block; margin-top: 5px; font-size: 10px; line-height: 1.35; }
+    .rhythm-btn:hover { border-color: var(--line-strong); color: var(--muted-strong); }
+    .rhythm-btn[aria-checked="true"] { border-color: var(--teal); background: rgba(97,199,181,.09); color: var(--teal); }
+    .rhythm-btn[aria-checked="true"] strong { color: var(--teal); }
+
+    .constellation { margin-top: 18px; padding: 22px 24px 24px; border: 1px solid var(--line); border-radius: 18px; background: var(--constellation-bg); }
+    .constellation-head { display: flex; align-items: end; justify-content: space-between; gap: 12px; }
+    .constellation-head h2 { font-size: 15px; font-weight: 600; }
+    .constellation-head p { margin-top: 5px; color: var(--muted); font-size: 11px; }
+    .legend { display: flex; align-items: center; gap: 14px; color: var(--muted); font-size: 10px; }
+    .legend span { display: inline-flex; align-items: center; gap: 5px; }
+    .legend i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--teal); }
+    .legend .legend-current i { background: var(--coral); }
+    .star-map { position: relative; display: grid; grid-template-columns: repeat(5, minmax(90px, 1fr)); gap: 12px; margin-top: 30px; }
+    .star-map::before { content: ""; position: absolute; top: 19px; left: 7%; right: 7%; height: 1px; background: linear-gradient(90deg, var(--teal) 0 var(--read-progress, 43%), var(--line-strong) var(--read-progress, 43%) 100%); }
+    .chapter { position: relative; z-index: 1; min-width: 0; border: 0; background: none; color: inherit; padding: 0; cursor: pointer; text-align: center; }
+    .chapter-dot { display: grid; place-items: center; width: 39px; height: 39px; margin: 0 auto 11px; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--surface); color: var(--muted); font-family: var(--mono); font-size: 10px; transition: all var(--ease); }
+    .chapter:hover .chapter-dot { border-color: var(--teal); color: var(--teal); transform: translateY(-2px); }
+    .chapter[data-state="done"] .chapter-dot { border-color: var(--teal); background: var(--teal); color: var(--on-accent); }
+    .chapter[data-state="current"] .chapter-dot { border: 2px solid var(--coral); background: var(--surface-strong); color: var(--coral); box-shadow: 0 0 0 6px rgba(217,122,90,.1); }
+    .chapter-title { display: block; overflow: hidden; color: var(--muted-strong); font-family: var(--serif); font-size: 13px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+    .chapter[data-state="current"] .chapter-title { color: var(--text); }
+    .chapter[data-state="partial"] .chapter-dot { border-color: var(--teal); background: transparent; color: var(--teal); }
+    .chapter[data-state="partial"] .chapter-title { color: var(--muted-strong); }
+    .legend .legend-partial i { background: transparent; border: 1px solid var(--teal); }
+    .chapter-meta { display: block; margin-top: 5px; color: var(--muted); font-size: 10px; }
+    .chapter-detail { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: center; margin-top: 24px; padding: 15px 16px; border-top: 1px solid var(--line); }
+    .detail-copy { color: var(--muted-strong); font-family: var(--serif); font-size: 14px; line-height: 1.7; }
+    .detail-copy mark { padding: 2px 4px; background: rgba(217,122,90,.19); color: var(--text); border-bottom: 1px solid var(--coral); }
+    .detail-action { display: inline-flex; align-items: center; gap: 8px; color: var(--teal); font-size: 11px; white-space: nowrap; }
+    .detail-action::after { content: "→"; font-size: 16px; }
+
+    .statusbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 22px; color: var(--muted); font-size: 11px; }
+    .status-left, .status-right { display: flex; align-items: center; gap: 12px; }
+    .status-signal { display: inline-flex; align-items: center; gap: 7px; color: var(--teal); }
+    .status-signal::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--teal); }
+    .status-separator { width: 1px; height: 12px; background: var(--line); }
+    .kbd { padding: 2px 5px; border: 1px solid var(--line); border-radius: 5px; font-family: var(--mono); font-size: 10px; }
+
+    .scrim { position: fixed; inset: 0; z-index: 10; display: none; background: rgba(3, 10, 10, .66); backdrop-filter: blur(7px); }
+    .scrim[data-open="true"] { display: block; }
+    .command-dialog { position: fixed; z-index: 11; top: 15vh; left: 50%; width: min(580px, calc(100vw - 30px)); transform: translateX(-50%) translateY(-8px); opacity: 0; visibility: hidden; pointer-events: none; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface-strong); box-shadow: var(--shadow); transition: opacity var(--ease), transform var(--ease); }
+    .command-dialog[data-open="true"] { transform: translateX(-50%) translateY(0); opacity: 1; visibility: visible; pointer-events: auto; }
+    .dialog-search { display: flex; align-items: center; gap: 10px; padding: 13px 15px; border-bottom: 1px solid var(--line); }
+    .dialog-search span { color: var(--teal); font-size: 17px; }
+    .dialog-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 15px; }
+    .dialog-search input::placeholder { color: var(--muted); }
+    .dialog-commands { padding: 8px; }
+    .command-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 11px 12px; border: 0; border-radius: 9px; background: transparent; color: var(--muted-strong); text-align: left; cursor: pointer; }
+    .command-row:hover, .command-row:focus-visible { background: rgba(97,199,181,.1); color: var(--text); outline: 0; }
+    .command-row.is-active { background: rgba(97,199,181,.1); color: var(--text); }
+    .command-row small { color: var(--muted); font-size: 10px; }
+    .dialog-footer { display: flex; gap: 14px; padding: 10px 15px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10px; }
+
+    .toast { position: fixed; z-index: 20; right: 28px; bottom: 24px; max-width: calc(100vw - 56px); padding: 11px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface-strong); color: var(--muted-strong); box-shadow: var(--shadow); opacity: 0; transform: translateY(8px); pointer-events: none; transition: all var(--ease); font-size: 12px; }
+    .toast[data-show="true"] { opacity: 1; transform: translateY(0); }
+
+    body[data-rhythm="still"] .dashboard { grid-template-columns: minmax(0, 1.8fr) minmax(240px, .7fr); }
+    body[data-rhythm="still"] .side-column .panel:not(.rhythm-panel) { display: none; }
+    body[data-rhythm="loom"] .dashboard { grid-template-columns: minmax(0, 1.25fr) minmax(320px, .9fr); }
+    body[data-rhythm="loom"] .panel { border-color: var(--teal); }
+    body[data-rhythm="ink"] .dashboard { grid-template-columns: minmax(0, 1.5fr) minmax(280px, .72fr); }
+    body[data-rhythm="ink"] .book-excerpt, body[data-rhythm="ink"] .detail-copy { font-size: 17px; line-height: 1.95; }
+    body[data-rhythm="ink"] .continue-card { max-width: 980px; }
+
+    body.focus-mode .rail,
+    body.focus-mode .welcome,
+    body.focus-mode .side-column,
+    body.focus-mode .constellation,
+    body.focus-mode .statusbar { display: none; }
+    body.focus-mode .layout { display: block; padding-top: 32px; }
+    body.focus-mode .continue-card { min-height: calc(100vh - 180px); max-width: 920px; margin: 0 auto; }
+    body.focus-mode .book-layout { min-height: calc(100vh - 280px); align-items: center; }
+    body.focus-mode .book-title { font-size: clamp(42px, 6vw, 72px); }
+    body.focus-mode .book-excerpt { max-width: 680px; font-size: 19px; }
+    body.focus-mode .progress-orb { width: 180px; height: 180px; }
+    body.focus-mode .progress-orb::before { width: 142px; height: 142px; }
+    body.focus-mode .topbar { border-bottom-color: transparent; }
+
+    @media (max-width: 1000px) {
+      .app-shell { padding-inline: 20px; }
+      .dashboard { grid-template-columns: 1fr; }
+      .side-column { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
+      .book-layout { grid-template-columns: minmax(0, 1fr) 160px; }
+    }
+    @media (max-width: 760px) {
+      .app-shell { padding: 16px 14px 88px; }
+      .topbar { gap: 10px; }
+      .brand { min-width: auto; }
+      .brand-sub, .command-hint { display: none; }
+      .command-trigger { width: 40px; padding: 0; justify-content: center; margin-left: auto; }
+      .command-copy { display: none; }
+      .layout { display: block; padding-top: 20px; }
+      .rail { position: fixed; z-index: 8; right: 14px; bottom: 14px; left: 14px; min-height: 0; height: 58px; flex-direction: row; justify-content: center; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: 18px; background: var(--rail-bg); backdrop-filter: blur(14px); box-shadow: var(--shadow); }
+      .rail-nav { flex-direction: row; gap: 6px; }
+      .rail-bottom, .rail-divider { display: none; }
+      .rail-btn { width: 42px; height: 42px; }
+      .rail-btn[aria-current="page"]::after { right: auto; bottom: -7px; width: 18px; height: 3px; }
+      .welcome { align-items: start; flex-direction: column; gap: 8px; }
+      .date-note { white-space: normal; }
+      .book-layout { grid-template-columns: 1fr; }
+      .progress-orb { position: absolute; top: 0; right: 0; width: 104px; height: 104px; }
+      .progress-orb::before { width: 82px; height: 82px; }
+      .progress-value { font-size: 21px; }
+      .orb-caption { display: none; }
+      .book-title { max-width: calc(100% - 112px); font-size: 37px; }
+      .book-excerpt { margin-top: 20px; font-size: 15px; }
+      .side-column { display: flex; }
+      .star-map { grid-template-columns: repeat(5, minmax(76px, 1fr)); gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+      .star-map::before { left: 40px; right: 40px; width: 520px; }
+      .chapter { min-width: 76px; }
+      .chapter-detail { grid-template-columns: 1fr; gap: 8px; }
+      .detail-action { justify-self: end; }
+      .statusbar { flex-wrap: wrap; }
+    }
+    @media (max-width: 460px) {
+      .top-actions { gap: 4px; }
+      .top-actions .icon-btn { display: inline-grid; width: 30px; height: 30px; }
+      .continue-card { padding: 23px 20px; }
+      .card-kicker { font-size: 10px; }
+      .book-title { font-size: 32px; }
+      .progress-orb { width: 88px; height: 88px; }
+      .progress-orb::before { width: 70px; height: 70px; }
+      .book-meta { display: block; line-height: 2; }
+      .book-meta span + span { margin-left: 10px; }
+      .constellation { padding-inline: 17px; }
+      .legend { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body data-rhythm="still" data-overall-progress="42">
+  <div class="app-shell" id="reading-home">
+    <header class="topbar" aria-label="轻阅顶部工具栏">
+      <div class="brand" aria-label="轻阅浮光书房">
+        <div class="brand-mark" aria-hidden="true">阅</div>
+        <div>
+          <div class="brand-name">轻阅 <span style="color:var(--muted); font-weight:400">/</span> 浮光书房</div>
+          <div class="brand-sub">reading constellation</div>
+        </div>
+      </div>
+      <button class="command-trigger" type="button" id="command-trigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="command-dialog" aria-label="打开命令面板">
+        <span class="command-key" aria-hidden="true">⌘K</span>
+        <span class="command-copy">搜索文档、章节，或执行命令…</span>
+        <span class="command-hint">打开命令面板</span>
+      </button>
+      <div class="top-actions">
+        <button class="icon-btn" type="button" id="appearance-toggle" aria-label="切换暖纸阅读外观" aria-pressed="false" title="切换明暗阅读外观" data-tooltip="切换明暗阅读外观">◐</button>
+        <button class="icon-btn" type="button" id="focus-toggle" aria-label="进入专注模式" aria-pressed="false" title="进入专注模式" data-tooltip="进入专注模式">◌</button>
+        <button class="avatar-btn" type="button" aria-label="打开个人菜单" title="打开个人菜单">林</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="rail" aria-label="主导航">
+        <nav class="rail-nav">
+          <button class="rail-btn" type="button" aria-current="page" aria-label="今日" data-nav="今日">⌂</button>
+          <button class="rail-btn" type="button" aria-label="书库" data-nav="书库">▤</button>
+          <button class="rail-btn" type="button" aria-label="摘录" data-nav="摘录">▧</button>
+          <button class="rail-btn" type="button" aria-label="主题" data-nav="主题">◈</button>
+        </nav>
+        <div class="rail-bottom">
+          <div class="rail-divider" aria-hidden="true"></div>
+          <button class="rail-btn" type="button" aria-label="设置">⚙</button>
+        </div>
+      </aside>
+
+      <main class="workspace">
+        <section class="welcome" aria-labelledby="page-title">
+          <div>
+            <p class="eyebrow">Thursday · 03 December 2026</p>
+            <h1 id="page-title">把今天留给一页好文字。</h1>
+            <p class="welcome-copy">上次离开在第 03 章。回到这里，继续你的阅读脉络。</p>
+          </div>
+          <p class="date-note">今日已阅读 <strong style="color:var(--text); font-weight:500">32 分钟</strong> <span style="color:var(--teal)">↑ 比昨日多 8 分钟</span></p>
+        </section>
+
+        <div class="dashboard">
+          <section class="continue-card" aria-labelledby="continue-title">
+            <div class="card-kicker">
+              <span>继续阅读</span>
+              <span class="live-dot">阅读位置已保存</span>
+            </div>
+            <div class="book-layout">
+              <div>
+                <div class="book-label" id="book-label">Reading note · 2026</div>
+                <h2 class="book-title" id="continue-title">在山中喝茶</h2>
+                <div class="book-meta" id="book-meta"><span>第 03 章 · 雾散之前</span><span>还剩约 32 分钟</span></div>
+                <p class="book-excerpt" id="book-excerpt">清晨的雾还没有散，窗外的竹叶被风轻轻翻动。我们把水烧开，等待茶香慢慢浮起来。</p>
+                <div class="continue-actions">
+                  <button class="primary-btn" type="button" id="continue-button">继续这一页 <span aria-hidden="true">→</span></button>
+                  <button class="quiet-btn" type="button" id="open-document">打开原文</button>
+                </div>
+              </div>
+              <div>
+                <div class="progress-orb" id="progress-orb" aria-label="整本阅读进度 42%" role="img"><span class="progress-value" id="progress-value">42%</span><span class="progress-label">整本进度</span></div>
+                <div class="orb-caption" id="orb-caption">约 18 分钟后读完本章</div>
+              </div>
+            </div>
+          </section>
+
+          <div class="side-column">
+            <section class="panel" aria-labelledby="quotes-title">
+              <div class="panel-heading"><h2 id="quotes-title">今日摘录</h2><span>3 条待整理</span></div>
+              <div class="quote-list" role="radiogroup" aria-label="今日摘录">
+                <button class="quote-item" type="button" role="radio" aria-checked="true" data-quote="阅读不是逃离，而是把注意力交给当下。" data-source="在山中喝茶 · 第 03 章" data-chapter="03">
+                  <span class="quote-text">阅读不是逃离，而是把注意力交给当下。</span><span class="quote-meta"><span>刚刚摘录</span><span class="quote-tag">#注意力</span></span>
+                </button>
+                <button class="quote-item" type="button" role="radio" aria-checked="false" data-quote="慢下来，才听得见水沸的声音。" data-source="在山中喝茶 · 第 02 章" data-chapter="02">
+                  <span class="quote-text">慢下来，才听得见水沸的声音。</span><span class="quote-meta"><span>昨天</span><span class="quote-tag">#节奏</span></span>
+                </button>
+                <button class="quote-item" type="button" role="radio" aria-checked="false" data-quote="留白不是空缺，是让下一句话有地方落下。" data-source="阅读札记 · 第 01 章">
+                  <span class="quote-text">留白不是空缺，是让下一句话有地方落下。</span><span class="quote-meta"><span>周一</span><span class="quote-tag">#留白</span></span>
+                </button>
+              </div>
+            </section>
+
+            <section class="panel rhythm-panel" aria-labelledby="rhythm-title">
+              <div class="panel-heading"><h2 id="rhythm-title">阅读节奏</h2><span id="rhythm-status" aria-live="polite">静读中</span></div>
+              <div class="rhythm-list" role="radiogroup" aria-label="切换阅读节奏">
+                <button class="rhythm-btn" type="button" role="radio" aria-checked="true" data-mode="still"><strong>静读</strong><small>版心最大<br>只留纸页</small></button>
+                <button class="rhythm-btn" type="button" role="radio" aria-checked="false" data-mode="loom"><strong>编织</strong><small>文件与批注<br>一起展开</small></button>
+                <button class="rhythm-btn" type="button" role="radio" aria-checked="false" data-mode="ink"><strong>纸感</strong><small>月纸与章节<br>适合长文</small></button>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <section class="constellation" aria-labelledby="map-title">
+          <div class="constellation-head">
+            <div><h2 id="map-title">阅读星图</h2><p id="map-subtitle">每个节点都是一个可以回到的阅读位置。</p></div>
+            <div class="legend" aria-label="星图图例"><span><i></i> 已读</span><span class="legend-current"><i></i> 当前</span><span class="legend-partial"><i></i> 部分</span><span><i style="background:var(--line-strong)"></i> 待读</span></div>
+          </div>
+          <div class="star-map" role="group" aria-label="在山中喝茶章节">
+            <button class="chapter" type="button" data-state="done" data-read-state="done" data-chapter="01" data-title="山路有风" data-chapter-progress="100" data-time="已读完" data-excerpt="山路有风，树影从纸页上缓慢地移过去。那是一天最轻的开场。"><span class="chapter-dot">01</span><span class="chapter-title">山路有风</span><span class="chapter-meta">已读</span></button>
+            <button class="chapter" type="button" data-state="done" data-read-state="done" data-chapter="02" data-title="茶未醒" data-chapter-progress="100" data-time="已读完" data-excerpt="水还没有滚，茶叶先在壶里醒来。等待本身也是一种准备。"><span class="chapter-dot">02</span><span class="chapter-title">茶未醒</span><span class="chapter-meta">已读</span></button>
+            <button class="chapter" type="button" data-state="current" data-read-state="current" aria-current="step" data-chapter="03" data-title="雾散之前" data-chapter-progress="42" data-time="还剩 18 分钟" data-excerpt="清晨的雾还没有散，窗外的竹叶被风轻轻翻动。<mark>我们把水烧开</mark>，等待茶香慢慢浮起来。"><span class="chapter-dot">03</span><span class="chapter-title">雾散之前</span><span class="chapter-meta">阅读中</span></button>
+            <button class="chapter" type="button" data-state="todo" data-read-state="todo" data-chapter="04" data-title="茶与留白" data-chapter-progress="0" data-time="预计 14 分钟" data-excerpt="下一章还没有打开。把它留在这里，等你下一次回来。"><span class="chapter-dot">04</span><span class="chapter-title">茶与留白</span><span class="chapter-meta">未开始</span></button>
+            <button class="chapter" type="button" data-state="todo" data-read-state="todo" data-chapter="05" data-title="回到日常" data-chapter-progress="0" data-time="预计 11 分钟" data-excerpt="最后一章等在更远处。读完以后，可以把这份简报整理进你的主题库。"><span class="chapter-dot">05</span><span class="chapter-title">回到日常</span><span class="chapter-meta">未开始</span></button>
+          </div>
+          <div class="chapter-detail" aria-live="polite">
+            <p class="detail-copy" id="chapter-detail">清晨的雾还没有散，窗外的竹叶被风轻轻翻动。<mark>我们把水烧开</mark>，等待茶香慢慢浮起来。</p>
+            <span class="detail-action" id="chapter-detail-meta">第 03 章 · 还剩 18 分钟</span>
+          </div>
+        </section>
+
+        <footer class="statusbar" aria-label="阅读状态">
+          <div class="status-left"><span class="status-signal">本地已保存</span><span class="status-separator" aria-hidden="true"></span><span>最近同步：刚刚</span></div>
+          <div class="status-right"><span><span class="kbd">⌘</span> K 命令</span><span><span class="kbd">⇧</span> F 专注</span></div>
+        </footer>
+      </main>
+    </div>
+  </div>
+
+  <div class="scrim" id="scrim" data-open="false"></div>
+  <section class="command-dialog" id="command-dialog" role="dialog" aria-modal="true" aria-labelledby="command-label" data-open="false" hidden>
+    <div class="dialog-search"><span aria-hidden="true">⌕</span><label class="sr-only" id="command-label" for="command-input">搜索文档或命令</label><input id="command-input" type="search" placeholder="输入命令或搜索文档…" autocomplete="off"><span class="kbd">Esc</span></div>
+    <div class="dialog-commands" id="command-list">
+      <button class="command-row" type="button" data-command="continue"><span>继续阅读 · 在山中喝茶</span><small>↵</small></button>
+      <button class="command-row" type="button" data-command="library"><span>打开书库</span><small>书库</small></button>
+      <button class="command-row" type="button" data-command="notes"><span>查看今日摘录</span><small>摘录</small></button>
+      <button class="command-row" type="button" data-command="focus"><span>切换专注模式</span><small>⇧F</small></button>
+    </div>
+    <div class="dialog-footer"><span>↑↓ 选择</span><span>↵ 执行</span><span>Esc 关闭</span></div>
+  </section>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      const root = document.documentElement;
+      const commandDialog = document.getElementById('command-dialog');
+      const commandTrigger = document.getElementById('command-trigger');
+      const scrim = document.getElementById('scrim');
+      const commandInput = document.getElementById('command-input');
+      const toast = document.getElementById('toast');
+      const continueButton = document.getElementById('continue-button');
+      const detailCopy = document.getElementById('chapter-detail');
+      const detailMeta = document.getElementById('chapter-detail-meta');
+      const progressValue = document.getElementById('progress-value');
+      const progressOrb = document.getElementById('progress-orb');
+      const orbCaption = document.getElementById('orb-caption');
+      const bookMeta = document.getElementById('book-meta');
+      const bookExcerpt = document.getElementById('book-excerpt');
+      const rhythmStatus = document.getElementById('rhythm-status');
+      const starMap = document.querySelector('.star-map');
+      const appearanceToggle = document.getElementById('appearance-toggle');
+      const focusToggle = document.getElementById('focus-toggle');
+      const commandRows = Array.from(document.querySelectorAll('.command-row'));
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+      const rhythmLabels = { still: '静读中', loom: '编织中', ink: '纸感中' };
+      const overallProgress = Math.max(0, Math.min(100, Number(document.body.dataset.overallProgress) || 0));
+      const chapters = Array.from(document.querySelectorAll('.chapter'));
+      let commandIndex = 0;
+      let toastTimer;
+      let lastFocused = null;
+      let currentChapter = document.querySelector('.chapter[data-state="current"]');
+
+      function showToast(message) {
+        toast.textContent = message;
+        toast.dataset.show = 'true';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { toast.dataset.show = 'false'; }, 2400);
+      }
+
+      function chapterCaption(chapter) {
+        const time = chapter.dataset.time || '';
+        if (time.includes('已读完')) return '本章已读完';
+        if (time.includes('预计')) return `${time}读完本章`;
+        return `约 ${time.replace(/^还剩\s*/, '')}后读完本章`;
+      }
+
+      function setChapterState(chapter, state) {
+        chapter.dataset.state = state;
+        const meta = chapter.querySelector('.chapter-meta');
+        if (meta) meta.textContent = state === 'done' ? '已读' : state === 'current' ? '阅读中' : state === 'partial' ? '读到一半' : '未开始';
+      }
+
+      function selectChapter(chapter, detailHTML = null, announce = true) {
+        if (!chapter) return;
+        const previous = document.querySelector('.chapter[data-state="current"]');
+        if (previous && previous !== chapter) {
+          const savedState = previous.dataset.readState || 'todo';
+          setChapterState(previous, savedState === 'current' ? (Number(previous.dataset.chapterProgress) > 0 ? 'partial' : 'todo') : savedState);
+        }
+        setChapterState(chapter, 'current');
+        document.querySelectorAll('.chapter').forEach((item) => item.removeAttribute('aria-current'));
+        chapter.setAttribute('aria-current', 'step');
+        currentChapter = chapter;
+        progressValue.textContent = `${overallProgress}%`;
+        progressOrb.style.background = `conic-gradient(var(--stage-teal) ${overallProgress}%, var(--stage-track) 0)`;
+        progressOrb.setAttribute('aria-label', `整本阅读进度 ${overallProgress}%`);
+        const chapterIndex = Math.max(0, chapters.indexOf(chapter));
+        const constellationProgress = chapters.length > 1 ? (chapterIndex / (chapters.length - 1)) * 100 : 0;
+        if (starMap) starMap.style.setProperty('--read-progress', `${constellationProgress}%`);
+        bookMeta.innerHTML = `<span>第 ${chapter.dataset.chapter} 章 · ${chapter.dataset.title}</span><span>${chapter.dataset.time}</span>`;
+        bookExcerpt.textContent = (chapter.dataset.excerpt || '').replace(/<[^>]+>/g, '');
+        orbCaption.textContent = chapterCaption(chapter);
+        detailCopy.innerHTML = detailHTML ?? chapter.dataset.excerpt;
+        detailMeta.textContent = `第 ${chapter.dataset.chapter} 章 · ${chapter.dataset.time}`;
+        if (announce) showToast(`已跳转到第 ${chapter.dataset.chapter} 章：${chapter.dataset.title}`);
+      }
+
+      function setRhythm(mode, announce = true) {
+        if (!rhythmLabels[mode]) return;
+        document.body.dataset.rhythm = mode;
+        document.querySelectorAll('.rhythm-btn').forEach((button) => {
+          button.setAttribute('aria-checked', String(button.dataset.mode === mode));
+        });
+        rhythmStatus.textContent = rhythmLabels[mode];
+        if (announce) showToast(`已切换到${rhythmLabels[mode].slice(0, 2)}节奏`);
+      }
+
+      function setAppearance(paper, announce = true) {
+        root.dataset.appearance = paper ? 'paper' : 'ink';
+        appearanceToggle.setAttribute('aria-pressed', String(paper));
+        appearanceToggle.setAttribute('aria-label', paper ? '切换深墨阅读外观' : '切换暖纸阅读外观');
+        if (announce) showToast(paper ? '已切换为暖纸阅读外观' : '已回到深墨阅读外观');
+      }
+
+      function setFocus(active, announce = true) {
+        document.body.classList.toggle('focus-mode', active);
+        focusToggle.setAttribute('aria-pressed', String(active));
+        focusToggle.setAttribute('aria-label', active ? '退出专注模式' : '进入专注模式');
+        if (announce) showToast(active ? '专注模式：只保留阅读舞台' : '已退出专注模式');
+      }
+
+      function visibleCommandRows() { return commandRows.filter((row) => !row.hidden); }
+
+      function setCommandOpen(open) {
+        if (open) {
+          lastFocused = document.activeElement && document.activeElement !== document.body ? document.activeElement : commandTrigger;
+          commandDialog.hidden = false;
+          commandDialog.inert = false;
+          commandDialog.dataset.open = 'true';
+          scrim.dataset.open = 'true';
+          commandTrigger.setAttribute('aria-expanded', 'true');
+          commandInput.value = '';
+          commandIndex = 0;
+          commandRows.forEach((row, index) => { row.hidden = false; row.classList.toggle('is-active', index === 0); });
+          commandInput.focus();
+        } else {
+          if (commandDialog.hidden) return;
+          commandDialog.dataset.open = 'false';
+          scrim.dataset.open = 'false';
+          commandTrigger.setAttribute('aria-expanded', 'false');
+          commandDialog.hidden = true;
+          commandDialog.inert = true;
+          (lastFocused || commandTrigger).focus();
+        }
+      }
+
+      commandTrigger.addEventListener('click', () => setCommandOpen(true));
+      scrim.addEventListener('click', () => setCommandOpen(false));
+      document.addEventListener('keydown', (event) => {
+        const commandKey = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k';
+        if (commandKey) { event.preventDefault(); setCommandOpen(true); return; }
+        if (event.key === 'Escape') {
+          if (!commandDialog.hidden) { event.preventDefault(); setCommandOpen(false); return; }
+          if (document.body.classList.contains('focus-mode')) { event.preventDefault(); setFocus(false); }
+          return;
+        }
+        if (event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey && event.key.toLowerCase() === 'f') {
+          event.preventDefault();
+          setFocus(!document.body.classList.contains('focus-mode'));
+        }
+      });
+
+      commandDialog.addEventListener('keydown', (event) => {
+        if (event.key !== 'Tab') return;
+        const focusables = [commandInput, ...visibleCommandRows()];
+        if (!focusables.length) return;
+        const first = focusables[0], last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      });
+
+      appearanceToggle.addEventListener('click', () => setAppearance(root.dataset.appearance !== 'paper'));
+      focusToggle.addEventListener('click', () => setFocus(!document.body.classList.contains('focus-mode')));
+
+      document.querySelectorAll('.rail-btn[data-nav]').forEach((button) => {
+        button.addEventListener('click', () => {
+          document.querySelectorAll('.rail-btn[data-nav]').forEach((item) => item.removeAttribute('aria-current'));
+          button.setAttribute('aria-current', 'page');
+          showToast(`${button.dataset.nav} 视图将在这里展开`);
+        });
+      });
+
+      document.querySelectorAll('.quote-item').forEach((button) => {
+        button.addEventListener('click', () => {
+          document.querySelectorAll('.quote-item').forEach((item) => item.setAttribute('aria-checked', 'false'));
+          button.setAttribute('aria-checked', 'true');
+          const chapter = button.dataset.chapter ? document.querySelector(`.chapter[data-chapter="${button.dataset.chapter}"]`) : null;
+          if (chapter) {
+            selectChapter(chapter, null, false);
+            detailCopy.textContent = button.dataset.quote;
+            detailMeta.textContent = button.dataset.source;
+            document.querySelector('.chapter-detail').scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'nearest' });
+            showToast('已定位到这条摘录的阅读位置');
+          } else {
+            detailCopy.textContent = button.dataset.quote;
+            detailMeta.textContent = button.dataset.source;
+            showToast('已显示摘录来源');
+          }
+        });
+      });
+
+      document.querySelectorAll('.chapter').forEach((chapter) => {
+        chapter.addEventListener('click', () => selectChapter(chapter));
+      });
+
+      document.querySelectorAll('.rhythm-btn').forEach((button) => {
+        button.addEventListener('click', () => setRhythm(button.dataset.mode));
+      });
+
+      document.querySelectorAll('[role="radiogroup"]').forEach((group) => {
+        group.addEventListener('keydown', (event) => {
+          if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+          const items = Array.from(group.querySelectorAll('[role="radio"]'));
+          const index = items.indexOf(document.activeElement);
+          if (index < 0) return;
+          event.preventDefault();
+          const next = items[(index + (event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : items.length - 1)) % items.length];
+          next.focus(); next.click();
+        });
+      });
+
+      continueButton.addEventListener('click', () => {
+        const chapter = currentChapter || document.querySelector('.chapter[data-state="current"]');
+        continueButton.innerHTML = '已回到阅读 <span aria-hidden="true">✓</span>';
+        showToast(`已回到第 ${chapter ? chapter.dataset.chapter : '03'} 章的阅读位置`);
+        setTimeout(() => { continueButton.innerHTML = '继续这一页 <span aria-hidden="true">→</span>'; }, 1800);
+      });
+      document.getElementById('open-document').addEventListener('click', () => showToast('原文将在轻阅编辑窗口中打开'));
+
+      document.querySelectorAll('[data-command]').forEach((button) => {
+        button.addEventListener('click', () => {
+          setCommandOpen(false);
+          const command = button.dataset.command;
+          if (command === 'focus') setFocus(!document.body.classList.contains('focus-mode'));
+          else if (command === 'continue') continueButton.click();
+          else showToast(`${button.textContent.trim()}已准备`);
+        });
+      });
+
+      commandInput.addEventListener('input', () => {
+        const query = commandInput.value.trim().toLowerCase();
+        commandRows.forEach((row) => { row.hidden = Boolean(query) && !row.textContent.toLowerCase().includes(query); });
+        commandIndex = 0;
+        commandRows.forEach((row, index) => row.classList.toggle('is-active', index === commandIndex && !row.hidden));
+      });
+
+      commandInput.addEventListener('keydown', (event) => {
+        const visibleRows = visibleCommandRows();
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          if (!visibleRows.length) return;
+          commandIndex = (commandIndex + (event.key === 'ArrowDown' ? 1 : visibleRows.length - 1)) % visibleRows.length;
+          commandRows.forEach((row) => row.classList.remove('is-active'));
+          visibleRows[commandIndex].classList.add('is-active');
+        }
+        if (event.key === 'Enter' && visibleRows[commandIndex]) {
+          event.preventDefault();
+          visibleRows[commandIndex].click();
+        }
+      });
+
+      setRhythm('still', false);
+      setAppearance(false, false);
+      setFocus(false, false);
+      selectChapter(currentChapter, null, false);
+    })();
+  </script>
+  <!--
+    复核报告｜2026-12-03（原型阶段快照）
+
+    总体结论：视觉方向通过，可作为阅读主页/阅读舞台基线；原型数据模型已修正，原生 App 已新增 ReadingHomeWindow 作为默认首页。
+
+    已确认的产品口径：
+    - 浮光书房作为轻阅默认首页。
+    - 42%表示整本阅读进度；章节另存 chapterProgress。
+    - 静读确定隐藏完整摘录列表。
+    - 左侧导航、头像、设置和打开原文接真实功能。
+
+    三种节奏建议按“信息密度 + 阅读排版”区分：静读隐藏完整摘录并保持最大版心；编织展开摘录、文件与上下文；纸感提高正文尺寸、行距和留白，不强制改变明暗主题。
+
+    本轮原型已同步修正：章节使用独立 readState，已读章节不会因跳转降级；圆环统一显示整本进度；星图连线按章节索引推进；.progress-orb 已补 position: relative。
+
+    原生构建24已覆盖无最近阅读、真实打开文件、工作区、跨文档摘录、阅读清单、设置和命令入口；新增文件重新定位、保存失败重试、真实章节与三种阅读节奏。首页辅助操作不创建空白标签，指定测试数据根同时隔离偏好。
+    完整报告与实现记录见 docs/轻阅浮光书房说明.md 的“复核报告（2026-12-03，原型阶段快照）”和“原生首页实现记录（2026-12-04）”。
+  -->
+</body>
+</html>
