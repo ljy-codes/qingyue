@@ -1,0 +1,20 @@
+Mac 0.6.6 build 24 report review — independent source boundary rerun
+Date: 2026-12-04 (Asia/Shanghai)
+Workspace HEAD: 93698d5
+Product implementation baseline: 018fa64cac964410708003c2d4ddbc97fb3b8eec
+Source: docs/verification/Mac0.6.6-build24-strict-retest-2026-12-04-boundary-repro.swift
+Compilation: xcrun swiftc -module-cache-path 开发空间/build/ModuleCache [all 开发空间/Sources/*.swift except main.swift] [Source] -o [unique temporary directory]/BoundaryRepro
+Compilation exit: 0; no compiler diagnostics
+Execution exit: 0 (reproducer finished; this is not a regression PASS)
+The reproducer creates a unique support directory and UserDefaults suite; no file panels or installed app were operated.
+
+RELOCATION immediately after move: records=AfterMove.md
+RELOCATION reader representedURL=BeforeMove.md
+RELOCATION after returning home again: records=AfterMove.md,BeforeMove.md
+RELOCATION persisted records=AfterMove.md,BeforeMove.md
+RELOCATION tab count after continue=2
+COMPLETED before home: completed=true progress=1.0
+COMPLETED after home: completed=true progress=0.04869109947643979
+RHYTHM current=ink stored=ink
+RHYTHM fresh home=still
+BoundaryRepro completed without touching original application data

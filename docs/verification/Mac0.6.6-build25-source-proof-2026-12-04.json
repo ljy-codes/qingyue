@@ -1,0 +1,11 @@
+{
+  "result": "PASS",
+  "sourceCommit": "4cce59fe2f9a3d120ea6cbe91c9d9d3c9df8ddb8",
+  "sourceFilesVerified": 109,
+  "snapshotFilesVerified": 109,
+  "buildAndTestInputsVerified": 106,
+  "binarySHA256": "5fc36706dc2627fdb720e877ede4a305dc0ffaed66eebc580b7a514f4f41b522",
+  "snapshotSHA256": "4bd5812f6472a41b435c3f8251a6b6b860286dbbb53406f39052810b6a52867f",
+  "installedBuild": "24",
+  "installedAppReplaced": false
+}

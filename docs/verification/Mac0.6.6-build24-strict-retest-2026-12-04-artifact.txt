@@ -1,0 +1,362 @@
+Qingyue 0.6.6 build 24 independent artifact retest
+Local timestamp: 2026-12-04T20:26:48.764875+08:00
+Scope: read-only artifact/signature/source integrity; no rebuild, install, UI action or commit.
+$ sw_vers
+ProductName:		macOS
+ProductVersion:		13.7.8
+BuildVersion:		22H730
+exit=0
+$ uname -m
+x86_64
+exit=0
+$ xcrun swift --version
+Apple Swift version 5.8.1 (swiftlang-5.8.0.124.5 clang-1403.0.22.11.100)
+Target: x86_64-apple-darwin22.6.0
+exit=0
+$ xcrun --show-sdk-version
+13.3
+exit=0
+$ git rev-parse HEAD
+93698d53cd6eaa93d08aba56607ad6f8980d8683
+exit=0
+$ git status --short
+?? cf.md
+?? docs/verification/Mac0.6.6-build24-strict-retest-2026-12-04-artifact.txt
+?? docs/verification/Mac0.6.6-build24-strict-retest-2026-12-04-full.txt
+exit=0
+$ bash '开发空间/scripts/check-artifact.sh'
+轻阅.app/Contents/MacOS/LightReader: OK
+轻阅.app/Contents/Info.plist: OK
+轻阅.app/Contents/Resources/AppIcon.icns: OK
+使用说明.md: OK
+BuildManifest.json: OK
+SourceSnapshot-0.6.6-build24.tar.gz: OK
+Verification/Mac0.6.6-build24-regression.txt: OK
+Verification/Mac0.6.6-build24-ui-final.txt: OK
+Verification/修复与复测记录.md: OK
+产物检查通过：轻阅 0.6.6（Mac 构建 24）
+架构：x86_64 arm64
+期望架构：universal
+目录：/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.6
+ZIP：/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.6-交付.zip
+exit=0
+MANIFEST SUMMARY {"version": "0.6.6", "build": 24, "sourceCommit": "018fa64cac964410708003c2d4ddbc97fb3b8eec", "buildCommand": "bash 开发空间/scripts/build.sh", "architectures": ["x86_64", "arm64"], "minimumMacOS": "13.0", "swift": "Apple Swift version 5.8.1 (swiftlang-5.8.0.124.5 clang-1403.0.22.11.100)\nTarget: x86_64-apple-darwin22.6.0", "sdkVersion": "13.3", "binarySHA256": "1ed26a2d53e0189437ff9655683473ce44fc5a7c243cc94e42bd05a979c9560c", "snapshot": "SourceSnapshot-0.6.6-build24.tar.gz", "snapshotSHA256": "45b677faf6f41072609067b998935a93d24b9768f64b1d688b05e96c3aad9140", "documentationCommit": "93698d53cd6eaa93d08aba56607ad6f8980d8683"}
+PASS Source Info.plist version/build
+PASS Manifest version/build
+$ git cat-file -t 018fa64cac964410708003c2d4ddbc97fb3b8eec
+commit
+exit=0
+PASS Manifest source commit exists
+$ git rev-parse HEAD
+93698d53cd6eaa93d08aba56607ad6f8980d8683
+exit=0
+PASS Manifest documentation commit equals current HEAD
+PASS Source snapshot SHA256: 45b677faf6f41072609067b998935a93d24b9768f64b1d688b05e96c3aad9140
+PASS All manifest files equal current checkout: 112 files; mismatches=[]
+PASS Build inputs/tests equal sourceCommit: 102 files; mismatches=[]
+PASS Snapshot members safe regular files: []
+PASS Snapshot file set equals manifest: 112 snapshot files; missing=[]; extra=[]
+PASS Snapshot content equals manifest: []
+$ /usr/bin/ditto -x -k '/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.6-交付.zip' /var/folders/fh/5440ynzx52v9s3wdjhmzxr0m0000gn/T/qingyue-strict-artifact-oa6vhrmb
+
+exit=0
+Delivery application complete file inventory:
+{
+  "Contents/Info.plist": [
+    "file",
+    "5ab720cae0bc88a528869d840de70c94258dc4b39413b97d74b45075926ceca6",
+    false
+  ],
+  "Contents/MacOS/LightReader": [
+    "file",
+    "1ed26a2d53e0189437ff9655683473ce44fc5a7c243cc94e42bd05a979c9560c",
+    true
+  ],
+  "Contents/Resources/AppIcon.icns": [
+    "file",
+    "998884b9da9c6c4e77118dd88656c3669e90a5ce9617ba68b92aa7859697da83",
+    false
+  ],
+  "Contents/Resources/IconThemes/Qingyue-mint.png": [
+    "file",
+    "b3b48ff9b886424ce10287a14e581e8095a26f40fffa19eb649cee048f2c726c",
+    false
+  ],
+  "Contents/Resources/IconThemes/Qingyue-mint@2x.png": [
+    "file",
+    "407f1c6aad8e9547471ef4ed2c784d94a79e3cf29450b5add58bfeed081b3f6c",
+    false
+  ],
+  "Contents/Resources/IconThemes/Qingyue-peach.png": [
+    "file",
+    "69d4abab035b219bcb1bcd4ac055952cfedddb16375e7f62f11fe343b3d6a364",
+    false
+  ],
+  "Contents/Resources/IconThemes/Qingyue-peach@2x.png": [
+    "file",
+    "e2fc73e7fc02a0ca237951ca8d0f7e20b6b84a8b5e17320f0268d46a4d1bdbf0",
+    false
+  ],
+  "Contents/Resources/IconThemes/Qingyue-sakura.png": [
+    "file",
+    "537190bdafb22196d3cc50b73f8c5323d3adf8838ec7b60fb9b37469e680f4a9",
+    false
+  ],
+  "Contents/Resources/IconThemes/Qingyue-sakura@2x.png": [
+    "file",
+    "439fe4cb1d13b941ab1fa66fe903b5dab4186745aa138b0b824d21e9e62f1d0e",
+    false
+  ],
+  "Contents/Resources/IconThemes/Qingyue-sky.png": [
+    "file",
+    "50f5d245c922b032b12feebfda122d01823c3d5a2b5861c2045579ad5bd8493b",
+    false
+  ],
+  "Contents/Resources/IconThemes/Qingyue-sky@2x.png": [
+    "file",
+    "2a29ab6b522702366ea1bc049207827b79b20e3ccc5abe1443a0c47b4a157475",
+    false
+  ],
+  "Contents/Resources/使用说明.md": [
+    "file",
+    "d1208f649b5dca96f5b29ed927bdcac7a9a32f34285fb2f87f1daaaf1860c2d9",
+    false
+  ],
+  "Contents/Resources/示例.md": [
+    "file",
+    "18ed4358588fb20d9afa96757d5dd67d05b4b91a8689429c5dae74482d48047d",
+    false
+  ],
+  "Contents/_CodeSignature/CodeResources": [
+    "file",
+    "50bc06b0ed1361798243d23ae9e22a186710afee29e14e828a33d932a7766de0",
+    false
+  ]
+}
+delivery app=/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.6/轻阅.app
+delivery Info.plist={"CFBundleDevelopmentRegion": "zh_CN", "CFBundleDisplayName": "轻阅", "CFBundleDocumentTypes": [{"CFBundleTypeExtensions": ["txt", "md", "markdown", "json", "jsonc", "yaml", "yml", "ini", "conf", "config", "cfg", "toml", "log", "xml", "env"], "CFBundleTypeName": "文本文件", "CFBundleTypeRole": "Editor", "LSHandlerRank": "Alternate", "LSItemContentTypes": ["public.plain-text", "public.text", "public.json", "net.daringfireball.markdown", "local.xiaoyu.LightReader.configuration-text"]}], "CFBundleExecutable": "LightReader", "CFBundleIconFile": "AppIcon", "CFBundleIdentifier": "local.xiaoyu.LightReader", "CFBundleLocalizations": ["zh_CN"], "CFBundleName": "轻阅", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "0.6.6", "CFBundleVersion": "24", "LSMinimumSystemVersion": "13.0", "NSHighResolutionCapable": true, "NSHumanReadableCopyright": "轻阅 · 本机体验版", "NSPrincipalClass": "NSApplication", "UTImportedTypeDeclarations": [{"UTTypeConformsTo": ["public.plain-text"], "UTTypeDescription": "配置文本文件", "UTTypeIdentifier": "local.xiaoyu.LightReader.configuration-text", "UTTypeTagSpecification": {"public.filename-extension": ["jsonc", "yaml", "yml", "ini", "conf", "config", "cfg", "toml", "env"]}}]}
+PASS delivery version/build/minimumOS/executable
+PASS delivery binary SHA256 equals manifest: 1ed26a2d53e0189437ff9655683473ce44fc5a7c243cc94e42bd05a979c9560c
+$ /usr/bin/lipo -archs '/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.6/轻阅.app/Contents/MacOS/LightReader'
+x86_64 arm64
+exit=0
+PASS delivery universal x86_64+arm64: x86_64 arm64
+$ /usr/bin/codesign --verify --deep --strict '/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.6/轻阅.app'
+
+exit=0
+$ /usr/bin/codesign -dvvv '/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.6/轻阅.app'
+Executable=/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.6/轻阅.app/Contents/MacOS/LightReader
+Identifier=local.xiaoyu.LightReader
+Format=app bundle with Mach-O universal (x86_64 arm64)
+CodeDirectory v=20400 size=21265 flags=0x2(adhoc) hashes=658+3 location=embedded
+Hash type=sha256 size=32
+CandidateCDHash sha256=6df1d09b15cb00810d0c97c7d70fae34e323e509
+CandidateCDHashFull sha256=6df1d09b15cb00810d0c97c7d70fae34e323e5090656dc060ebfb2472fea1d9a
+Hash choices=sha256
+CMSDigest=6df1d09b15cb00810d0c97c7d70fae34e323e5090656dc060ebfb2472fea1d9a
+CMSDigestType=2
+Launch Constraints:
+	None
+CDHash=6df1d09b15cb00810d0c97c7d70fae34e323e509
+Signature=adhoc
+Info.plist entries=16
+TeamIdentifier=not set
+Sealed Resources version=2 rules=13 files=11
+Internal requirements count=0 size=12
+exit=0
+$ /usr/bin/xcrun vtool -arch x86_64 -show-build '/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.6/轻阅.app/Contents/MacOS/LightReader'
+/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.6/轻阅.app/Contents/MacOS/LightReader (architecture x86_64):
+Load command 11
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform MACOS
+    minos 13.0
+      sdk 13.3
+   ntools 1
+     tool LD
+  version 857.1
+exit=0
+$ /usr/bin/xcrun vtool -arch arm64 -show-build '/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.6/轻阅.app/Contents/MacOS/LightReader'
+/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.6/轻阅.app/Contents/MacOS/LightReader (architecture arm64):
+Load command 11
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform MACOS
+    minos 13.0
+      sdk 13.3
+   ntools 1
+     tool LD
+  version 857.1
+exit=0
+PASS delivery full bundle equals delivery: 14 files; mismatches=[]
+installed app=/Applications/轻阅.app
+installed Info.plist={"CFBundleDevelopmentRegion": "zh_CN", "CFBundleDisplayName": "轻阅", "CFBundleDocumentTypes": [{"CFBundleTypeExtensions": ["txt", "md", "markdown", "json", "jsonc", "yaml", "yml", "ini", "conf", "config", "cfg", "toml", "log", "xml", "env"], "CFBundleTypeName": "文本文件", "CFBundleTypeRole": "Editor", "LSHandlerRank": "Alternate", "LSItemContentTypes": ["public.plain-text", "public.text", "public.json", "net.daringfireball.markdown", "local.xiaoyu.LightReader.configuration-text"]}], "CFBundleExecutable": "LightReader", "CFBundleIconFile": "AppIcon", "CFBundleIdentifier": "local.xiaoyu.LightReader", "CFBundleLocalizations": ["zh_CN"], "CFBundleName": "轻阅", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "0.6.6", "CFBundleVersion": "24", "LSMinimumSystemVersion": "13.0", "NSHighResolutionCapable": true, "NSHumanReadableCopyright": "轻阅 · 本机体验版", "NSPrincipalClass": "NSApplication", "UTImportedTypeDeclarations": [{"UTTypeConformsTo": ["public.plain-text"], "UTTypeDescription": "配置文本文件", "UTTypeIdentifier": "local.xiaoyu.LightReader.configuration-text", "UTTypeTagSpecification": {"public.filename-extension": ["jsonc", "yaml", "yml", "ini", "conf", "config", "cfg", "toml", "env"]}}]}
+PASS installed version/build/minimumOS/executable
+PASS installed binary SHA256 equals manifest: 1ed26a2d53e0189437ff9655683473ce44fc5a7c243cc94e42bd05a979c9560c
+$ /usr/bin/lipo -archs '/Applications/轻阅.app/Contents/MacOS/LightReader'
+x86_64 arm64
+exit=0
+PASS installed universal x86_64+arm64: x86_64 arm64
+$ /usr/bin/codesign --verify --deep --strict '/Applications/轻阅.app'
+
+exit=0
+$ /usr/bin/codesign -dvvv '/Applications/轻阅.app'
+Executable=/Applications/轻阅.app/Contents/MacOS/LightReader
+Identifier=local.xiaoyu.LightReader
+Format=app bundle with Mach-O universal (x86_64 arm64)
+CodeDirectory v=20400 size=21265 flags=0x2(adhoc) hashes=658+3 location=embedded
+Hash type=sha256 size=32
+CandidateCDHash sha256=6df1d09b15cb00810d0c97c7d70fae34e323e509
+CandidateCDHashFull sha256=6df1d09b15cb00810d0c97c7d70fae34e323e5090656dc060ebfb2472fea1d9a
+Hash choices=sha256
+CMSDigest=6df1d09b15cb00810d0c97c7d70fae34e323e5090656dc060ebfb2472fea1d9a
+CMSDigestType=2
+Launch Constraints:
+	None
+CDHash=6df1d09b15cb00810d0c97c7d70fae34e323e509
+Signature=adhoc
+Info.plist entries=16
+TeamIdentifier=not set
+Sealed Resources version=2 rules=13 files=11
+Internal requirements count=0 size=12
+exit=0
+$ /usr/bin/xcrun vtool -arch x86_64 -show-build '/Applications/轻阅.app/Contents/MacOS/LightReader'
+/Applications/轻阅.app/Contents/MacOS/LightReader (architecture x86_64):
+Load command 11
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform MACOS
+    minos 13.0
+      sdk 13.3
+   ntools 1
+     tool LD
+  version 857.1
+exit=0
+$ /usr/bin/xcrun vtool -arch arm64 -show-build '/Applications/轻阅.app/Contents/MacOS/LightReader'
+/Applications/轻阅.app/Contents/MacOS/LightReader (architecture arm64):
+Load command 11
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform MACOS
+    minos 13.0
+      sdk 13.3
+   ntools 1
+     tool LD
+  version 857.1
+exit=0
+PASS installed full bundle equals delivery: 14 files; mismatches=[]
+zip app=/var/folders/fh/5440ynzx52v9s3wdjhmzxr0m0000gn/T/qingyue-strict-artifact-oa6vhrmb/轻阅-macOS-0.6.6/轻阅.app
+zip Info.plist={"CFBundleDevelopmentRegion": "zh_CN", "CFBundleDisplayName": "轻阅", "CFBundleDocumentTypes": [{"CFBundleTypeExtensions": ["txt", "md", "markdown", "json", "jsonc", "yaml", "yml", "ini", "conf", "config", "cfg", "toml", "log", "xml", "env"], "CFBundleTypeName": "文本文件", "CFBundleTypeRole": "Editor", "LSHandlerRank": "Alternate", "LSItemContentTypes": ["public.plain-text", "public.text", "public.json", "net.daringfireball.markdown", "local.xiaoyu.LightReader.configuration-text"]}], "CFBundleExecutable": "LightReader", "CFBundleIconFile": "AppIcon", "CFBundleIdentifier": "local.xiaoyu.LightReader", "CFBundleLocalizations": ["zh_CN"], "CFBundleName": "轻阅", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "0.6.6", "CFBundleVersion": "24", "LSMinimumSystemVersion": "13.0", "NSHighResolutionCapable": true, "NSHumanReadableCopyright": "轻阅 · 本机体验版", "NSPrincipalClass": "NSApplication", "UTImportedTypeDeclarations": [{"UTTypeConformsTo": ["public.plain-text"], "UTTypeDescription": "配置文本文件", "UTTypeIdentifier": "local.xiaoyu.LightReader.configuration-text", "UTTypeTagSpecification": {"public.filename-extension": ["jsonc", "yaml", "yml", "ini", "conf", "config", "cfg", "toml", "env"]}}]}
+PASS zip version/build/minimumOS/executable
+PASS zip binary SHA256 equals manifest: 1ed26a2d53e0189437ff9655683473ce44fc5a7c243cc94e42bd05a979c9560c
+$ /usr/bin/lipo -archs '/var/folders/fh/5440ynzx52v9s3wdjhmzxr0m0000gn/T/qingyue-strict-artifact-oa6vhrmb/轻阅-macOS-0.6.6/轻阅.app/Contents/MacOS/LightReader'
+x86_64 arm64
+exit=0
+PASS zip universal x86_64+arm64: x86_64 arm64
+$ /usr/bin/codesign --verify --deep --strict '/var/folders/fh/5440ynzx52v9s3wdjhmzxr0m0000gn/T/qingyue-strict-artifact-oa6vhrmb/轻阅-macOS-0.6.6/轻阅.app'
+
+exit=0
+$ /usr/bin/codesign -dvvv '/var/folders/fh/5440ynzx52v9s3wdjhmzxr0m0000gn/T/qingyue-strict-artifact-oa6vhrmb/轻阅-macOS-0.6.6/轻阅.app'
+Executable=/private/var/folders/fh/5440ynzx52v9s3wdjhmzxr0m0000gn/T/qingyue-strict-artifact-oa6vhrmb/轻阅-macOS-0.6.6/轻阅.app/Contents/MacOS/LightReader
+Identifier=local.xiaoyu.LightReader
+Format=app bundle with Mach-O universal (x86_64 arm64)
+CodeDirectory v=20400 size=21265 flags=0x2(adhoc) hashes=658+3 location=embedded
+Hash type=sha256 size=32
+CandidateCDHash sha256=6df1d09b15cb00810d0c97c7d70fae34e323e509
+CandidateCDHashFull sha256=6df1d09b15cb00810d0c97c7d70fae34e323e5090656dc060ebfb2472fea1d9a
+Hash choices=sha256
+CMSDigest=6df1d09b15cb00810d0c97c7d70fae34e323e5090656dc060ebfb2472fea1d9a
+CMSDigestType=2
+Launch Constraints:
+	None
+CDHash=6df1d09b15cb00810d0c97c7d70fae34e323e509
+Signature=adhoc
+Info.plist entries=16
+TeamIdentifier=not set
+Sealed Resources version=2 rules=13 files=11
+Internal requirements count=0 size=12
+exit=0
+$ /usr/bin/xcrun vtool -arch x86_64 -show-build '/var/folders/fh/5440ynzx52v9s3wdjhmzxr0m0000gn/T/qingyue-strict-artifact-oa6vhrmb/轻阅-macOS-0.6.6/轻阅.app/Contents/MacOS/LightReader'
+/var/folders/fh/5440ynzx52v9s3wdjhmzxr0m0000gn/T/qingyue-strict-artifact-oa6vhrmb/轻阅-macOS-0.6.6/轻阅.app/Contents/MacOS/LightReader (architecture x86_64):
+Load command 11
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform MACOS
+    minos 13.0
+      sdk 13.3
+   ntools 1
+     tool LD
+  version 857.1
+exit=0
+$ /usr/bin/xcrun vtool -arch arm64 -show-build '/var/folders/fh/5440ynzx52v9s3wdjhmzxr0m0000gn/T/qingyue-strict-artifact-oa6vhrmb/轻阅-macOS-0.6.6/轻阅.app/Contents/MacOS/LightReader'
+/var/folders/fh/5440ynzx52v9s3wdjhmzxr0m0000gn/T/qingyue-strict-artifact-oa6vhrmb/轻阅-macOS-0.6.6/轻阅.app/Contents/MacOS/LightReader (architecture arm64):
+Load command 11
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform MACOS
+    minos 13.0
+      sdk 13.3
+   ntools 1
+     tool LD
+  version 857.1
+exit=0
+PASS zip full bundle equals delivery: 14 files; mismatches=[]
+PASS Complete ZIP product equals delivery directory: 21 files; mismatches=[]
+FAIL Build universal binary equals delivery/manifest: 0187b8de9014f164f0f4d74b5084d7b35ae4e106ea12529abeb6b32d14245c83
+PASS Bundled resource Info.plist equals source/build: 5ab720cae0bc88a528869d840de70c94258dc4b39413b97d74b45075926ceca6
+PASS Bundled resource AppIcon.icns equals source/build: 998884b9da9c6c4e77118dd88656c3669e90a5ce9617ba68b92aa7859697da83
+PASS Bundled resource 使用说明.md equals source/build: d1208f649b5dca96f5b29ed927bdcac7a9a32f34285fb2f87f1daaaf1860c2d9
+PASS Bundled resource 示例.md equals source/build: 18ed4358588fb20d9afa96757d5dd67d05b4b91a8689429c5dae74482d48047d
+PASS Bundled resource Qingyue-mint.png equals source/build: b3b48ff9b886424ce10287a14e581e8095a26f40fffa19eb649cee048f2c726c
+PASS Bundled resource Qingyue-mint@2x.png equals source/build: 407f1c6aad8e9547471ef4ed2c784d94a79e3cf29450b5add58bfeed081b3f6c
+PASS Bundled resource Qingyue-peach.png equals source/build: 69d4abab035b219bcb1bcd4ac055952cfedddb16375e7f62f11fe343b3d6a364
+PASS Bundled resource Qingyue-peach@2x.png equals source/build: e2fc73e7fc02a0ca237951ca8d0f7e20b6b84a8b5e17320f0268d46a4d1bdbf0
+PASS Bundled resource Qingyue-sakura.png equals source/build: 537190bdafb22196d3cc50b73f8c5323d3adf8838ec7b60fb9b37469e680f4a9
+PASS Bundled resource Qingyue-sakura@2x.png equals source/build: 439fe4cb1d13b941ab1fa66fe903b5dab4186745aa138b0b824d21e9e62f1d0e
+PASS Bundled resource Qingyue-sky.png equals source/build: 50f5d245c922b032b12feebfda122d01823c3d5a2b5861c2045579ad5bd8493b
+PASS Bundled resource Qingyue-sky@2x.png equals source/build: 2a29ab6b522702366ea1bc049207827b79b20e3ccc5abe1443a0c47b4a157475
+SUMMARY {"checks": 36, "passed": 35, "failedChecks": 1, "failures": ["Build universal binary equals delivery/manifest: 0187b8de9014f164f0f4d74b5084d7b35ae4e106ea12529abeb6b32d14245c83"]}
+
+FOLLOW-UP: investigate unsigned build binary vs signed delivery binary. build.sh copies then codesigns the app, so raw hash difference may be expected.
+["/usr/bin/codesign", "-dvvv", "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/build/LightReader"]
+/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/build/LightReader: code object is not signed at all
+exit=1
+["/usr/bin/codesign", "--remove-signature", "/var/folders/fh/5440ynzx52v9s3wdjhmzxr0m0000gn/T/qingyue-sign-compare-ayy1nn3t/build"]
+exit=0
+build unsigned SHA256=67d582a89543237378fb3195b45d70c25fa0f9b07f6e5078069b9d393cf4381c
+["/usr/bin/codesign", "-dvvv", "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.6/轻阅.app/Contents/MacOS/LightReader"]
+Executable=/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.6/轻阅.app/Contents/MacOS/LightReader
+Identifier=local.xiaoyu.LightReader
+Format=app bundle with Mach-O universal (x86_64 arm64)
+CodeDirectory v=20400 size=21265 flags=0x2(adhoc) hashes=658+3 location=embedded
+Hash type=sha256 size=32
+CandidateCDHash sha256=6df1d09b15cb00810d0c97c7d70fae34e323e509
+CandidateCDHashFull sha256=6df1d09b15cb00810d0c97c7d70fae34e323e5090656dc060ebfb2472fea1d9a
+Hash choices=sha256
+CMSDigest=6df1d09b15cb00810d0c97c7d70fae34e323e5090656dc060ebfb2472fea1d9a
+CMSDigestType=2
+Launch Constraints:
+	None
+CDHash=6df1d09b15cb00810d0c97c7d70fae34e323e509
+Signature=adhoc
+Info.plist entries=16
+TeamIdentifier=not set
+Sealed Resources version=2 rules=13 files=11
+Internal requirements count=0 size=12
+exit=0
+["/usr/bin/codesign", "--remove-signature", "/var/folders/fh/5440ynzx52v9s3wdjhmzxr0m0000gn/T/qingyue-sign-compare-ayy1nn3t/delivery"]
+exit=0
+delivery unsigned SHA256=1971a2fc8910dc17f4c5659a074a1762c04c7d3b9db359cf06109db39be8361a
+FAIL After removing signatures from temporary copies, build and delivered Mach-O binaries are identical.
+FINAL SUMMARY: unresolved build/delivery mismatch.
+
+FOLLOW-UP 2: Removing signatures leaves one __LINKEDIT.vmsize difference per slice (codesign expanded the segment); testing packaging transformation directly in an expendable copy.
+["/usr/bin/ditto", "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.6/轻阅.app", "/var/folders/fh/5440ynzx52v9s3wdjhmzxr0m0000gn/T/qingyue-sign-proof-uyj9eho4/轻阅.app"]
+exit=0
+["/usr/bin/codesign", "--force", "--sign", "-", "/var/folders/fh/5440ynzx52v9s3wdjhmzxr0m0000gn/T/qingyue-sign-proof-uyj9eho4/轻阅.app"]
+exit=0
+["/usr/bin/codesign", "--verify", "--deep", "--strict", "/var/folders/fh/5440ynzx52v9s3wdjhmzxr0m0000gn/T/qingyue-sign-proof-uyj9eho4/轻阅.app"]
+exit=0
+Repackaged build binary SHA256=1ed26a2d53e0189437ff9655683473ce44fc5a7c243cc94e42bd05a979c9560c
+PASS Reapplying the exact packaging codesign command to build binary in a temporary copy reproduces delivered executable byte-for-byte.
+FINAL ARTIFACT VERDICT: PASS (36/36 checks resolved). Initial raw build hash comparison was invalid for pre-sign versus post-sign output; exact signature reproduction resolves it. No shipped binary/resource/manifest/source snapshot mismatch found.

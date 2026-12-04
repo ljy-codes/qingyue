@@ -1,0 +1,29 @@
+BuildManifest.json: OK
+SourceSnapshot-0.6.6-build25.tar.gz: OK
+Verification/Mac0.6.6-build25-artifact-2026-12-04.txt: OK
+Verification/Mac0.6.6-build25-build-2026-12-04.txt: OK
+Verification/Mac0.6.6-build25-build-inputs-2026-12-04.json: OK
+Verification/Mac0.6.6-build25-full-2026-12-04.txt: OK
+Verification/Mac0.6.6-build25-modal-2026-12-04.txt: OK
+Verification/Mac0.6.6-build25-source-proof-2026-12-04.json: OK
+Verification/修复与回归记录.md: OK
+使用说明.md: OK
+轻阅.app/Contents/Info.plist: OK
+轻阅.app/Contents/MacOS/LightReader: OK
+轻阅.app/Contents/Resources/AppIcon.icns: OK
+轻阅.app/Contents/Resources/IconThemes/Qingyue-mint.png: OK
+轻阅.app/Contents/Resources/IconThemes/Qingyue-mint@2x.png: OK
+轻阅.app/Contents/Resources/IconThemes/Qingyue-peach.png: OK
+轻阅.app/Contents/Resources/IconThemes/Qingyue-peach@2x.png: OK
+轻阅.app/Contents/Resources/IconThemes/Qingyue-sakura.png: OK
+轻阅.app/Contents/Resources/IconThemes/Qingyue-sakura@2x.png: OK
+轻阅.app/Contents/Resources/IconThemes/Qingyue-sky.png: OK
+轻阅.app/Contents/Resources/IconThemes/Qingyue-sky@2x.png: OK
+轻阅.app/Contents/Resources/使用说明.md: OK
+轻阅.app/Contents/Resources/示例.md: OK
+轻阅.app/Contents/_CodeSignature/CodeResources: OK
+产物检查通过：轻阅 0.6.6（Mac 构建 25）
+架构：x86_64 arm64
+期望架构：universal
+目录：/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.6
+ZIP：/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.6-交付.zip

@@ -1,0 +1,17 @@
+{
+  "result": "PASS",
+  "version": "0.6.6",
+  "build": 25,
+  "sourceCommit": "4cce59fe2f9a3d120ea6cbe91c9d9d3c9df8ddb8",
+  "fullSuites": 42,
+  "fullChecks": 11143,
+  "modalChecks": 23,
+  "totalSuites": 43,
+  "totalChecks": 11166,
+  "fileCoreGroups": 38,
+  "appFilesCompared": 14,
+  "zipDeliveryFilesCompared": 25,
+  "zipSHA256": "efbced0d33d29f41c8115b1ce417e9f846cdf2622e8c81bbeee413a2ad5067a2",
+  "installedBuild": "24",
+  "installedAppReplaced": false
+}

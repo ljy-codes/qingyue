@@ -1,0 +1,242 @@
+[
+  {
+    "step": "Initial isolated installed-app homepage",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "轻阅 · 浮光书房, 130, 30, 1180, 788, ⌘K  搜索文档或执行命令…, missing value, missing value, missing value, missing value, missing value, missing value, missing value, missing value, missing value, missing value, ⌘K  搜索文档或执行命令…, 切换明暗主题, 进入专注模式, 今日, 书库, 摘录, 阅读清单, 设置, 关闭按钮, 全屏幕按钮, 最小化按钮, missing value, missing value, missing value, missing value, missing value, missing value, missing value, missing value, missing value, missing value, missing value, true, true, true, true, true, true, true, true, true, true, true, 378, 85, 1200, 82, 1250, 82, 153, 146, 153, 199, 153, 250, 153, 302, 153, 354, 137, 36, 177, 36, 157, 36, 808, 32, 36, 37, 36, 37, 42, 48, 42, 46, 42, 48, 42, 48, 42, 48, 14, 16, 14, 16, 14, 16"
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "step": "Click Open File",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "打开, 轻阅 · 浮光书房, splitter group 1 of window 打开 of application process LightReader, scroll area 1 of splitter group 1 of window 打开 of application process LightReader, outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, row 1 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, UI element 1 of row 1 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, static text 个人收藏 of UI element 1 of row 1 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, row 2 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, UI element 最近使用 of row 2 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, static text 最近使用 of UI element 最近使用 of row 2 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, image 1 of UI element 最近使用 of row 2 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, row 3 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, UI element 应用程序 of row 3 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, static text 应用程序 of UI element 应用程序 of row 3 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, image 1 of UI element 应用程序 of row 3 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, row 4 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, UI element 桌面 of row 4 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, static text 桌面 of UI element 桌面 of row 4 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, image 1 of UI element 桌面 of row 4 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, row 5 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, UI element 文稿 of row 5 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, static text 文稿 of UI element 文稿 of row 5 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, image 1 of UI element 文稿 of row 5 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, row 6 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, UI element 下载 of row 6 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, static text 下载 of UI element 下载 of row 6 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, image 1 of UI element 下载 of row 6 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, row 7 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, UI element 1 of row 7 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, static text 位置 of UI element 1 of row 7 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, row 8 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, UI element iCloud云盘 of row 8 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, static text iCloud云盘 of UI element iCloud云盘 of row 8 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, image 1 of UI element iCloud云盘 of row 8 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, row 9 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, UI element 1 of row 9 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, static text 标签 of UI element 1 of row 9 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, row 10 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, UI element esim of row 10 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, static text esim of UI element esim of row 10 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, image 1 of UI element esim of row 10 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, row 11 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, UI element 红色 of row 11 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, static text 红色 of UI element 红色 of row 11 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, image 1 of UI element 红色 of row 11 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, row 12 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, UI element 橙色 of row 12 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, static text 橙色 of UI element 橙色 of row 12 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, image 1 of UI element 橙色 of row 12 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, row 13 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, UI element 黄色 of row 13 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, static text 黄色 of UI element 黄色 of row 13 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, image 1 of UI element 黄色 of row 13 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, row 14 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, UI element 绿色 of row 14 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, static text 绿色 of UI element 绿色 of row 14 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, image 1 of UI element 绿色 of row 14 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, row 15 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, UI element 蓝色 of row 15 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, static text 蓝色 of UI element 蓝色 of row 15 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, image 1 of UI element 蓝色 of row 15 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, row 16 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, UI element 紫色 of row 16 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, static text 紫色 of UI element 紫色 of row 16 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, image 1 of UI element 紫色 of row 16 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, row 17 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, UI element 所有标签… of row 17 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, static text 所有标签… of UI element 所有标签… of row 17 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, image 1 of UI element 所有标签… of row 17 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, row 18 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, UI element 1 of row 18 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, static text 媒体 of UI element 1 of row 18 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, row 19 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, UI element 音乐 of row 19 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, static text 音乐 of UI element 音乐 of row 19 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, image 1 of UI element 音乐 of row 19 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, row 20 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, UI element 照片 of row 20 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, static text 照片 of UI element 照片 of row 20 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, image 1 of UI element 照片 of row 20 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, row 21 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, UI element 影片 of row 21 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, static text 影片 of UI element 影片 of row 21 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, image 1 of UI element 影片 of row 21 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, column 1 of outline 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, scroll bar 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, value indicator 1 of scroll bar 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, button 1 of scroll bar 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, button 2 of scroll bar 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, button 3 of scroll bar 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, button 4 of scroll bar 1 of scroll area 1 of splitter group 1 of window 打开 of application process LightReader, splitter 1 of splitter group 1 of window 打开 of application process LightReader, splitter group 1 of splitter group 1 of window 打开 of application process LightReader, browser 1 of splitter group 1 of splitter group 1 of window 打开 of application process LightReader, scroll area 1 of browser 1 of splitter group 1 of splitter group 1 of window 打开 of application process LightReader, scroll area 1 of scroll area 1 of browser 1 of splitter group 1 of splitter group 1 of window 打开 of application process LightReader, list 1 of scroll area 1 of scroll area 1 of browser 1 of splitter group 1 of splitter group 1 of window 打开 of application process LightReader, group 1 of list 1 of scroll area 1 of scroll area 1 of browser 1 of splitter group 1 of splitter group 1 of window 打开 of application process LightReader, image 1 of group 1 of list 1 of scroll area 1 of scroll area 1 of browser 1 of splitter group 1 of splitter group 1 of window 打开 of application process LightReader, text field 1 of group 1 of list 1 of scroll area 1 of scroll area 1 of browser 1 of splitter group 1 of splitter group 1 of window 打开 of application process LightReader, group 2 of list 1 of scroll area 1 of scroll area 1 of browser 1 of splitter group 1 of splitter group 1 of window 打开 of application process LightReader, image 1 of group 2 of list 1 of scroll area 1 of scroll area 1 of browser 1 of splitter group 1 of splitter group 1 of window 打开 of application process LightReader, text field 1 of group 2 of list 1 of scroll area 1 of scroll area 1 of browser 1 of splitter group 1 of splitter group 1 of window 打开 of application process LightReader, group 3 of list 1 of scroll area 1 of scroll area 1 of browser 1 of splitter group 1 of splitter group 1 of window 打开 of application process LightReader, image 1 of group 3 of list 1 of scroll area 1 of scroll area 1 of browser 1 of splitter group 1 of splitter group 1 of window 打开 of application process LightReader, text field 1 of group 3 of list 1 of scroll area 1 of scroll area 1 of browser 1 of splitter group 1 of splitter group 1 of window 打开 of application process LightReader, group 4 of list 1 of scroll area 1 of scroll area 1 of browser 1 of splitter group 1 of splitter group 1 of window 打开 of application process LightReader, image 1 of group 4 of list 1 of scroll area 1 of scroll area 1 of browser 1 of splitter group 1 of splitter group 1 of window 打开 of application process LightReader, text field 1 of group 4 of list 1 of scroll area 1 of scroll area 1 of browser 1 of splitter group 1 of splitter group 1 of window 打开 of application process LightReader, scroll bar 1 of scroll area 1 of scroll area 1 of browser 1 of splitter group 1 of splitter group 1 of window 打开 of application process LightReader, static text 打开本机文本文件 · TXT / JSON / YAML / Markdown / 配置文件 of window 打开 of application process LightReader, group 1 of window 打开 of application process LightReader, button 1 of group 1 of window 打开 of application process LightReader, button 2 of group 1 of window 打开 of application process LightReader, menu button 1 of window 打开 of application process LightReader, menu button 2 of window 打开 of application process LightReader, pop up button 位置： of window 打开 of application process LightReader, text field 1 of window 打开 of application process LightReader, button 1 of text field 1 of window 打开 of application process LightReader, button 取消 of window 打开 of application process LightReader, button 打开 of window 打开 of application process LightReader"
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "step": "Cancel Open preserves home; then Settings",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "轻阅 · 浮光书房, 阅读外观与编辑设置, 轻阅 · 浮光书房, scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, static text 外观主题 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, static text 设置会立即应用到主窗口；阅读与编辑共用 token，但分别预览。 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, button 1 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, button 2 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, button 3 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, button 4 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, button 5 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, button 6 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, button 7 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, static text 阅读模式 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, scroll area 1 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, text area 1 of scroll area 1 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, static text 编辑模式 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, scroll area 2 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, text area 1 of scroll area 2 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, checkbox 显示行号 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, checkbox 自动换行 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, checkbox 外观跟随系统 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, checkbox 深色外观 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, static text 外观主题 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, pop up button 1 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, static text 应用图标 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, pop up button 2 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, static text 字号 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, pop up button 3 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, static text 阅读字体 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, pop up button 4 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, static text 行距 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, pop up button 5 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, static text 段距 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, pop up button 6 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, static text 阅读版心 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, pop up button 7 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, button 恢复默认 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, button 完成 of scroll area 1 of window 阅读外观与编辑设置 of application process LightReader, button 1 of window 阅读外观与编辑设置 of application process LightReader, button 2 of window 阅读外观与编辑设置 of application process LightReader, button 3 of window 阅读外观与编辑设置 of application process LightReader, static text 阅读外观与编辑设置 of window 阅读外观与编辑设置 of application process LightReader"
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "step": "Settings closes without a blank document; open Reading List",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "显示行号, 自动换行, 外观跟随系统, 深色外观, 1, 1, 1, 1, 阅读清单, 轻阅 · 浮光书房, static text 双击打开文件并继续阅读；移除记录不会删除原文件。 of window 阅读清单 of application process LightReader, button 刷新 of window 阅读清单 of application process LightReader, scroll area 1 of window 阅读清单 of application process LightReader, table 1 of scroll area 1 of window 阅读清单 of application process LightReader, row 1 of table 1 of scroll area 1 of window 阅读清单 of application process LightReader, UI element 1 of row 1 of table 1 of scroll area 1 of window 阅读清单 of application process LightReader, static text 严格复测阅读样本.md of UI element 1 of row 1 of table 1 of scroll area 1 of window 阅读清单 of application process LightReader, UI element 2 of row 1 of table 1 of scroll area 1 of window 阅读清单 of application process LightReader, static text /tmp/qingyue-strict-retest-3a1a4559-e503-431b-b6b0-bfa74f146d4c of UI element 2 of row 1 of table 1 of scroll area 1 of window 阅读清单 of application process LightReader, UI element 3 of row 1 of table 1 of scroll area 1 of window 阅读清单 of application process LightReader, static text 1 of UI element 3 of row 1 of table 1 of scroll area 1 of window 阅读清单 of application process LightReader, UI element 4 of row 1 of table 1 of scroll area 1 of window 阅读清单 of application process LightReader, static text 未读 of UI element 4 of row 1 of table 1 of scroll area 1 of window 阅读清单 of application process LightReader, UI element 5 of row 1 of table 1 of scroll area 1 of window 阅读清单 of application process LightReader, static text 42% of UI element 5 of row 1 of table 1 of scroll area 1 of window 阅读清单 of application process LightReader, column 1 of table 1 of scroll area 1 of window 阅读清单 of application process LightReader, column 2 of table 1 of scroll area 1 of window 阅读清单 of application process LightReader, column 3 of table 1 of scroll area 1 of window 阅读清单 of application process LightReader, column 4 of table 1 of scroll area 1 of window 阅读清单 of application process LightReader, column 5 of table 1 of scroll area 1 of window 阅读清单 of application process LightReader, group 1 of table 1 of scroll area 1 of window 阅读清单 of application process LightReader, button 文件 of group 1 of table 1 of scroll area 1 of window 阅读清单 of application process LightReader, button 文件夹 of group 1 of table 1 of scroll area 1 of window 阅读清单 of application process LightReader, button 固定 of group 1 of table 1 of scroll area 1 of window 阅读清单 of application process LightReader, button 状态 of group 1 of table 1 of scroll area 1 of window 阅读清单 of application process LightReader, button 阅读进度 of group 1 of table 1 of scroll area 1 of window 阅读清单 of application process LightReader, button 打开 of window 阅读清单 of application process LightReader, button 固定到顶部 of window 阅读清单 of application process LightReader, button 标为已读 of window 阅读清单 of application process LightReader, button 移除记录 of window 阅读清单 of application process LightReader, button 重试保存 of window 阅读清单 of application process LightReader, static text 1 个文件 · 0 个已读 of window 阅读清单 of application process LightReader, button 7 of window 阅读清单 of application process LightReader, button 8 of window 阅读清单 of application process LightReader, button 9 of window 阅读清单 of application process LightReader, static text 阅读清单 of window 阅读清单 of application process LightReader"
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "step": "Reading List and Annotations keep homepage context",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "轻阅 · 浮光书房, ⌘K  搜索文档或执行命令…, missing value, missing value, missing value, missing value, missing value, missing value, missing value, missing value, missing value, missing value"
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "step": "Annotations panel after route",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "轻阅 · 浮光书房, static text 轻阅 / 浮光书房 of window 轻阅 · 浮光书房 of application process LightReader, static text READING CONSTELLATION of window 轻阅 · 浮光书房 of application process LightReader, button ⌘K  搜索文档或执行命令… of window 轻阅 · 浮光书房 of application process LightReader, button 2 of window 轻阅 · 浮光书房 of application process LightReader, button 3 of window 轻阅 · 浮光书房 of application process LightReader, button 4 of window 轻阅 · 浮光书房 of application process LightReader, button 5 of window 轻阅 · 浮光书房 of application process LightReader, button 6 of window 轻阅 · 浮光书房 of application process LightReader, button 7 of window 轻阅 · 浮光书房 of application process LightReader, button 8 of window 轻阅 · 浮光书房 of application process LightReader, scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, static text 把今天留给一页好文字。 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, static text 继续上次阅读，或打开一份本机文档。 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, static text 继续阅读 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, static text 严格复测阅读样本 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, static text 本机文档 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, progress indicator 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, static text ## 第8章 · 阅读与验证\n\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n\n# of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 继续阅读 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 打开文件 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, static text 整本进度 42% · 上次位置已保存 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, static text 阅读星图 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, static text 21 个真实章节 · 上次读到“第8章 · 阅读与验证” of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 01 · 严格复测阅读样本 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 02 · 第1章 · 阅读与验证 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 03 · 第2章 · 阅读与验证 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 04 · 第3章 · 阅读与验证 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 05 · 第4章 · 阅读与验证 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 06 · 第5章 · 阅读与验证 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 07 · 第6章 · 阅读与验证 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 08 · 第7章 · 阅读与验证 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 09 · 第8章 · 阅读与验证 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 10 · 第9章 · 阅读与验证 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 11 · 第10章 · 阅读与验证 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 12 · 第11章 · 阅读与验证 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 13 · 第12章 · 阅读与验证 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 14 · 第13章 · 阅读与验证 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 15 · 第14章 · 阅读与验证 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 16 · 第15章 · 阅读与验证 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 17 · 第16章 · 阅读与验证 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 18 · 第17章 · 阅读与验证 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 19 · 第18章 · 阅读与验证 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 20 · 第19章 · 阅读与验证 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 21 · 第20章 · 阅读与验证 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, scroll bar 1 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, value indicator 1 of scroll bar 1 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 1 of scroll bar 1 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 2 of scroll bar 1 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 3 of scroll bar 1 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 4 of scroll bar 1 of scroll area 1 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, static text 阅读节奏 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 静读 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 编织 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 纸感 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, static text 静读隐藏摘录，编织展开上下文。 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, static text 最近阅读 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 严格复测阅读样本.md of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, static text 本地数据 · 阅读清单与摘录保存在本机 of scroll area 1 of window 轻阅 · 浮光书房 of application process LightReader, button 9 of window 轻阅 · 浮光书房 of application process LightReader, button 10 of window 轻阅 · 浮光书房 of application process LightReader, button 11 of window 轻阅 · 浮光书房 of application process LightReader, static text 轻阅 · 浮光书房 of window 轻阅 · 浮光书房 of application process LightReader"
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "step": "Annotations panel visible when test process is frontmost",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "全部摘录与批注, 轻阅 · 浮光书房, 全部摘录与批注, 全部摘录与批注, 回到原文, 删除批注, 保存批注, missing value, missing value, missing value, 按钮, 按钮, 按钮, 关闭按钮, 缩放按钮, 最小化按钮, 严格复测阅读样本, 摘录（只读）, 备注, 标签, 颜色, 共 1 条批注 · 双击列表回到原文；修改后点击保存。, 全部摘录与批注"
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "step": "Close auxiliary panels and inspect isolated settings",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "阅读外观与编辑设置, 轻阅 · 浮光书房, 显示行号, 自动换行, 外观跟随系统, 深色外观, 1, 1, 1, 1"
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "step": "Dark theme, weaving rhythm at 1180 wide",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "显示行号, 自动换行, 外观跟随系统, 深色外观, 1, 1, 0, 1, 轻阅 · 浮光书房, 130, 30, 1180, 788, 把今天留给一页好文字。, 继续上次阅读，或打开一份本机文档。, 继续阅读, 严格复测阅读样本, 本机文档, ## 第8章 · 阅读与验证\n\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n\n#, 整本进度 42% · 上次位置已保存, 阅读星图, 21 个真实章节 · 上次读到“第8章 · 阅读与验证”, 阅读节奏, 静读隐藏摘录，编织展开上下文。, 阅读摘录, “严格复测阅读样本”, 最近阅读, 本地数据 · 阅读清单与摘录保存在本机"
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "step": "Actual installed homepage minimum outer window 860x620",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "130, 30, 860, 620, ⌘K  搜索文档或执行命令…, 切换明暗主题, 进入专注模式, 今日, 书库, 摘录, 阅读清单, 设置, 关闭按钮, 全屏幕按钮, 最小化按钮, 378, 85, 880, 82, 930, 82, 153, 146, 153, 199, 153, 250, 153, 302, 153, 354, 137, 36, 177, 36, 157, 36, 488, 32, 36, 37, 36, 37, 42, 48, 42, 46, 42, 48, 42, 48, 42, 48, 14, 16, 14, 16, 14, 16"
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "step": "Light theme at actual 860x620 minimum",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "130, 30, 860, 620"
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "step": "Light theme at 1180; Continue Reading",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "严格复测阅读样本.md — 轻阅"
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "step": "Installed reader opened successfully without blank tab",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "严格复测阅读样本.md — 轻阅, 严格复测阅读样本.md — 轻阅, 160, 29, 1120, 790, Apple, 轻阅, 文件, 编辑, 搜索, 视图, 标签, 帮助, missing value, 打开文件, 保存, 编辑原文, 专注, 设置, 文件, 编辑, 搜索, 视图, 标签, 帮助, 首页, +, 最近打开, 文档目录, 清除最近记录, 格式化, 分屏编辑, 复制全文（含图片）, 返回位置, missing value, missing value, missing value, 收起侧栏, 打开文件, 保存, 编辑原文, 专注, 阅读外观与编辑设置, 文件菜单, 编辑菜单, 搜索菜单, 视图菜单, 标签菜单, 帮助菜单, 首页, 新建文档, 最近打开, 文档目录, 清除最近记录, 格式化, 分屏编辑, 复制全文（含图片）, 返回位置, 关闭按钮, 全屏幕按钮, 最小化按钮, 轻阅, 留一点空间给阅读。\n⌘O 打开 · ⌘R 阅读, Markdown 预览 · 需要修改时点击编辑原文, 已保存 · /tmp/qingyue-strict-retest-3a1a4559-e503-431b-b6b0-bfa74f146d4c/严格复测阅读样本.md, 阅读 · 40%, 严格复测阅读样本.md — 轻阅"
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "step": "Mark actual installed document completed",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "轻阅, 留一点空间给阅读。\n⌘O 打开 · ⌘R 阅读, Markdown 预览 · 需要修改时点击编辑原文, 已标记为已读, 阅读 · 39%, 严格复测阅读样本.md — 轻阅"
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "step": "Returning home after completion causes progress regression",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "轻阅 · 浮光书房, 把今天留给一页好文字。, 继续上次阅读，或打开一份本机文档。, 继续阅读, 严格复测阅读样本, 本机文档, ## 第8章 · 阅读与验证\n\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n\n#, 整本已读完 · 可重新打开, 阅读星图, 21 个真实章节 · 上次读到“第8章 · 阅读与验证”, 阅读节奏, 静读隐藏摘录，编织展开上下文。, 阅读摘录, “严格复测阅读样本”, 最近阅读, 本地数据 · 阅读清单与摘录保存在本机"
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "step": "Missing file explanation and actual Relocate open panel",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "把今天留给一页好文字。, 继续上次阅读，或打开一份本机文档。, 继续阅读, 严格复测阅读样本, 本机文档, ## 第8章 · 阅读与验证\n\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n这是一段用于校验继续阅读、章节定位和摘录的正文。 中文 ABC 123。\n\n#, 文件不存在或无法读取 · 请重新定位，或移除这条记录, 阅读星图, 21 个真实章节 · 上次读到“第8章 · 阅读与验证”, 阅读节奏, 静读隐藏摘录，编织展开上下文。, 阅读摘录, “严格复测阅读样本”, 最近阅读, 本地数据 · 阅读清单与摘录保存在本机, 打开, 轻阅 · 浮光书房, 取消, 重新定位"
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "step": "Actual installed app relocates fixture through NSOpenPanel",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "轻阅 · 浮光书房"
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "step": "Re-enter homepage after relocation resurrects old path",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "轻阅 · 浮光书房, 重新打开, 打开文件, 静读, 编织, 纸感, 已迁移的严格复测样本.md · 打开来源, 严格复测阅读样本.md, 已迁移的严格复测样本.md"
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "step": "Capture duplicate records; Command palette opens independently",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "快速打开, 轻阅 · 浮光书房, missing value, missing value, missing value"
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "step": "Escape dismisses Command palette and preserves home",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "轻阅 · 浮光书房"
+        }
+      ],
+      "isError": false
+    }
+  }
+]

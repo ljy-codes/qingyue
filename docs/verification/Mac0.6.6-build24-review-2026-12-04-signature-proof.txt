@@ -1,0 +1,19 @@
+Explicit build-to-signed-delivery proof; temporary copy only
+Time=2026-12-04T20:46:31.020000+08:00
+Original SHA256={"build": "0187b8de9014f164f0f4d74b5084d7b35ae4e106ea12529abeb6b32d14245c83", "delivery": "1ed26a2d53e0189437ff9655683473ce44fc5a7c243cc94e42bd05a979c9560c", "installed": "1ed26a2d53e0189437ff9655683473ce44fc5a7c243cc94e42bd05a979c9560c"}
+$ ["/usr/bin/ditto", "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.6/轻阅.app", "/var/folders/fh/5440ynzx52v9s3wdjhmzxr0m0000gn/T/qingyue-build24-signature-audit-l0p_1kb6/轻阅.app"]
+exit=0
+$ ["/bin/cp", "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/build/LightReader", "/var/folders/fh/5440ynzx52v9s3wdjhmzxr0m0000gn/T/qingyue-build24-signature-audit-l0p_1kb6/轻阅.app/Contents/MacOS/LightReader"]
+exit=0
+Temporary unsigned SHA256=0187b8de9014f164f0f4d74b5084d7b35ae4e106ea12529abeb6b32d14245c83
+Unsigned temporary equals original build=True
+$ ["/usr/bin/codesign", "--force", "--sign", "-", "/var/folders/fh/5440ynzx52v9s3wdjhmzxr0m0000gn/T/qingyue-build24-signature-audit-l0p_1kb6/轻阅.app"]
+exit=0
+$ ["/usr/bin/codesign", "--verify", "--deep", "--strict", "/var/folders/fh/5440ynzx52v9s3wdjhmzxr0m0000gn/T/qingyue-build24-signature-audit-l0p_1kb6/轻阅.app"]
+exit=0
+Temporary signed SHA256=1ed26a2d53e0189437ff9655683473ce44fc5a7c243cc94e42bd05a979c9560c
+Temporary signed equals delivery=True
+Temporary signed equals installed=True
+Original binaries unchanged=True
+RESULT=PASS
+Log=/var/folders/fh/5440ynzx52v9s3wdjhmzxr0m0000gn/T/qingyue-build24-signature-audit-l0p_1kb6/signature-proof.log

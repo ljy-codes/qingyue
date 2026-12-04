@@ -1,0 +1,26 @@
+{
+  "installed_pid": 5134,
+  "test_process_exited": true,
+  "production_preferences_equal": false,
+  "production_preferences_sha256_before": "8c27d51fa9ddb23f34fd7a996ce2dd3d1f0796e58e6e4cf0f21a6615dd9f416f",
+  "production_preferences_sha256_after": "fecdd700c81a1ca3d1e9bd1c9caa7638f3bdf0d8517d73bdb3834647575daa62",
+  "fixture_sha256_before": "51cd37fa8d08880c8ba593e88aa36e7d0cc2919e1080437aedc2d357fb4527d5",
+  "fixture_sha256_after": "51cd37fa8d08880c8ba593e88aa36e7d0cc2919e1080437aedc2d357fb4527d5",
+  "fixture_content_unchanged": true,
+  "screenshot_files": [
+    "docs/screenshots/qingyue-build24-retest-home-dark-1180.png",
+    "docs/screenshots/qingyue-build24-retest-home-dark-minimum.png",
+    "docs/screenshots/qingyue-build24-retest-home-light-1180.png",
+    "docs/screenshots/qingyue-build24-retest-home-light-minimum.png",
+    "docs/screenshots/qingyue-build24-retest-completed-progress-contradiction.png",
+    "docs/screenshots/qingyue-build24-retest-relocation-old-record-returned.png"
+  ],
+  "application_preference_keys_unchanged": true,
+  "platform_panel_preference_keys_changed": [
+    "NSNavLastRootDirectory",
+    "NSWindow Frame GoToSheet"
+  ],
+  "platform_panel_preferences_restored": true,
+  "production_preferences_equal_after_restoration": true,
+  "production_preferences_sha256_after_restoration": "8c27d51fa9ddb23f34fd7a996ce2dd3d1f0796e58e6e4cf0f21a6615dd9f416f"
+}
