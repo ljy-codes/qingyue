@@ -195,6 +195,38 @@ final class TextFile {
 
     var title: String { url?.lastPathComponent ?? suggestedName ?? "未命名" }
 
+    /// The physical location captured with the saved baseline, even if the
+    /// requested URL has since disappeared or its symlink has been retargeted.
+    var loadedFileURLForIdentity: URL? { loadedResolvedURL }
+
+    /// Resolves aliases for identity matching even after their final target has
+    /// moved. Foundation drops dangling symlink expansion; walk the remaining
+    /// components explicitly while retaining normal realpath results when able.
+    /// This does not alter the historical conflict checks used by open/save.
+    static func locationIdentity(_ url: URL) -> URL {
+        if let resolved = realpath(url.path, nil) {
+            defer { free(resolved) }
+            return URL(fileURLWithPath: String(cString: resolved), isDirectory: false)
+        }
+        var pending = Array(url.path.split(separator: "/").map(String.init).reversed())
+        var components: [String] = []
+        var links = 0
+        while let component = pending.popLast() {
+            if component == "." { continue }
+            if component == ".." { _ = components.popLast(); continue }
+            let candidate = "/" + (components + [component]).joined(separator: "/")
+            if let target = try? FileManager.default.destinationOfSymbolicLink(atPath: candidate) {
+                links += 1
+                // A cyclic/broken chain has no trustworthy physical identity.
+                // Use the same bounded fallback as existing path handling.
+                guard links <= 40 else { return resolvedFileURL(url) }
+                if target.hasPrefix("/") { components.removeAll() }
+                pending += target.split(separator: "/").map(String.init).reversed()
+            } else { components.append(component) }
+        }
+        return URL(fileURLWithPath: "/" + components.joined(separator: "/"), isDirectory: false)
+    }
+
     init(text: String = "", url: URL? = nil) {
         id = UUID()
         self.text = LineEnding.normalize(text)
@@ -246,6 +278,45 @@ final class TextFile {
         let current = try Data(contentsOf: resolved, options: .mappedIfSafe)
         guard current.count <= Self.maximumSize else { return true }
         return Self.digest(current) != baselineDigest
+    }
+
+    /// Checks an externally moved file without changing this document. The
+    /// destination must still contain the exact bytes of our saved baseline;
+    /// pending editor changes never grant permission to adopt unrelated bytes.
+    func validateRelocation(to destination: URL) throws {
+        guard destination.isFileURL else { throw TextFileError.io("重新定位需要本机文件。") }
+        let requested = destination.standardizedFileURL
+        guard requested != url?.standardizedFileURL else { return }
+        _ = try validatedRelocationTarget(requested)
+    }
+
+    /// Rebinds the same document after an external move. All validation happens
+    /// before either path changes, preserving dirty text, format and identity.
+    /// Callers may preflight several documents with validateRelocation first;
+    /// this method rechecks the bytes immediately before committing its paths.
+    func relocate(to destination: URL) throws {
+        guard destination.isFileURL else { throw TextFileError.io("重新定位需要本机文件。") }
+        let requested = destination.standardizedFileURL
+        guard requested != url?.standardizedFileURL else { return }
+        let resolved = try validatedRelocationTarget(requested)
+        url = requested
+        loadedResolvedURL = resolved
+    }
+
+    private func validatedRelocationTarget(_ destination: URL) throws -> URL {
+        guard wasSaved, let baselineDigest else {
+            throw TextFileError.io("这份文档尚未保存，不能重新绑定已有文件。")
+        }
+        let resolved = Self.resolvedFileURL(destination)
+        let attributes = try FileManager.default.attributesOfItem(atPath: resolved.path)
+        guard attributes[.type] as? FileAttributeType == .typeRegular else {
+            throw TextFileError.io("重新定位的目标不是普通文件。")
+        }
+        guard (attributes[.size] as? NSNumber)?.intValue ?? 0 <= Self.maximumSize else { throw TextFileError.tooLarge }
+        let data = try Data(contentsOf: resolved, options: .mappedIfSafe)
+        guard data.count <= Self.maximumSize else { throw TextFileError.tooLarge }
+        guard Self.digest(data) == baselineDigest else { throw TextFileError.externalChange }
+        return resolved
     }
 
     /// Rename just the existing directory entry. This never saves the editor's

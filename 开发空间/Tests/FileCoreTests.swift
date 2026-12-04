@@ -111,6 +111,147 @@ struct FileCoreTests {
             try expect(TextFile.restore(snapshot: oldSnapshot).title == "未命名", "missing optional name remains backward compatible")
         }
 
+        try test("External relocation preserves a clean document and its disk baseline") {
+            let original = directory.appendingPathComponent("relocate-clean-original.md")
+            let destination = directory.appendingPathComponent("relocate-clean-moved.md")
+            let bytes = Data("# 同一份正文\n\n移动后仍可继续阅读。\n".utf8)
+            try bytes.write(to: original)
+            let file = try TextFile.open(original), id = file.id
+            let before = try snapshotData(file)
+            try fm.moveItem(at: original, to: destination)
+            try file.validateRelocation(to: destination)
+            try expect(snapshotData(file) == before, "preflight never changes the source identity or baseline")
+            try file.relocate(to: destination)
+            try expect(file.id == id && file.url == destination && file.text == String(decoding: bytes, as: UTF8.self), "relocation retains the existing document identity and text")
+            try expect(!file.isDirty && !file.diskChanged(), "updating both paths avoids a false external-change conflict")
+            try file.save()
+            try expect(Data(contentsOf: destination) == bytes && !fm.fileExists(atPath: original.path), "clean save preserves bytes and never recreates the missing source")
+            let after = try snapshotData(file)
+            try file.validateRelocation(to: destination)
+            try file.relocate(to: destination)
+            try expect(snapshotData(file) == after, "the same destination is a safe no-op")
+        }
+
+        try test("Dirty external relocation retains UTF-16 bytes, CRLF, BOM choice and recovery identity") {
+            for codec in [TextCodec.utf16LE, .utf16BE] {
+                for includeBOM in [false, true] {
+                    let suffix = codec.rawValue + (includeBOM ? "-bom" : "-no-bom")
+                    let original = directory.appendingPathComponent("relocate-dirty-\(suffix).txt")
+                    let destination = directory.appendingPathComponent("relocate-dirty-moved-\(suffix).txt")
+                    let bytes = try codec.encode("原始内容 😀\r\n第二行\r\n", includeBOM: includeBOM)
+                    try bytes.write(to: original)
+                    let file = try TextFile.open(original, codec: codec), id = file.id
+                    file.text = "尚未保存的新内容 😀\n第二行\n"
+                    try fm.moveItem(at: original, to: destination)
+                    try file.relocate(to: destination)
+                    try expect(file.id == id && file.isDirty && file.text == "尚未保存的新内容 😀\n第二行\n", "relocation never reloads or saves pending editor text")
+                    try expect(file.codec == codec && file.lineEnding == .crlf && !file.diskChanged(), "old format and disk fingerprint remain coherent")
+                    try expect(Data(contentsOf: destination) == bytes, "relocation only changes model paths")
+                    let restored = try TextFile.restore(snapshot: file.recoverySnapshot())
+                    try expect(restored.id == id && restored.url == destination && restored.isDirty && restored.text == file.text && !restored.diskChanged(), "recovery retains the moved dirty document with its original UUID and baseline")
+                    try restored.save()
+                    try expect(Data(contentsOf: destination) == codec.encode("尚未保存的新内容 😀\r\n第二行\r\n", includeBOM: includeBOM), "explicit save retains UTF-16 endian, CRLF and BOM presence")
+                    try expect(!restored.isDirty && !fm.fileExists(atPath: original.path), "saving commits only the new location")
+                }
+            }
+        }
+
+        try test("Invalid relocation targets leave every document field and disk file intact") {
+            let original = directory.appendingPathComponent("relocate-invalid-original.txt")
+            let other = directory.appendingPathComponent("relocate-invalid-other.txt")
+            let differentlyEncoded = directory.appendingPathComponent("relocate-invalid-same-text.txt")
+            let folder = directory.appendingPathComponent("relocate-invalid-directory")
+            let missing = directory.appendingPathComponent("relocate-invalid-missing.txt")
+            let huge = directory.appendingPathComponent("relocate-invalid-huge.txt")
+            let originalBytes = Data("原始正文\r\n".utf8)
+            try originalBytes.write(to: original)
+            try Data("other file".utf8).write(to: other)
+            try TextCodec.utf8BOM.encode("原始正文\r\n").write(to: differentlyEncoded)
+            try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+            try Data().write(to: huge)
+            let handle = try FileHandle(forWritingTo: huge)
+            try handle.truncate(atOffset: UInt64(TextFile.maximumSize) + 1)
+            try handle.close()
+            let file = try TextFile.open(original)
+            file.text = "pending edits\n"; file.codec = .utf16BE; file.lineEnding = .cr
+            let before = try snapshotData(file)
+            for destination in [other, differentlyEncoded] {
+                try expectError({ try file.validateRelocation(to: destination) }, matching: .externalChange)
+                try expectError({ try file.relocate(to: destination) }, matching: .externalChange)
+                try expect(snapshotData(file) == before, "different raw bytes cannot replace any editor or baseline field")
+            }
+            try expectIO({ try file.relocate(to: folder) }, contains: "普通文件")
+            try expectFailure { try file.relocate(to: missing) }
+            try expectError({ try file.relocate(to: huge) }, matching: .tooLarge)
+            try expect(snapshotData(file) == before, "missing, nonregular and oversized destinations preserve the complete snapshot")
+            try expect(Data(contentsOf: original) == originalBytes && String(contentsOf: other) == "other file", "refused relocation never writes either document")
+            try expect(!fm.fileExists(atPath: missing.path) && !file.diskChanged(), "refused relocation never creates files or disturbs the original baseline")
+            let proposed = TextFile(text: "原始正文\n", url: missing)
+            let proposedBefore = try snapshotData(proposed)
+            try expectIO({ try proposed.relocate(to: original) }, contains: "尚未保存")
+            try expect(snapshotData(proposed) == proposedBefore, "an unsaved document cannot acquire another file's saved baseline")
+        }
+
+        try test("Relocation rechecks bytes after a successful preflight") {
+            let original = directory.appendingPathComponent("relocate-race-original.txt")
+            let destination = directory.appendingPathComponent("relocate-race-target.txt")
+            try Data("baseline".utf8).write(to: original)
+            try Data("baseline".utf8).write(to: destination)
+            let file = try TextFile.open(original)
+            file.text = "pending"
+            let before = try snapshotData(file)
+            try file.validateRelocation(to: destination)
+            try Data("new external content".utf8).write(to: destination)
+            try expectError({ try file.relocate(to: destination) }, matching: .externalChange)
+            try expect(snapshotData(file) == before && String(contentsOf: destination) == "new external content", "a stale preflight cannot authorize rebinding or overwriting another version")
+        }
+
+        try test("Relocating through a symlink records its physical baseline and detects retargeting") {
+            let original = directory.appendingPathComponent("relocate-link-original.txt")
+            let destination = directory.appendingPathComponent("relocate-link-target.txt")
+            let link = directory.appendingPathComponent("relocate-link.txt")
+            let other = directory.appendingPathComponent("relocate-link-other.txt")
+            try Data("baseline".utf8).write(to: original)
+            let file = try TextFile.open(original)
+            file.text = "pending"
+            try fm.moveItem(at: original, to: destination)
+            try fm.createSymbolicLink(atPath: link.path, withDestinationPath: destination.lastPathComponent)
+            try file.relocate(to: link)
+            try expect(file.url == link && !file.diskChanged() && file.isDirty, "requested link and resolved target form a coherent moved baseline")
+            try Data("baseline".utf8).write(to: other)
+            try fm.removeItem(at: link)
+            try fm.createSymbolicLink(atPath: link.path, withDestinationPath: other.lastPathComponent)
+            try expect(file.diskChanged(), "retargeting is detected even when the replacement has identical bytes")
+            try expectError({ try file.save() }, matching: .externalChange)
+            try expect(String(contentsOf: destination) == "baseline" && String(contentsOf: other) == "baseline", "a later symlink change never grants overwrite permission")
+        }
+
+        try test("Dangling relative and absolute symlinks retain the loaded physical identity") {
+            let folder = directory.appendingPathComponent("identity-folder")
+            try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+            let original = folder.appendingPathComponent("original.txt")
+            let destination = directory.appendingPathComponent("identity-moved.txt")
+            let relative = directory.appendingPathComponent("identity-relative.txt")
+            let absolute = directory.appendingPathComponent("identity-absolute.txt")
+            let chain = directory.appendingPathComponent("identity-chain.txt")
+            let parent = directory.appendingPathComponent("identity-parent")
+            try Data("physical baseline".utf8).write(to: original)
+            try fm.createSymbolicLink(atPath: relative.path, withDestinationPath: "identity-folder/original.txt")
+            try fm.createSymbolicLink(atPath: absolute.path, withDestinationPath: original.path)
+            try fm.createSymbolicLink(atPath: chain.path, withDestinationPath: relative.lastPathComponent)
+            try fm.createSymbolicLink(atPath: parent.path, withDestinationPath: folder.lastPathComponent)
+            let file = try TextFile.open(original)
+            let identity = file.loadedFileURLForIdentity
+            let aliases = [relative, absolute, chain, parent.appendingPathComponent(original.lastPathComponent)]
+            try expect(identity != nil && aliases.allSatisfy { TextFile.locationIdentity($0) == identity }, "existing aliases share the originally loaded physical identity")
+            try fm.moveItem(at: original, to: destination)
+            try expect(aliases.allSatisfy { TextFile.locationIdentity($0) == identity }, "missing leaf keeps relative, absolute, chained and parent symlink identities comparable to an open buffer")
+            try expect(file.loadedFileURLForIdentity == identity && file.url == original && file.diskChanged(), "identity inspection preserves historical baseline and external-change detection")
+            try file.relocate(to: destination)
+            try expect(file.loadedFileURLForIdentity == TextFile.locationIdentity(destination) && !file.diskChanged(), "successful relocation replaces the historical location with the verified target")
+            try expect(try fm.destinationOfSymbolicLink(atPath: relative.path) == "identity-folder/original.txt", "identity resolution never rewrites dangling links")
+        }
+
         try test("Saved renaming preserves dirty text, identity, encoding and disk baseline") {
             let original = directory.appendingPathComponent("rename-original.txt")
             let destination = directory.appendingPathComponent("重命名后的配置.json")
@@ -529,6 +670,17 @@ struct FileCoreTests {
 
     static func expect(_ condition: @autoclosure () throws -> Bool, _ message: String) throws {
         if try !condition() { throw NSError(domain: "FileCoreTests", code: 1, userInfo: [NSLocalizedDescriptionKey: message]) }
+    }
+
+    static func snapshotData(_ file: TextFile) throws -> Data {
+        let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
+        return try encoder.encode(file.recoverySnapshot())
+    }
+
+    static func expectFailure(_ body: () throws -> Void) throws {
+        do { try body() }
+        catch { return }
+        throw NSError(domain: "FileCoreTests", code: 7, userInfo: [NSLocalizedDescriptionKey: "Expected operation to fail"])
     }
 
     static func expectError(_ body: () throws -> Void, matching expected: TextFileError) throws {

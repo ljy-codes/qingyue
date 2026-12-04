@@ -17,10 +17,62 @@ struct ReadingHomeWindowTests {
             defaults.removePersistentDomain(forName: suite)
             try? FileManager.default.removeItem(at: directory)
         }
+        try verifyRhythmRestoration(directory: directory)
         try verifyPresentation(directory: directory, defaults: defaults)
         try verifyRecoveryWarnings(directory: directory, defaults: defaults)
         try verifyMetadataRetry(directory: directory, defaults: defaults)
         print("ReadingHomeWindowTests: \(checks) checks passed")
+    }
+
+    private static func verifyRhythmRestoration(directory: URL) throws {
+        let suite = "qingyue-home-rhythm-tests-" + UUID().uuidString
+        let defaults = HomeRhythmTestDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let support = directory.appendingPathComponent("RhythmSupport")
+        let cases: [(Any?, String)] = [(nil, "still"), ("unknown", "still"), (17, "still"), ("still", "still"), ("loom", "loom"), ("ink", "ink")]
+        for (stored, expected) in cases {
+            defaults.set(stored, forKey: ReadingRhythm.preferenceKey)
+            let before = defaults.persistentDomain(forName: suite) ?? [:]
+            defaults.writes = 0
+            let home = ReadingHomeWindow(supportDirectory: support, defaults: defaults)
+            var callbacks: [String] = []
+            home.onChangeRhythm = { callbacks.append($0) }
+            let root = try require(home.window?.contentView, "restored rhythm has a homepage")
+            home.reload()
+            home.apply(snapshot: ReadingHomeSnapshot())
+            home.showWindow(nil)
+            try expect(home.rhythm == expected, "homepage restores valid rhythms and falls back for missing or invalid values")
+            try expect((try region("HomeRhythm-" + expected, root) as? NSButton)?.state == .on, "restored rhythm is visibly selected")
+            try expect((try region("HomeQuotes", root)).isHiddenOrHasHiddenAncestor == (expected == "still"), "restored rhythm controls the excerpt collection")
+            try expect(callbacks.isEmpty && defaults.writes == 0, "construction, reload, snapshot refresh and showing never callback or write a rhythm")
+            try expect(NSDictionary(dictionary: before).isEqual(to: defaults.persistentDomain(forName: suite) ?? [:]), "restoration leaves missing and invalid stored preferences unchanged")
+            home.window?.orderOut(nil)
+        }
+
+        defaults.set("still", forKey: ReadingRhythm.preferenceKey)
+        let home = ReadingHomeWindow(supportDirectory: support, defaults: defaults)
+        let root = try require(home.window?.contentView, "rhythm interactions have native controls")
+        defer { home.window?.orderOut(nil) }
+        var callbacks: [String] = []
+        // The reader also requests persistence when applying the selection.
+        // Both components use the same idempotent preference operation.
+        home.onChangeRhythm = {
+            callbacks.append($0)
+            ReadingRhythm(rawValue: $0)?.persist(in: defaults)
+        }
+        defaults.writes = 0
+        try button("编织", root).performClick(nil)
+        try button("编织", root).performClick(nil)
+        home.reload()
+        home.setRhythm("invalid")
+        try expect(home.rhythm == "loom" && defaults.string(forKey: ReadingRhythm.preferenceKey) == "loom", "an explicit native selection persists and survives refresh")
+        try expect(callbacks == ["loom"] && defaults.writes == 1, "selection invokes the reader once and repeated selection or refresh cannot duplicate writes")
+
+        defaults.set("ink", forKey: ReadingRhythm.preferenceKey)
+        defaults.writes = 0
+        home.reload()
+        try expect(home.rhythm == "ink" && (try button("纸感", root)).state == .on, "refresh observes a changed preference from the same defaults")
+        try expect(callbacks == ["loom"] && defaults.writes == 0, "observing an external preference change is read-only")
     }
 
     private static func verifyPresentation(directory: URL, defaults: UserDefaults) throws {
@@ -192,4 +244,12 @@ struct ReadingHomeWindowTests {
     private static func require<T>(_ value: T?, _ message: String) throws -> T { guard let value else { throw failure(message) }; return value }
     private static func expect(_ condition: @autoclosure () throws -> Bool, _ message: String) throws { guard try condition() else { throw failure(message) }; checks += 1 }
     private static func failure(_ message: String) -> NSError { NSError(domain: "ReadingHomeWindowTests", code: 1, userInfo: [NSLocalizedDescriptionKey: message]) }
+}
+
+private final class HomeRhythmTestDefaults: UserDefaults {
+    var writes = 0
+    override func set(_ value: Any?, forKey defaultName: String) {
+        writes += 1
+        super.set(value, forKey: defaultName)
+    }
 }

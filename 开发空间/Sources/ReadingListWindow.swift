@@ -6,6 +6,7 @@ import AppKit
 final class ReadingListWindow: NSWindowController, NSTableViewDataSource, NSTableViewDelegate {
     var openItem: ((ReadingListItem) -> Void)?
     var onChange: (() -> Void)?
+    var sourceLengthProvider: ((ReadingListItem) -> Int?)?
     private let store: ReadingListStore
     private var rows: [ReadingListItem] = []
     private let table = ReadingListTableView()
@@ -123,8 +124,15 @@ final class ReadingListWindow: NSWindowController, NSTableViewDataSource, NSTabl
         catch { showError(error) }
     }
     @objc private func toggleRead(_ sender: Any?) {
-        guard let item = selectedItem else { return }
-        do { _ = try store.upsert(path: item.path, completed: !item.completed); persistChange() }
+        guard let selected = selectedItem, let item = store.item(for: selected.path), item.id == selected.id else {
+            reloadData(); return
+        }
+        var progress: Double?
+        if item.completed {
+            let length = sourceLengthProvider?(item) ?? (try? TextFile.open(URL(fileURLWithPath: item.path)))?.text.utf16.count
+            if let length { progress = min(1, Double(item.sourceAnchor) / Double(max(1, length))) }
+        }
+        do { _ = try store.upsert(path: item.path, completed: !item.completed, progress: progress); persistChange() }
         catch { showError(error) }
     }
     @objc private func removeSelected(_ sender: Any?) {

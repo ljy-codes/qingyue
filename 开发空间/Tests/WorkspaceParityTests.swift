@@ -67,6 +67,7 @@ struct WorkspaceParityTests {
         let previous = reload.items
         do { _ = try reload.upsert(path: path, progress: .nan); fatalError("NaN 进度应被拒绝") } catch { checks += 1 }
         expect(reload.items == previous, "无效更新不会部分修改清单")
+        try completionProgressChecks(root: root)
         let replaceURL = fixtures.appendingPathComponent("replace.txt")
         try TextCodec.utf16LE.encode("needle\r\nkeep\r\n").write(to: replaceURL)
         let replacementFiles = try WorkspaceScanner.scan(root: fixtures)
@@ -91,6 +92,56 @@ struct WorkspaceParityTests {
         try FileManager.default.createSymbolicLink(at: unsafeRoot.appendingPathComponent("ReadingList.json"), withDestinationURL: target)
         let unsafe = ReadingListStore(root: unsafeRoot)
         try expect(!unsafe.load().isEmpty && (try Data(contentsOf: target)) == Data("keep".utf8), "清单链接隔离不读取或改写链接目标")
+    }
+    private static func completionProgressChecks(root: URL) throws {
+        let support = root.appendingPathComponent("CompletionSupport")
+        let path = root.appendingPathComponent("src/a.md").path
+        let store = ReadingListStore(root: support)
+        let original = try store.upsert(path: path, pinned: true, progress: 0.42, sourceAnchor: 7)
+        // Product rule: completed means 100% of the whole document; the source
+        // anchor remains a separate position for reopening or marking unread.
+        let marked = try store.upsert(path: path, completed: true)
+        expect(marked.progress == 1 && marked.sourceAnchor == 7 && marked.id == original.id && marked.pinned,
+               "标已读统一为整本100%，保留独立锚点与记录身份")
+        let automatic = try store.upsert(path: path, progress: 0.2, sourceAnchor: 9)
+        expect(automatic.completed && automatic.progress == 1 && automatic.sourceAnchor == 9,
+               "自动阅读位置更新不能降低已读整本进度，仍更新锚点")
+        let previous = store.items
+        do { _ = try store.upsert(path: path, progress: .nan); fatalError("已读条目也应拒绝NaN进度") } catch { checks += 1 }
+        expect(store.items == previous, "无效已读更新不改变任何元数据")
+        try store.save()
+        let reload = ReadingListStore(root: support)
+        expect(reload.load().isEmpty && reload.item(for: path)?.progress == 1 && reload.item(for: path)?.sourceAnchor == 9,
+               "已读100%与独立锚点重启后同时保留")
+        let unread = try reload.upsert(path: path, completed: false, progress: 0.3)
+        expect(!unread.completed && unread.progress == 0.3 && unread.sourceAnchor == 9,
+               "标未读允许恢复位置比例并保留锚点")
+        let later = try reload.upsert(path: path, progress: 0.6, sourceAnchor: 10)
+        expect(!later.completed && later.progress == 0.6 && later.sourceAnchor == 10,
+               "未读条目继续正常更新进度与锚点")
+        let anotherPath = root.appendingPathComponent("src/b.txt").path
+        let created = try reload.upsert(path: anotherPath, completed: true, progress: 0.1, sourceAnchor: 5)
+        expect(created.completed && created.progress == 1 && created.sourceAnchor == 5,
+               "直接创建已读条目也遵循整本100%规则")
+
+        let legacySupport = root.appendingPathComponent("LegacyCompletionSupport")
+        try FileManager.default.createDirectory(at: legacySupport, withIntermediateDirectories: true)
+        var legacy = original; legacy.completed = true; legacy.progress = 0.35
+        let pendingUnread = ReadingListItem(id: UUID(), path: anotherPath, pinned: false, completed: false,
+                                           progress: 0.22, sourceAnchor: 3, updatedAt: Date(timeIntervalSince1970: 20))
+        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
+        let legacyURL = legacySupport.appendingPathComponent("ReadingList.json")
+        try encoder.encode([legacy, pendingUnread]).write(to: legacyURL)
+        let migrated = ReadingListStore(root: legacySupport)
+        expect(migrated.load().isEmpty && migrated.hasUnsavedChanges, "旧已读进度可无损读取并排队持久化规范值")
+        let corrected = migrated.item(for: path)!
+        expect(corrected.completed && corrected.progress == 1 && corrected.id == legacy.id && corrected.sourceAnchor == legacy.sourceAnchor && corrected.pinned,
+               "旧已读条目恢复100%，不改变身份、固定与源文锚点")
+        expect(migrated.item(for: anotherPath) == pendingUnread, "旧未读条目不被已读规范化影响")
+        try migrated.save()
+        let persisted = ReadingListStore(root: legacySupport)
+        expect(persisted.load().isEmpty && !persisted.hasUnsavedChanges && persisted.item(for: path)?.progress == 1,
+               "旧记录规范化实际写盘，后续加载不反复产生待保存状态")
     }
     private static func expect(_ value: @autoclosure () throws -> Bool, _ message: String) rethrows { guard try value() else { fatalError(message) }; checks += 1 }
 }

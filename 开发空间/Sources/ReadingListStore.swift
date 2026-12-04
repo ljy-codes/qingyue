@@ -52,6 +52,7 @@ final class ReadingListStore {
             let validated = try decoded.map(Self.validate)
             guard Set(validated.map(\.id)).count == validated.count, Set(validated.map(\.path)).count == validated.count else { throw ReadingListStoreError.invalid("阅读清单含有重复条目。") }
             items = validated
+            hasUnsavedChanges = validated != decoded
             return []
         } catch {
             var warning = "阅读清单无法读取：\(error.localizedDescription)"
@@ -73,12 +74,15 @@ final class ReadingListStore {
             if let completed { items[index].completed = completed }
             if let progress { items[index].progress = min(1, max(0, progress)) }
             if let sourceAnchor { items[index].sourceAnchor = sourceAnchor }
+            // Whole-document completion is independent of the last source
+            // position. Automatic position updates must not undo completion.
+            if items[index].completed { items[index].progress = 1 }
             items[index].updatedAt = now
             return items[index]
         }
         guard items.count < Self.maximumItems else { throw ReadingListStoreError.tooMany }
         let item = ReadingListItem(id: UUID(), path: canonical, pinned: pinned ?? false, completed: completed ?? false,
-                                  progress: min(1, max(0, progress ?? 0)), sourceAnchor: sourceAnchor ?? 0, updatedAt: now)
+                                  progress: completed == true ? 1 : min(1, max(0, progress ?? 0)), sourceAnchor: sourceAnchor ?? 0, updatedAt: now)
         items.append(item)
         hasUnsavedChanges = true
         return item
@@ -118,7 +122,10 @@ final class ReadingListStore {
     }
     private static func validate(_ value: ReadingListItem) throws -> ReadingListItem {
         guard value.progress.isFinite, value.progress >= 0, value.progress <= 1, value.sourceAnchor >= 0 else { throw ReadingListStoreError.invalid("阅读清单条目无效。") }
-        var result = value; result.path = try canonicalPath(value.path); return result
+        var result = value
+        result.path = try canonicalPath(value.path)
+        if result.completed { result.progress = 1 }
+        return result
     }
     private static func canonicalPath(_ value: String) throws -> String {
         guard value.hasPrefix("/"), !value.contains("\0"), value.utf8.count <= 4096 else { throw ReadingListStoreError.invalid("阅读清单需要有效的本机绝对路径。") }

@@ -33,10 +33,26 @@ struct ReadingListWindowTests {
         let reloaded = ReadingListStore(root: root.appendingPathComponent("Support")); _ = reloaded.load()
         expect(reloaded.item(for: alpha.path)?.pinned == false, "unpin persists to the local reading list")
         read.performClick(nil)
-        expect(store.item(for: alpha.path)?.completed == true && button("标为未读", content).isEnabled, "completion can be changed independently of progress")
-        expect(store.item(for: alpha.path)?.progress == 0.42, "marking read does not invent a new reading position")
+        // Completion now means 100% of the whole document. Only the independent
+        // source anchor, rather than the old percentage, is the reopen position.
+        expect(store.item(for: alpha.path)?.completed == true && button("标为未读", content).isEnabled, "marking read updates the completed state")
+        expect(store.item(for: alpha.path)?.progress == 1 && store.item(for: alpha.path)?.sourceAnchor == 7, "marking read completes whole progress without moving the source anchor")
+        let marked = ReadingListStore(root: root.appendingPathComponent("Support")); _ = marked.load()
+        expect(marked.item(for: alpha.path)?.completed == true && marked.item(for: alpha.path)?.progress == 1 && marked.item(for: alpha.path)?.sourceAnchor == 7, "the reading-list completion action persists progress and its independent anchor")
+        // The modeless list remains open while the reader records a later
+        // source position. Its selected row is intentionally not refreshed.
+        _ = try store.upsert(path: alpha.path, progress: 0.2, sourceAnchor: 9)
         button("标为未读", content).performClick(nil)
         expect(store.item(for: alpha.path)?.completed == false, "completed record can return to unread")
+        let sourceLength = "alpha source\n".utf16.count
+        expect(store.item(for: alpha.path)?.progress == Double(9) / Double(sourceLength) && store.item(for: alpha.path)?.sourceAnchor == 9, "marking unread uses the latest automatically recorded anchor while the list stays open")
+        let unread = ReadingListStore(root: root.appendingPathComponent("Support")); _ = unread.load()
+        expect(unread.item(for: alpha.path)?.progress == Double(9) / Double(sourceLength) && unread.item(for: alpha.path)?.sourceAnchor == 9, "marking unread persists matching progress and the latest source anchor")
+        button("标为已读", content).performClick(nil)
+        controller.sourceLengthProvider = { _ in 36 }
+        button("标为未读", content).performClick(nil)
+        expect(store.item(for: alpha.path)?.progress == 0.25 && store.item(for: alpha.path)?.sourceAnchor == 9, "marking unread uses an open buffer length before the disk version")
+        controller.sourceLengthProvider = nil
         remove.performClick(nil)
         expect(table.numberOfRows == 1 && store.item(for: alpha.path) == nil, "remove updates the actual table and store")
         try expect(try Data(contentsOf: alpha) == Data("alpha source\n".utf8), "removing a record never deletes or rewrites source")
@@ -65,12 +81,30 @@ struct ReadingListWindowTests {
         expect(repaired.item(for: beta.path)?.pinned == true, "retried metadata is actually persisted")
 
         let missingStore = ReadingListStore(root: root.appendingPathComponent("Missing"))
-        _ = try missingStore.upsert(path: root.appendingPathComponent("missing.txt").path)
+        let missingPath = root.appendingPathComponent("missing.txt").path
+        _ = try missingStore.upsert(path: missingPath, completed: true, sourceAnchor: 4)
         let missing = ReadingListWindow(store: missingStore) { opened.append($0) }
         defer { missing.window?.orderOut(nil) }
         let missingContent = missing.window!.contentView!
         button("打开", missingContent).performClick(nil)
         expect(opened.count == 1 && status(missingContent).stringValue.contains("文件不存在"), "missing file is reported without calling open")
+        button("标为未读", missingContent).performClick(nil)
+        expect(missingStore.item(for: missingPath)?.completed == false && missingStore.item(for: missingPath)?.progress == 1 && missingStore.item(for: missingPath)?.sourceAnchor == 4, "an unread recalculation failure preserves progress and the source anchor")
+        let unicodeURL = root.appendingPathComponent("Unicode-CRLF.md")
+        let unicodeSource = "首行\r\n😀 正文\r\n末行"
+        try TextCodec.utf16LE.encode(unicodeSource).write(to: unicodeURL)
+        let unicodeStore = ReadingListStore(root: root.appendingPathComponent("Unicode"))
+        _ = try unicodeStore.upsert(path: unicodeURL.path, completed: true, sourceAnchor: 5)
+        let unicode = ReadingListWindow(store: unicodeStore)
+        defer { unicode.window?.orderOut(nil) }
+        button("标为未读", unicode.window!.contentView!).performClick(nil)
+        let normalizedLength = "首行\n😀 正文\n末行".utf16.count
+        expect(unicodeStore.item(for: unicodeURL.path)?.progress == Double(5) / Double(normalizedLength) && unicodeStore.item(for: unicodeURL.path)?.sourceAnchor == 5, "unread progress uses decoded normalized UTF-16 coordinates for BOM, emoji and CRLF")
+        try expect(try Data(contentsOf: unicodeURL) == TextCodec.utf16LE.encode(unicodeSource), "completion changes never rewrite the source encoding or line endings")
+        _ = unicodeStore.remove(path: unicodeURL.path)
+        let replacement = try unicodeStore.upsert(path: unicodeURL.path, completed: true, sourceAnchor: 2)
+        button("标为已读", unicode.window!.contentView!).performClick(nil)
+        expect(unicodeStore.item(for: unicodeURL.path) == replacement, "a stale selected row cannot mutate a replacement record with a different identity")
         print("ReadingListWindowTests: \(checks) checks passed")
     }
     private static func descendants(_ root: NSView) -> [NSView] { [root] + root.subviews.flatMap(descendants) }

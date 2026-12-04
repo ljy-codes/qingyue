@@ -90,7 +90,7 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
     private var localSaveFailure: String?
     private var statusMessage: String?
     private var filledViews = Set<ObjectIdentifier>()
-    private(set) var rhythm = "still"
+    private(set) var rhythm = ReadingRhythm.still.rawValue
     private(set) var isFocused = false
     private var fallbackLoaded = false
     private var selectedItem: ReadingListItem? { snapshot.items.first { $0.path == selectedPath } ?? sortedItems.first }
@@ -106,6 +106,7 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
         self.supportDirectory = supportDirectory
         self.defaults = defaults
         self.snapshotProvider = snapshotProvider
+        rhythm = ReadingRhythm.stored(in: defaults).rawValue
         fallbackStore = ReadingListStore(root: supportDirectory)
         fallbackAnnotations = AnnotationStore(root: supportDirectory)
         let window = HomeApplicationWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 760), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
@@ -133,6 +134,9 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
     }
 
     func reload() {
+        // Restoring presentation is read-only. Only a deliberate rhythm change
+        // persists preferences or notifies the reader.
+        rhythm = ReadingRhythm.stored(in: defaults).rawValue
         if let snapshotProvider { apply(snapshot: snapshotProvider()); return }
         if !fallbackLoaded {
             retainedWarnings += fallbackStore.load()
@@ -406,7 +410,8 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
     }
 
     func setRhythm(_ mode: String, persist: Bool = true) {
-        guard ["still", "loom", "ink"].contains(mode) else { return }
+        guard let selected = ReadingRhythm(rawValue: mode) else { return }
+        let changed = rhythm != mode
         rhythm = mode
         quotesSurface.isHidden = mode == "still" || isFocused
         recentSurface.isHidden = isFocused
@@ -415,7 +420,10 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
         heroExcerpt.attributedStringValue = NSAttributedString(string: heroExcerpt.stringValue, attributes: [.font: NSFont(name: "Songti SC", size: paper ? 18 : 15) ?? NSFont.systemFont(ofSize: paper ? 18 : 15), .paragraphStyle: paragraph, .foregroundColor: stageTheme.text])
         heroMinimumHeight.constant = paper ? 322 : 294
         for (key, button) in rhythmButtons { button.state = key == mode ? .on : .off; button.fill = key == mode ? snapshot.theme.selection : snapshot.theme.panel; button.borderColor = key == mode ? snapshot.theme.accent : snapshot.theme.border; button.setAccessibilityValue(key == mode ? "已选中" : "未选中") }
-        if persist { onChangeRhythm?(mode) }
+        if persist {
+            selected.persist(in: defaults)
+            if changed { onChangeRhythm?(mode) }
+        }
     }
 
     private var stageTheme: ReaderTheme { ReaderTheme(id: snapshot.theme.id, dark: true) }

@@ -175,7 +175,12 @@ final class ReadingHomeCoordinator {
             return
         }
         do { try reader.homeRelocateReading(item, to: destination); documents.removeAll(); refreshHome(); home.reportStatus("文件位置已更新。", isError: false) }
-        catch { reportSaveFailure(error); refreshHome() }
+        catch {
+            let failure = error as NSError
+            if failure.domain == "Qingyue.Home" && failure.code == 3 { reportSaveFailure(error) }
+            else { home.reportStatus("文件位置未更新：\(error.localizedDescription)") }
+            refreshHome()
+        }
     }
 
     private func documentActivated() {
