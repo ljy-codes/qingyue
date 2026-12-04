@@ -36,6 +36,7 @@ final class ReadingHomeCoordinator {
         home.onRetrySave = { [weak self] in self?.retrySave() }
         home.onToggleAppearance = { [weak reader] in reader?.toggleTheme(nil) }
         home.onChangeRhythm = { [weak reader] mode in reader?.homeApplyRhythm(mode) }
+        reader.isHomePresented = { [weak self] in self?.home.window?.isVisible == true }
         reader.onReturnHome = { [weak self] in self?.showHome() }
         reader.onDocumentActivated = { [weak self] in self?.documentActivated() }
         reader.onDocumentOpenFailure = { [weak self] error in

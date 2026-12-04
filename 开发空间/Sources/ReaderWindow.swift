@@ -30,6 +30,7 @@ final class ReaderTab {
         isReading = kind == .markdown
         undo.levelsOfUndo = 100
     }
+    var opensForReadingFromHome: Bool { kind == .plain || kind == .markdown }
     func updateKindAfterPathChange() {
         if automaticKind { kind = TextKind.detect(url: file.url ?? file.suggestedName.map { URL(fileURLWithPath: $0) }, text: file.text) }
     }
@@ -44,6 +45,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     var onDocumentOpenFailure: ((Error) -> Bool)?
     var onHomeStateChange: (() -> Void)?
     var onReturnHome: (() -> Void)?
+    var isHomePresented: (() -> Bool)?
     var documentCountForTests: Int { tabs.count }
     var isRestoringForTests: Bool { restoringWorkspace }
     var sourceAnchorForTests: Int { active?.sourceAnchor ?? 0 }
@@ -200,7 +202,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     private var relocationNeedsSave = false
     private var workspaceRoot: URL?
     private var pendingFileOffsets: [String: Int] = [:]
-    private var pendingReadingPaths = Set<String>()
+    private var pendingHomePaths = Set<String>()
     private var updateRequest: URLSessionDataTask?
     private var externalConflictID: UUID?
     private var keepExternalButton: ActionButton!
@@ -677,7 +679,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         quickOpenController?.close()
         quickOpenController = QuickOpenController(items: opened + recentItems) { [weak self] id in
             guard let self = self else { return }
-            if id.hasPrefix("tab:"), let uuid = UUID(uuidString: String(id.dropFirst(4))), let i = self.tabs.firstIndex(where: { $0.file.id == uuid }) { self.selectTab(i); self.onDocumentActivated?() }
+            if id.hasPrefix("tab:") { self.homeActivateQuickItem(id) }
             else if id.hasPrefix("path:") { self.openURLs([URL(fileURLWithPath: String(id.dropFirst(5)))]) }
             self.window?.makeKeyAndOrderFront(nil)
         }
@@ -868,7 +870,13 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         }
     }
     func openURLs(_ urls: [URL]) {
-        if modalDepth > 0 { deferredDocumentMutations.append { [weak self] in self?.openURLs(urls) }; return }
+        openURLs(urls, fromHome: isHomePresented?() ?? false)
+    }
+    private func openURLs(_ urls: [URL], fromHome: Bool) {
+        if modalDepth > 0 { deferredDocumentMutations.append { [weak self] in self?.openURLs(urls, fromHome: fromHome) }; return }
+        var seen = Set<String>()
+        let urls = urls.filter { seen.insert($0.resolvingSymlinksInPath().standardizedFileURL.path).inserted }
+        if fromHome { pendingHomePaths.formUnion(urls.map { $0.standardizedFileURL.path }) }
         if restoringWorkspace { deferredOpenURLs += urls; return }
         for url in urls {
             let resolved = url.resolvingSymlinksInPath().standardizedFileURL
@@ -876,9 +884,9 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
                 let requestPath = url.standardizedFileURL.path
                 if let actualPath = tabs[i].file.url?.standardizedFileURL.path, actualPath != requestPath,
                    let offset = pendingFileOffsets.removeValue(forKey: requestPath) { pendingFileOffsets[actualPath] = offset }
-                if pendingReadingPaths.remove(url.standardizedFileURL.path) != nil {
+                if pendingHomePaths.remove(url.standardizedFileURL.path) != nil {
                     stashCurrent()
-                    tabs[i].isReading = true
+                    prepareHomeOpening(tabs[i])
                     selectTab(i, stash: false)
                 } else { selectTab(i) }
                 onDocumentActivated?(); continue
@@ -886,7 +894,12 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             guard openingPaths.insert(resolved.path).inserted else { continue }
             let identityPath = TextFile.locationIdentity(url).path
             let pathRevision = openPathRevisions[identityPath] ?? 0
-            if tabs.count >= 200 { updateStatus("最多同时打开200份文档"); openingPaths.remove(resolved.path); continue }
+            if tabs.count >= 200 {
+                updateStatus("最多同时打开200份文档"); openingPaths.remove(resolved.path)
+                pendingHomePaths.remove(url.standardizedFileURL.path)
+                pendingFileOffsets.removeValue(forKey: url.standardizedFileURL.path)
+                continue
+            }
             openingGeneration += 1; let openToken = openingGeneration
             let progress = ReaderOperation(title: "打开 \(url.lastPathComponent)", parent: window); operation = progress
             statusLeft.stringValue = "正在读取 \(url.lastPathComponent)…"
@@ -899,7 +912,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
                         guard self.openPathRevisions[identityPath, default: 0] == pathRevision else { progress.finish(); return }
                         self.openingPaths.remove(resolved.path)
                         guard !progress.cancelled else {
-                            self.pendingReadingPaths.remove(url.standardizedFileURL.path)
+                            self.pendingHomePaths.remove(url.standardizedFileURL.path)
                             self.pendingFileOffsets.removeValue(forKey: url.standardizedFileURL.path)
                             progress.finish(); self.updateStatus("打开已取消"); return
                         }
@@ -910,7 +923,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
                             // can be processed before building the view.
                             DispatchQueue.main.async {
                                 guard !progress.cancelled else {
-                                    self.pendingReadingPaths.remove(url.standardizedFileURL.path)
+                                    self.pendingHomePaths.remove(url.standardizedFileURL.path)
                                     self.pendingFileOffsets.removeValue(forKey: url.standardizedFileURL.path)
                                     progress.finish(); return
                                 }
@@ -919,7 +932,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
                                     self.stashCurrent()
                                     if self.tabs.count == 1, let initial = self.tabs.first, initial.file.url == nil, initial.file.text.isEmpty, initial.file.suggestedName == nil || initial.automaticallyNamed { self.tabs.removeAll() }
                                     let tab = ReaderTab(file); tab.recoverDraft = !self.excludedDraftPaths.contains(url.standardizedFileURL.path); self.restorePosition(tab)
-                                    if self.pendingReadingPaths.remove(url.standardizedFileURL.path) != nil { tab.isReading = true }
+                                    if self.pendingHomePaths.remove(url.standardizedFileURL.path) != nil { self.prepareHomeOpening(tab) }
                                     progress.stage("正在排版…")
                                     self.tabs.append(tab); self.selectTab(self.tabs.count - 1, stash: false); self.remember(url); self.scheduleRecovery()
                                     self.onDocumentActivated?()
@@ -930,7 +943,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
                             }
                         case .failure(let error):
                             progress.finish()
-                            self.pendingReadingPaths.remove(url.standardizedFileURL.path)
+                            self.pendingHomePaths.remove(url.standardizedFileURL.path)
                             self.pendingFileOffsets.removeValue(forKey: url.standardizedFileURL.path)
                             if self.onDocumentOpenFailure?(error) != true { self.showError(error) }
                         }
@@ -981,7 +994,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         if reading || needsDeferredRestore { scrollToSource(anchor); tab.hasWorkspacePosition = false }
         else {
             restoringLocation = true
-            editorScroll.contentView.scroll(to: tab.scroll); editorScroll.reflectScrolledClipView(editorScroll.contentView)
+            scrollDocument(editorScroll, to: tab.scroll)
             restoringLocation = false
         }
         if needsDeferredRestore {
@@ -1615,6 +1628,15 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         let offset = visibleOffset(in: displayedTextView)
         return reading ? (active?.rendered?.sourceRange(forDisplayOffset: offset).location ?? offset) : offset
     }
+    private func scrollDocument(_ scroll: NSScrollView, to point: NSPoint) {
+        let clip = scroll.contentView
+        var proposed = clip.bounds
+        proposed.origin = point
+        // scroll(to:) accepts out-of-range origins. A short document must stay
+        // at the top even when its caret/source anchor is on the final line.
+        clip.scroll(to: clip.constrainBoundsRect(proposed).origin)
+        scroll.reflectScrolledClipView(clip)
+    }
     private func scrollToSource(_ offset: Int) {
         guard let tab = active else { return }
         let view = displayedTextView
@@ -1636,8 +1658,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             y = lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY
         }
         let scroll = reading ? previewScroll : editorScroll
-        scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, y + view.textContainerOrigin.y - 6)))
-        scroll.reflectScrolledClipView(scroll.contentView)
+        scrollDocument(scroll, to: NSPoint(x: 0, y: max(0, y + view.textContainerOrigin.y - 6)))
         tab.sourceAnchor = min(max(0, offset), tab.file.text.utf16.count)
     }
     private func updateReadingWidth() {
@@ -2182,7 +2203,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             if !result.warnings.isEmpty { self.updateStatus("部分会话未能恢复 · 文件菜单可查看详情") }
             else if !loaded.isEmpty { self.updateStatus("已恢复 \(loaded.count) 个标签") }
             let urls = self.deferredOpenURLs; self.deferredOpenURLs = []
-            if !urls.isEmpty { self.openURLs(urls) }
+            if !urls.isEmpty { self.openURLs(urls, fromHome: false) }
             if self.pendingNewDocument { self.pendingNewDocument = false; self.newDocument(nil) }
             self.onHomeStateChange?()
         }
@@ -2446,7 +2467,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         let oldPresentation = tab.rendered?.attributedText
         stashCurrent(); renderReading()
         if oldPresentation === tab.rendered?.attributedText {
-            preview.setSelectedRange(oldSelection); previewScroll.contentView.scroll(to: oldOrigin)
+            preview.setSelectedRange(oldSelection); scrollDocument(previewScroll, to: oldOrigin)
         }
         let id = tab.file.id, text = tab.file.text
         let wait = ReaderOperation(title: "准备图片与图文", parent: window); wait.stage("正在等待图片，最多5秒…")
@@ -2531,13 +2552,23 @@ extension ReaderWindow {
     func homeOpenLocation(path: String, sourceAnchor: Int) {
         let url = URL(fileURLWithPath: path).standardizedFileURL
         pendingFileOffsets[url.path] = max(0, sourceAnchor)
-        pendingReadingPaths.insert(url.path)
+        pendingHomePaths.insert(url.path)
         openURLs([url])
     }
     func homeActivateQuickItem(_ id: String) {
         if id.hasPrefix("tab:"), let index = tabs.firstIndex(where: { $0.file.id.uuidString == String(id.dropFirst(4)) }) {
-            selectTab(index); onDocumentActivated?()
+            if isHomePresented?() == true, tabs[index].file.url != nil {
+                stashCurrent(); prepareHomeOpening(tabs[index])
+                selectTab(index, stash: false)
+            } else { selectTab(index) }
+            onDocumentActivated?()
         } else if id.hasPrefix("path:") { openURLs([URL(fileURLWithPath: String(id.dropFirst(5)))]) }
+    }
+    private func prepareHomeOpening(_ tab: ReaderTab) {
+        if let path = tab.file.url?.standardizedFileURL.path, pendingFileOffsets[path] == nil {
+            pendingFileOffsets[path] = tab.sourceAnchor
+        }
+        tab.isReading = tab.opensForReadingFromHome
     }
     func homeRecordCurrentReading() throws {
         guard !restoringWorkspace else { return }
@@ -2591,7 +2622,7 @@ extension ReaderWindow {
         if sourceTabs.isEmpty { _ = try TextFile.open(url) }
         let sourcePath = sourceTabs.first?.file.url?.standardizedFileURL.path
         let knownPaths = recent + Array((preferenceDefaults.dictionary(forKey: "positions") ?? [:]).keys)
-            + Array(excludedDraftPaths) + Array(pendingFileOffsets.keys) + Array(pendingReadingPaths)
+            + Array(excludedDraftPaths) + Array(pendingFileOffsets.keys) + Array(pendingHomePaths)
             + annotationStore.items.compactMap(\.path) + bookmarkStore.items.compactMap(\.path)
         let oldPaths = Set([old] + sourceTabs.compactMap { $0.file.url?.standardizedFileURL.path }
             + knownPaths.filter { TextFile.locationIdentity(URL(fileURLWithPath: $0)) == oldResolved })
@@ -2618,7 +2649,7 @@ extension ReaderWindow {
         if !excluded.isDisjoint(with: oldPaths) { excluded.subtract(oldPaths); excluded.insert(new) }; excludedDraftPaths = excluded
         for path in oldPaths {
             if let offset = pendingFileOffsets.removeValue(forKey: path) { pendingFileOffsets[new] = offset }
-            if pendingReadingPaths.remove(path) != nil { pendingReadingPaths.insert(new) }
+            if pendingHomePaths.remove(path) != nil { pendingHomePaths.insert(new) }
         }
         let invalidatedPaths = Set(oldPaths.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().standardizedFileURL.path })
             .union([oldResolved.path, destination.path])

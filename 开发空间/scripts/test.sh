@@ -91,3 +91,5 @@ xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "${reader_ui_so
 "$reader_test_build/ReadingHomeWorkflowTests"
 xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "${reader_ui_sources[@]}" "$reader_test_root/Tests/ReadingHomeStateTests.swift" -o "$reader_test_build/ReadingHomeStateTests"
 "$reader_test_build/ReadingHomeStateTests"
+xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "${reader_ui_sources[@]}" "$reader_test_root/Tests/ReaderPresentationWorkflowTests.swift" -o "$reader_test_build/ReaderPresentationWorkflowTests"
+"$reader_test_build/ReaderPresentationWorkflowTests"
