@@ -102,6 +102,7 @@ struct ModalSafetyTests {
         let incoming = root.appendingPathComponent("incoming.txt")
         let originalDisk = Data("DISK INCOMING\r\n".utf8)
         try originalDisk.write(to: incoming)
+        defer { ReaderDefaults.removeIsolatedDomain(for: root.appendingPathComponent("isolated-support")) }
         let reader = ReaderWindow(supportDirectory: root.appendingPathComponent("isolated-support"))
         reader.showWindow(nil)
         guard let window = reader.window else { throw error("Reader window missing") }

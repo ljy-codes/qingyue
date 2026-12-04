@@ -26,9 +26,11 @@ final class WorkspaceBrowserWindow: NSWindowController, NSOutlineViewDataSource,
     private var nodes: [Node] = []
     private var filterTask: DispatchWorkItem?
     private let favoritesKey = "workspaceFavorites"
+    private let defaults: UserDefaults
 
-    init(rootURL: URL) {
+    init(rootURL: URL, defaults: UserDefaults = .standard) {
         self.rootURL = rootURL.standardizedFileURL
+        self.defaults = defaults
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 560), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
         window.title = "本地工作区"; window.minSize = NSSize(width: 540, height: 360); window.isReleasedWhenClosed = false
         super.init(window: window)
@@ -114,16 +116,16 @@ final class WorkspaceBrowserWindow: NSWindowController, NSOutlineViewDataSource,
         status.stringValue = "显示 \(filtered.count) / \(files.count) 个文件"
     }
     private func refreshFavorites() {
-        let paths = UserDefaults.standard.stringArray(forKey: favoritesKey) ?? []
+        let paths = defaults.stringArray(forKey: favoritesKey) ?? []
         favorites.removeAllItems(); favorites.addItem(withTitle: "收藏目录…")
         for path in paths { favorites.addItem(withTitle: path); favorites.lastItem?.representedObject = path }
         star.title = paths.contains(rootURL.path) ? "取消收藏" : "收藏目录"
     }
     @objc private func toggleFavorite() {
-        var paths = UserDefaults.standard.stringArray(forKey: favoritesKey) ?? []
+        var paths = defaults.stringArray(forKey: favoritesKey) ?? []
         if let index = paths.firstIndex(of: rootURL.path) { paths.remove(at: index) }
         else if paths.count < 50 { paths.append(rootURL.path) }
-        UserDefaults.standard.set(paths, forKey: favoritesKey); refreshFavorites()
+        defaults.set(paths, forKey: favoritesKey); refreshFavorites()
     }
     @objc private func selectFavorite() { if let path = favorites.selectedItem?.representedObject as? String { scan(URL(fileURLWithPath: path)) } }
     @objc private func openSelected() {

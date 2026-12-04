@@ -39,6 +39,7 @@ struct UIWorkflowTests {
             try? fm.removeItem(at: directory)
         }
         let support = directory.appendingPathComponent("isolated-support", isDirectory: true)
+        defer { ReaderDefaults.removeIsolatedDomain(for: support) }
         let markdownURL = directory.appendingPathComponent("reading-fixture.md")
         let jsonURL = directory.appendingPathComponent("structured-fixture.json")
         let eofURL = directory.appendingPathComponent("no-final-newline.txt")
@@ -227,6 +228,7 @@ struct UIWorkflowTests {
         try expect(ReaderWindow.automaticSaveIntervalForTests == 300, "automatic save interval is five minutes")
 
         let savedSupport = directory.appendingPathComponent("automatic-saved-support", isDirectory: true)
+        defer { ReaderDefaults.removeIsolatedDomain(for: savedSupport) }
         let savedURL = directory.appendingPathComponent("automatic-saved.txt")
         try Data("已保存文件\n".utf8).write(to: savedURL)
         let savedReader = ReaderWindow(supportDirectory: savedSupport)
@@ -246,6 +248,7 @@ struct UIWorkflowTests {
         try expect(savedReader.confirmQuit(), "saved-path automatic-save test can quit after undo")
 
         let savedCloseSupport = directory.appendingPathComponent("saved-close-support", isDirectory: true)
+        defer { ReaderDefaults.removeIsolatedDomain(for: savedCloseSupport) }
         let savedCloseReader = ReaderWindow(supportDirectory: savedCloseSupport)
         let savedCloseWindow = try require(savedCloseReader.window, "saved-file close window exists")
         savedCloseReader.showWindow(nil); savedCloseWindow.contentView?.layoutSubtreeIfNeeded()
@@ -256,6 +259,7 @@ struct UIWorkflowTests {
         try expect(FileManager.default.fileExists(atPath: savedURL.path), "closing a saved file never deletes the original file")
 
         let discardSupport = directory.appendingPathComponent("automatic-discard-support", isDirectory: true)
+        defer { ReaderDefaults.removeIsolatedDomain(for: discardSupport) }
         let discardReader = ReaderWindow(supportDirectory: discardSupport)
         let discardWindow = try require(discardReader.window, "automatic discard window exists")
         discardReader.showWindow(nil); discardWindow.contentView?.layoutSubtreeIfNeeded()
@@ -275,6 +279,7 @@ struct UIWorkflowTests {
         }
 
         let windowSupport = directory.appendingPathComponent("automatic-window-support", isDirectory: true)
+        defer { ReaderDefaults.removeIsolatedDomain(for: windowSupport) }
         let windowReader = ReaderWindow(supportDirectory: windowSupport)
         let windowWindow = try require(windowReader.window, "automatic window-close window exists")
         windowReader.showWindow(nil); windowWindow.contentView?.layoutSubtreeIfNeeded()
@@ -287,6 +292,7 @@ struct UIWorkflowTests {
         }
 
         let quitSupport = directory.appendingPathComponent("automatic-quit-support", isDirectory: true)
+        defer { ReaderDefaults.removeIsolatedDomain(for: quitSupport) }
         let quitReader = ReaderWindow(supportDirectory: quitSupport)
         let quitWindow = try require(quitReader.window, "automatic quit window exists")
         quitReader.showWindow(nil); quitWindow.contentView?.layoutSubtreeIfNeeded()
@@ -302,6 +308,7 @@ struct UIWorkflowTests {
     /// files. No save panel, save/discard alert or real user recovery data is used.
     private static func testSessionAndSaveAll(in directory: URL, app: NSApplication) throws {
         let support = directory.appendingPathComponent("session-save-all-support", isDirectory: true)
+        defer { ReaderDefaults.removeIsolatedDomain(for: support) }
         let firstURL = directory.appendingPathComponent("session-first.md")
         let secondURL = directory.appendingPathComponent("session-second.txt")
         let sourceLines = ["# 会话与保存", "", "原始内容", ""] +

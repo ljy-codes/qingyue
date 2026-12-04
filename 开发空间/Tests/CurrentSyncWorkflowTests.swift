@@ -9,6 +9,7 @@ struct CurrentSyncWorkflowTests {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("qingyue-current-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root); UserDefaults.standard.removeVolatileDomain(forName: UserDefaults.argumentDomain) }
+        defer { ReaderDefaults.removeIsolatedDomain(for: root.appendingPathComponent("Support")) }
         let reader = ReaderWindow(supportDirectory: root.appendingPathComponent("Support"))
         let window = reader.window!; reader.showWindow(nil); defer { window.orderOut(nil) }
         let editor = descendants(window.contentView!).compactMap { $0 as? EditorTextView }.first!

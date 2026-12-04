@@ -5,6 +5,7 @@ import AppKit
 /// to the main reader through openItem.
 final class ReadingListWindow: NSWindowController, NSTableViewDataSource, NSTableViewDelegate {
     var openItem: ((ReadingListItem) -> Void)?
+    var onChange: (() -> Void)?
     private let store: ReadingListStore
     private var rows: [ReadingListItem] = []
     private let table = ReadingListTableView()
@@ -132,8 +133,8 @@ final class ReadingListWindow: NSWindowController, NSTableViewDataSource, NSTabl
     }
     private func persistChange() {
         unsaved = true
-        do { try store.save(); unsaved = false; reloadData() }
-        catch { reloadData(); showError(error) }
+        do { try store.save(); unsaved = false; reloadData(); onChange?() }
+        catch { reloadData(); showError(error); onChange?() }
     }
     @objc private func retrySave(_ sender: Any?) { persistChange() }
     private func showError(_ error: Error) {

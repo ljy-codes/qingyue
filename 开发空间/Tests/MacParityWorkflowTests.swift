@@ -41,6 +41,7 @@ struct MacParityWorkflowTests {
         let json = "{\"number\":900719925474099312345,\"中文\":\"😀\",\"same\":1,\"same\":2}"
         try Data(json.utf8).write(to: jsonURL)
 
+        defer { ReaderDefaults.removeIsolatedDomain(for: root.appendingPathComponent("Support")) }
         let reader = ReaderWindow(supportDirectory: root.appendingPathComponent("Support"))
         let win = try require(reader.window, "main window exists")
         reader.showWindow(nil)

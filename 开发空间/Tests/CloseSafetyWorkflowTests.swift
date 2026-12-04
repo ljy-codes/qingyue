@@ -7,6 +7,7 @@ import Foundation
 struct CloseSafetyWorkflowTests {
     private static var checks = 0
     private static let app = NSApplication.shared
+    private static var preferenceRoots = Set<URL>()
 
     private final class Answers {
         let titles: [String]
@@ -67,6 +68,7 @@ struct CloseSafetyWorkflowTests {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("qingyue-close-safety-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer {
+            preferenceRoots.forEach { ReaderDefaults.removeIsolatedDomain(for: $0) }
             UserDefaults.standard.removeVolatileDomain(forName: UserDefaults.argumentDomain)
             UserDefaults.standard.removePersistentDomain(forName: domain)
             try? FileManager.default.removeItem(at: root)
@@ -89,6 +91,7 @@ struct CloseSafetyWorkflowTests {
     }
 
     private static func reader(at support: URL) throws -> (ReaderWindow, NSWindow) {
+        preferenceRoots.insert(support)
         let reader = ReaderWindow(supportDirectory: support)
         let window = try require(reader.window, "reader window exists")
         reader.showWindow(nil); window.contentView?.layoutSubtreeIfNeeded()

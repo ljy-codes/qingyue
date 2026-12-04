@@ -29,6 +29,7 @@ struct ReaderMenusTests {
             try? fm.removeItem(at: temporary)
         }
 
+        defer { ReaderDefaults.removeIsolatedDomain(for: temporary.appendingPathComponent("support")) }
         let reader = ReaderWindow(supportDirectory: temporary.appendingPathComponent("support"))
         let window = try require(reader.window, "reader window exists")
         reader.showWindow(nil)

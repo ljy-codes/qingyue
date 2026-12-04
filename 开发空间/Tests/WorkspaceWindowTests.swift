@@ -10,7 +10,8 @@ struct WorkspaceWindowTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try Data("needle first\n".utf8).write(to: root.appendingPathComponent("nested/a.md"))
         try Data("needle second\n".utf8).write(to: root.appendingPathComponent("b.txt"))
-        let browser = WorkspaceBrowserWindow(rootURL: root)
+        defer { ReaderDefaults.removeIsolatedDomain(for: root) }
+        let browser = WorkspaceBrowserWindow(rootURL: root, defaults: ReaderDefaults.make(supportDirectory: root))
         browser.showWindow(nil); defer { browser.close() }
         let content = browser.window!.contentView!
         let outline = descendants(content).compactMap { $0 as? NSOutlineView }.first!

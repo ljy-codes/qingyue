@@ -7,7 +7,7 @@ final class AnnotationPanelWindow: NSWindowController, NSTableViewDataSource, NS
     var onChange: (() -> Void)?
 
     private let store: AnnotationStore
-    private let documentID: UUID
+    private let documentID: UUID?
     private let path: String?
     private var items: [DocumentAnnotation] = []
     private let table = NSTableView()
@@ -20,10 +20,10 @@ final class AnnotationPanelWindow: NSWindowController, NSTableViewDataSource, NS
     private var deleteButton: NSButton!
     private var jumpButton: NSButton!
 
-    init(store: AnnotationStore, documentID: UUID, path: String?) {
+    init(store: AnnotationStore, documentID: UUID?, path: String?) {
         self.store = store; self.documentID = documentID; self.path = path
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 760, height: 670), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        panel.title = "文档批注" + (path.map { " · " + URL(fileURLWithPath: $0).lastPathComponent } ?? "")
+        panel.title = (documentID == nil ? "全部摘录与批注" : "文档批注") + (path.map { " · " + URL(fileURLWithPath: $0).lastPathComponent } ?? "")
         panel.minSize = NSSize(width: 540, height: 670); panel.isReleasedWhenClosed = false
         super.init(window: panel)
         buildInterface(); reload()
@@ -41,14 +41,15 @@ final class AnnotationPanelWindow: NSWindowController, NSTableViewDataSource, NS
     /// Refresh after source-anchor repairs or another annotation editor changes.
     func reload() {
         let selected = selectedItem?.id
-        items = store.forDocument(documentID: documentID, path: path)
+        items = documentID.map { store.forDocument(documentID: $0, path: path) }
+            ?? store.items.sorted { $0.updatedAt > $1.updatedAt }
         table.reloadData()
         if let selected, let index = items.firstIndex(where: { $0.id == selected }) {
             table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
         } else if !items.isEmpty { table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false) }
         else { table.deselectAll(nil) }
         updateSelection()
-        status.stringValue = items.isEmpty ? "当前文档没有批注。先返回正文，选择文字后添加摘录。" : "共 \(items.count) 条批注 · 双击列表回到原文；修改后点击保存。"
+        status.stringValue = items.isEmpty ? "还没有批注。阅读时选择文字即可添加摘录。" : "共 \(items.count) 条批注 · 双击列表回到原文；修改后点击保存。"
         status.textColor = .secondaryLabelColor
     }
 

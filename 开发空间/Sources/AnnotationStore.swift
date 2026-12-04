@@ -91,6 +91,7 @@ final class AnnotationStore {
     private let fileURL: URL
     private(set) var items: [DocumentAnnotation] = []
     private(set) var lastWarning: String?
+    private(set) var hasUnsavedChanges = false
 
     init(root: URL) {
         self.root = root.standardizedFileURL
@@ -99,6 +100,7 @@ final class AnnotationStore {
 
     @discardableResult
     func load() -> [String] {
+        hasUnsavedChanges = false
         lastWarning = nil
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
             items = []
@@ -157,6 +159,7 @@ final class AnnotationStore {
                                       note: normalized.note, tags: normalized.tags, color: normalized.color,
                                       createdAt: now, updatedAt: now, anchorState: .exact)
         items.append(item)
+        hasUnsavedChanges = true
         return item
     }
 
@@ -169,6 +172,7 @@ final class AnnotationStore {
         items[index].tags = normalizedTags
         items[index].color = color
         items[index].updatedAt = now
+        hasUnsavedChanges = true
         return true
     }
 
@@ -176,6 +180,7 @@ final class AnnotationStore {
     func remove(id: UUID) -> Bool {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return false }
         items.remove(at: index)
+        hasUnsavedChanges = true
         return true
     }
 
@@ -194,6 +199,7 @@ final class AnnotationStore {
             items[index].updatedAt = Date()
             count += 1
         }
+        if count > 0 { hasUnsavedChanges = true }
         return count
     }
 
@@ -230,6 +236,7 @@ final class AnnotationStore {
             } else {
                 try FileManager.default.moveItem(at: temporary, to: fileURL)
             }
+            hasUnsavedChanges = false
             return AnnotationSaveResult(savedAt: savedAt, errors: [])
         } catch {
             return AnnotationSaveResult(savedAt: savedAt, errors: [error.localizedDescription])

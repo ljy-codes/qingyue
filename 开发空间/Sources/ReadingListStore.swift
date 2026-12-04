@@ -28,6 +28,7 @@ final class ReadingListStore {
     private var fileURL: URL { root.appendingPathComponent("ReadingList.json") }
     private(set) var items: [ReadingListItem] = []
     private(set) var lastWarning: String?
+    private(set) var hasUnsavedChanges = false
 
     init(root: URL) { self.root = root.standardizedFileURL }
     func item(for path: String) -> ReadingListItem? {
@@ -35,6 +36,7 @@ final class ReadingListStore {
         return items.first { $0.path == canonical }
     }
     @discardableResult func load() -> [String] {
+        hasUnsavedChanges = false
         lastWarning = nil
         guard FileManager.default.fileExists(atPath: fileURL.path) else { items = []; return [] }
         do {
@@ -66,6 +68,7 @@ final class ReadingListStore {
         if let progress, !progress.isFinite { throw ReadingListStoreError.invalid("阅读进度必须是有限数值。") }
         guard sourceAnchor == nil || sourceAnchor! >= 0 else { throw ReadingListStoreError.invalid("阅读位置无效。") }
         if let index = items.firstIndex(where: { $0.path == canonical }) {
+            hasUnsavedChanges = true
             if let pinned { items[index].pinned = pinned }
             if let completed { items[index].completed = completed }
             if let progress { items[index].progress = min(1, max(0, progress)) }
@@ -77,11 +80,24 @@ final class ReadingListStore {
         let item = ReadingListItem(id: UUID(), path: canonical, pinned: pinned ?? false, completed: completed ?? false,
                                   progress: min(1, max(0, progress ?? 0)), sourceAnchor: sourceAnchor ?? 0, updatedAt: now)
         items.append(item)
+        hasUnsavedChanges = true
         return item
     }
     @discardableResult func remove(path: String) -> Bool {
         guard let canonical = try? Self.canonicalPath(path), let index = items.firstIndex(where: { $0.path == canonical }) else { return false }
-        items.remove(at: index); return true
+        items.remove(at: index); hasUnsavedChanges = true; return true
+    }
+    func relocate(path: String, to newPath: String, now: Date = Date()) throws {
+        let old = try Self.canonicalPath(path), destination = try Self.canonicalPath(newPath)
+        guard let index = items.firstIndex(where: { $0.path == old }) else {
+            throw ReadingListStoreError.invalid("这条阅读记录已变化，请刷新后重试。")
+        }
+        guard !items.enumerated().contains(where: { $0.offset != index && $0.element.path == destination }) else {
+            throw ReadingListStoreError.invalid("目标文件已有阅读记录，请选择原文件，避免覆盖其他阅读进度。")
+        }
+        items[index].path = destination
+        items[index].updatedAt = now
+        hasUnsavedChanges = true
     }
     func save() throws {
         _ = try items.map(Self.validate)
@@ -98,6 +114,7 @@ final class ReadingListStore {
             guard attributes[.type] as? FileAttributeType == .typeRegular else { throw ReadingListStoreError.invalid("阅读清单不是普通文件。") }
             _ = try FileManager.default.replaceItemAt(fileURL, withItemAt: temp, backupItemName: nil, options: .usingNewMetadataOnly)
         } else { try FileManager.default.moveItem(at: temp, to: fileURL) }
+        hasUnsavedChanges = false
     }
     private static func validate(_ value: ReadingListItem) throws -> ReadingListItem {
         guard value.progress.isFinite, value.progress >= 0, value.progress <= 1, value.sourceAnchor >= 0 else { throw ReadingListStoreError.invalid("阅读清单条目无效。") }

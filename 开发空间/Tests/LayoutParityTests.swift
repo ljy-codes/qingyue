@@ -38,6 +38,7 @@ struct LayoutParityTests {
         try Data(markdown.utf8).write(to: markdownURL)
         try Data(json.utf8).write(to: jsonURL)
         try Data("普通正文\n".utf8).write(to: plainURL)
+        defer { ReaderDefaults.removeIsolatedDomain(for: rootDirectory.appendingPathComponent("Support")) }
         let reader = ReaderWindow(supportDirectory: rootDirectory.appendingPathComponent("Support"))
         let window = try required(reader.window, "reader window exists")
         reader.showWindow(nil)
@@ -68,7 +69,13 @@ struct LayoutParityTests {
         try expect(frame(tools, root).minX >= frame(sidebar, root).maxX - 1, "context toolbar belongs only to the right document area")
         let headerButtons = visibleButtons(header)
         let mainActions = headerButtons.filter { !$0.title.isEmpty }.map { $0.title }
-        try expect(mainActions.count == 5 && mainActions[0] == "打开文件" && mainActions[1] == "保存" && mainActions[3] == "专注" && mainActions[4] == "设置", "header contains the Windows primary actions plus settings")
+        let documentActions = mainActions.filter { $0 != "首页" }
+        try expect(documentActions.count == 5 && documentActions[0] == "打开文件" && documentActions[1] == "保存" && documentActions[3] == "专注" && documentActions[4] == "设置", "header retains the document primary actions plus settings")
+        let homeAction = try required(visibleButtons(tabs).first { $0.title == "首页" }, "reader exposes a visible homepage return action in the tab row")
+        var returnedHome = false
+        reader.onReturnHome = { returnedHome = true }
+        homeAction.performClick(nil)
+        try expect(returnedHome, "homepage return delegates without closing the current document")
         let sidebarToggle = try required(headerButtons.first { $0.accessibilityLabel() == "显示或隐藏侧栏" || $0.title.isEmpty }, "sidebar icon remains in the brand header")
         try expect(abs(sidebarToggle.frame.width - 30) <= 1, "sidebar control uses the compact 30-point icon layout")
         let branding = descendants(header).compactMap { $0 as? NSTextField }
