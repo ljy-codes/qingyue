@@ -1,0 +1,42 @@
+RUN short JSON explicit preview at end anchor
+GEOMETRY manual end-anchor preview: origin=0.0, natural=136.0, viewport=596.0, frame=596.0
+GEOMETRY short source editing: origin=0.0, natural=108.0, viewport=596.0, frame=596.0
+GEOMETRY repeated EOF preview: origin=0.0, natural=136.0, viewport=596.0, frame=596.0
+GEOMETRY short source editing: origin=0.0, natural=108.0, viewport=596.0, frame=596.0
+GEOMETRY repeated EOF preview: origin=0.0, natural=136.0, viewport=596.0, frame=596.0
+GEOMETRY short source editing: origin=0.0, natural=108.0, viewport=596.0, frame=596.0
+GEOMETRY repeated EOF preview: origin=0.0, natural=136.0, viewport=596.0, frame=596.0
+GEOMETRY short preview after resize: origin=0.0, natural=136.0, viewport=454.0, frame=454.0
+GEOMETRY short preview after resize: origin=0.0, natural=136.0, viewport=612.0, frame=612.0
+GEOMETRY short preview after resize: origin=0.0, natural=136.0, viewport=394.0, frame=394.0
+RUN ordinary open clamps legacy editor pixel positions
+GEOMETRY legacy editor pixel origin 20000: origin=0.0, natural=108.0, viewport=596.0, frame=596.0
+RUN restored end anchors and legacy preview modes
+GEOMETRY restored JSON preview end anchor: origin=0.0, natural=136.0, viewport=596.0, frame=596.0
+GEOMETRY editing after restored JSON preview: origin=0.0, natural=108.0, viewport=596.0, frame=596.0
+GEOMETRY explicit preview after legacy restore: origin=0.0, natural=136.0, viewport=596.0, frame=596.0
+GEOMETRY restored short Markdown EOF anchor: origin=0.0, natural=204.0, viewport=596.0, frame=596.0
+GEOMETRY second restored JSON preview: origin=0.0, natural=136.0, viewport=596.0, frame=596.0
+GEOMETRY homepage request after restored JSON preview: origin=0.0, natural=108.0, viewport=596.0, frame=596.0
+RUN homepage modes, existing tabs, long/short views and resize
+GEOMETRY homepage end anchor for settings.json: origin=0.0, natural=108.0, viewport=596.0, frame=596.0
+GEOMETRY homepage end anchor for settings.jsonc: origin=0.0, natural=108.0, viewport=596.0, frame=596.0
+GEOMETRY homepage end anchor for settings.yaml: origin=0.0, natural=91.0, viewport=596.0, frame=596.0
+GEOMETRY homepage end anchor for settings.conf: origin=0.0, natural=91.0, viewport=596.0, frame=596.0
+GEOMETRY homepage end anchor for settings.toml: origin=0.0, natural=91.0, viewport=596.0, frame=596.0
+GEOMETRY homepage end anchor for notes.md: origin=0.0, natural=204.0, viewport=596.0, frame=596.0
+GEOMETRY long document at a late anchor: origin=24431.0, natural=31033.0, viewport=596.0, frame=31033.0
+GEOMETRY long to short preview transition: origin=0.0, natural=136.0, viewport=596.0, frame=596.0
+GEOMETRY long preview after resize: origin=15760.0, natural=31033.0, viewport=434.0, frame=31033.0
+GEOMETRY long preview after resize: origin=15760.0, natural=31033.0, viewport=612.0, frame=31033.0
+GEOMETRY long to short preview transition: origin=0.0, natural=136.0, viewport=612.0, frame=612.0
+GEOMETRY long preview after resize: origin=15760.0, natural=31033.0, viewport=434.0, frame=31033.0
+GEOMETRY long preview after resize: origin=15760.0, natural=31033.0, viewport=612.0, frame=31033.0
+GEOMETRY long to short preview transition: origin=0.0, natural=136.0, viewport=612.0, frame=612.0
+GEOMETRY long preview after resize: origin=15760.0, natural=31033.0, viewport=434.0, frame=31033.0
+GEOMETRY long preview after resize: origin=15760.0, natural=31033.0, viewport=612.0, frame=31033.0
+RUN homepage file choices, batch opening and quick existing tabs
+GEOMETRY homepage file choice with legacy JSON preview position: origin=0.0, natural=108.0, viewport=596.0, frame=596.0
+GEOMETRY later homepage batch JSON with legacy preview position: origin=0.0, natural=108.0, viewport=596.0, frame=596.0
+GEOMETRY explicit JSON preview after generic homepage entrypoints: origin=0.0, natural=136.0, viewport=596.0, frame=596.0
+ReaderPresentationWorkflowTests: 252 checks passed

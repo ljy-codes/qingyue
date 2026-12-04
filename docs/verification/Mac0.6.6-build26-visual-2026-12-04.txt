@@ -1,0 +1,5 @@
+GEOMETRY edit: originY=0.0, viewportHeight=594.0, documentHeight=594.0, sourceAnchor=45, caret=45, firstAndLastVisible=true
+SCREENSHOT qingyue-build26-json-edit.png: content=1180×760, pixels=2360×1520
+GEOMETRY preview-at-EOF: originY=0.0, viewportHeight=594.0, documentHeight=594.0, sourceAnchor=45, caret=45, firstAndLastVisible=true
+SCREENSHOT qingyue-build26-json-preview-eof.png: content=1180×760, pixels=2360×1520
+PASS native edit and EOF-preview screenshots; source bytes unchanged; no production document or file panel used

@@ -1,0 +1,22 @@
+{
+  "result": "PASS",
+  "version": "0.6.6",
+  "build": 26,
+  "sourceCommit": "d7e9a86370fb95b7ee97381d841a41e6cb63ff9c",
+  "fullSuites": 43,
+  "fullChecks": 11395,
+  "modalChecks": 23,
+  "totalSuites": 44,
+  "totalChecks": 11418,
+  "fileCoreGroups": 38,
+  "newPresentationChecks": 252,
+  "sourceSnapshotFiles": 110,
+  "appFilesCompared": 14,
+  "zipDeliveryFilesCompared": 34,
+  "zipSHA256": "79af76eb448a110b342a7605b00475f800d7e20ccecd1cc8d03efebaaba7f9e4",
+  "binarySHA256": "1647efb6d8b879a5943a0f09fdc4b581faf9bcf8bf4a229a28d5db2afa5b7f21",
+  "installedBuild": "26",
+  "installedEqualsDelivery": true,
+  "flagshipAppBranding": false,
+  "flagshipBranchPreservedAt": "6ad5de2be64309f9822d74c1988a4c75368e1c58"
+}

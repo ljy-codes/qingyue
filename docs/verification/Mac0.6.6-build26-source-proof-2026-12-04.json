@@ -1,0 +1,11 @@
+{
+  "sourceCommit": "d7e9a86370fb95b7ee97381d841a41e6cb63ff9c",
+  "version": "0.6.6",
+  "build": 26,
+  "binarySHA256": "1647efb6d8b879a5943a0f09fdc4b581faf9bcf8bf4a229a28d5db2afa5b7f21",
+  "snapshot": "SourceSnapshot-0.6.6-build26.tar.gz",
+  "snapshotSHA256": "8d1939a7510be5e4b285400941f7dfbbad57de55cc7d95311b84973e01c4dd9a",
+  "result": "PASS",
+  "sourceAndSnapshotFilesVerified": 110,
+  "displayName": "轻阅"
+}

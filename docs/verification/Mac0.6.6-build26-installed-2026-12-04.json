@@ -1,0 +1,19 @@
+{
+  "installedAt": "2026-12-04T23:46:42.179031+08:00",
+  "sourceCommit": "d7e9a86370fb95b7ee97381d841a41e6cb63ff9c",
+  "version": "0.6.6",
+  "build": 26,
+  "displayName": "轻阅",
+  "binarySHA256": "1647efb6d8b879a5943a0f09fdc4b581faf9bcf8bf4a229a28d5db2afa5b7f21",
+  "installedAppFilesCompared": 14,
+  "strictSignatureVerified": true,
+  "sessionEntriesBeforeLaunch": 4,
+  "backupDirectory": "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/历史备份/本机升级-build25-to26-scrollfix-20261204-234641",
+  "launchVerified": true,
+  "runningPID": 22524,
+  "aboutPanelText": "版本0.6.6 · Mac 构建 26 (26)",
+  "homeWindowVisible": true,
+  "sessionEntriesAfterLaunch": 4,
+  "sessionPathsPreserved": true,
+  "installedFilesEqualAfterLaunch": true
+}
