@@ -19,8 +19,8 @@ public sealed class ReaderSettings
     public double LineHeight { get; set; } = 1.75;
     public double ParagraphSpacing { get; set; } = 13;
     public string IconTheme { get; set; } = AppIconTheme.Default.ToString();
-    public double Width { get; set; } = 1120;
-    public double Height { get; set; } = 790;
+    public double Width { get; set; } = 1240;
+    public double Height { get; set; } = 800;
     public DateTimeOffset? LastUpdateCheckUtc { get; set; }
     public List<string> Recent { get; set; } = [];
     public List<string> ExcludedDraftPaths { get; set; } = [];
@@ -47,8 +47,8 @@ public sealed class ReaderSettings
             value.ParagraphSpacing = double.IsFinite(value.ParagraphSpacing)
                 ? Math.Clamp(value.ParagraphSpacing, 0, 48) : 13;
             value.IconTheme = AppIconTheme.NormalizeName(value.IconTheme);
-            value.Width = double.IsFinite(value.Width) ? Math.Clamp(value.Width, 820, 3200) : 1120;
-            value.Height = double.IsFinite(value.Height) ? Math.Clamp(value.Height, 520, 2160) : 790;
+            value.Width = double.IsFinite(value.Width) ? Math.Clamp(value.Width, 820, 3200) : 1240;
+            value.Height = double.IsFinite(value.Height) ? Math.Clamp(value.Height, 520, 2160) : 800;
             value.Recent = (value.Recent ?? []).Where(Path.IsPathFullyQualified).Distinct(StringComparer.OrdinalIgnoreCase).Take(30).ToList();
             value.ExcludedDraftPaths ??= [];
             value.WorkspaceRoot = string.IsNullOrWhiteSpace(value.WorkspaceRoot) ? null : Path.GetFullPath(value.WorkspaceRoot);
