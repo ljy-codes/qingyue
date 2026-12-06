@@ -275,7 +275,7 @@ public partial class MainWindow
                 ctx.BeginFigure(new Point(cx + r * Math.Cos(start), cy + r * Math.Sin(start)), false, false);
                 ctx.ArcTo(new Point(cx + r * Math.Cos(end), cy + r * Math.Sin(end)), new Size(r, r), 0, p > 50, SweepDirection.Clockwise, true, false);
             }
-            grid.Children.Add(new Path { Data = geo, Stroke = ResourceBrush("AccentBrush"), StrokeThickness = 8, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round });
+            grid.Children.Add(new System.Windows.Shapes.Path { Data = geo, Stroke = ResourceBrush("AccentBrush"), StrokeThickness = 8, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round });
         }
         var center = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         center.Children.Add(new TextBlock { Text = $"{p:0}%", FontSize = 22, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
