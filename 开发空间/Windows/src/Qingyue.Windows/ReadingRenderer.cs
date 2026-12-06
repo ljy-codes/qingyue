@@ -872,8 +872,9 @@ internal sealed class MarkdownImageView : Grid
         }
         if (image.Source is BitmapSource bitmap)
         {
-            image.Width = Math.Min(width, bitmap.PixelWidth);
-            image.Height = image.Width * bitmap.PixelHeight / bitmap.PixelWidth;
+            double natural = bitmap.Width > 0 ? bitmap.Width : bitmap.PixelWidth;
+            image.Width = Math.Min(width, natural);
+            image.Height = image.Width * (bitmap.Height > 0 ? bitmap.Height : bitmap.PixelHeight) / Math.Max(1, natural);
         }
         status.MaxWidth = width;
         return base.MeasureOverride(new Size(width, constraint.Height));

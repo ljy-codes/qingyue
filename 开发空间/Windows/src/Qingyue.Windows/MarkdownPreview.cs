@@ -319,6 +319,38 @@ public sealed class MarkdownPreview : RichTextBox
             else if (block.Kind is not ReadingBlockKind.Code and not ReadingBlockKind.Separator)
                 DecorateInline(paragraph, InlineSource(source, block), parsedBlock.Text, images,
                     model.ReferenceDefinitions);
+            if (block.Kind == ReadingBlockKind.Code && images.References.Count > 0)
+            {
+                // Core can classify a single very long data URI line as literal
+                // code; inline decoration never runs there, so materialize the
+                // image in its own paragraph instead of showing only a caption.
+                string codeStart = source.TrimStart();
+                bool fenced = codeStart.StartsWith("```", StringComparison.Ordinal) || codeStart.StartsWith("~~~", StringComparison.Ordinal);
+                if (!fenced)
+                {
+                    var imagesHere = images.InSourceRange(block.SourceStart, block.SourceLength)
+                        .Where(reference => !reference.IsRemote).Take(8).ToArray();
+                    if (imagesHere.Length > 0)
+                    {
+                        var imageParagraph = new Paragraph { Tag = block, Margin = new Thickness(0, 10, 0, 10) };
+                        foreach (var imageReference in imagesHere)
+                        {
+                            if (MarkdownImageView.Create(imageReference, sourcePath, images.Budget) is { } view)
+                                imageParagraph.Inlines.Add(new InlineUIContainer(view) { BaselineAlignment = BaselineAlignment.Center });
+                            else if (images.Budget.TakeLimitNotice())
+                                imageParagraph.Inlines.Add(new Run("图片未显示：本篇图片超过 32 张"));
+                            var caption = new Run(images.Caption(imageReference));
+                            RenderedReading.StyleImageCaption(caption, FontSize);
+                            caption.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
+                            imageParagraph.Inlines.Add(new LineBreak());
+                            imageParagraph.Inlines.Add(caption);
+                        }
+                        container.InsertBefore(paragraph, imageParagraph);
+                        if (string.Equals(block.Text.Trim(), string.Concat(imagesHere.Select(images.Caption)).Trim(), StringComparison.Ordinal))
+                            container.Remove(paragraph);
+                    }
+                }
+            }
 
             if (block.Kind == ReadingBlockKind.ListItem)
             {
@@ -494,6 +526,7 @@ public sealed class MarkdownPreview : RichTextBox
                 }));
             // Keep a real selectable label for the authoritative model's [图片：alt]
             // text, including table cells and list items.
+            paragraph.Inlines.Add(new LineBreak());
             var label = new Run(images.Caption(reference));
             RenderedReading.StyleImageCaption(label, FontSize);
             label.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");

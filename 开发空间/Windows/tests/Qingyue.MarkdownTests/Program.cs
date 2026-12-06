@@ -82,7 +82,10 @@ internal static class Program
             ("Mermaid fences, literal code and failure recovery", MermaidChecks.FencesAndFallback),
             ("Mermaid reader preserves search and source mapping", MermaidChecks.ReadingMapping),
             ("Mermaid has visible geometry and overflow scrolling", MermaidChecks.Layout),
-            ("Mermaid document budget keeps all source", MermaidChecks.DocumentBudget)
+            ("Mermaid document budget keeps all source", MermaidChecks.DocumentBudget),
+            ("data URI image after a table renders as an image block", ImageChecks.DataUriAfterTable),
+            ("local file image renders with alt caption", ImageChecks.LocalFileImage),
+            ("fenced image syntax stays literal", ImageChecks.FencedImageStaysLiteral)
         };
         int failed = 0;
         foreach (var (name, run) in tests)
