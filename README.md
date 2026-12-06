@@ -1,8 +1,8 @@
-# 轻阅 Qingyue · Mac
+# 轻阅 Qingyue · Mac 旗舰版
 
-本地文本阅读与编辑工具，当前 **0.6.6 / Mac 构建26**，macOS13+，universal（x86_64 + arm64）。
+本地文本阅读与编辑工具，当前 **旗舰版 0.6.6 / Mac 构建 27**，macOS13+，universal（x86_64 + arm64）。
 
-- [已发布的Mac Release（0.6.4）](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.4-macos)；0.6.6 为本地升级，尚未发布。
+- [已发布的 Mac 旗舰版 Release（0.6.6）](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.6-macos)。
 - 本机安装：`/Applications/轻阅.app`；交付目录：`交付产品/轻阅-macOS-0.6.6/`。
 - [Mac使用说明](操作指导/使用说明.md) · [关闭安全修复与验收](docs/Mac0.6.4关闭安全修复与验收.md)
 - [0.6.2 SVG修复记录](docs/Mac0.6.2内嵌SVG修复与验收.md)

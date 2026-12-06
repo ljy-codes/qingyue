@@ -251,7 +251,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         recoveryEnabled = preferenceDefaults.object(forKey: "recoveryEnabled") as? Bool ?? true
         restoreSessionEnabled = preferenceDefaults.object(forKey: "restoreSession") as? Bool ?? true
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 762), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        win.title = "轻阅"
+        win.title = "轻阅旗舰版"
         win.minSize = NSSize(width: 820, height: 492)
         win.isReleasedWhenClosed = false
         win.tabbingMode = .disallowed
@@ -335,8 +335,9 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         sidebarToggleButton.setAccessibilityIdentifier("QingyueSidebarToggle")
         sidebarToggleButton.widthAnchor.constraint(equalToConstant: 30).isActive = true
         add(sidebarToggleButton, to: header)
-        titleLabel.font = .systemFont(ofSize: 18, weight: .semibold); subtitle.isHidden = true
-        branding = NSStackView(views: [titleLabel]); branding.orientation = .vertical; branding.alignment = .leading; branding.spacing = 3; add(branding, to: header)
+        titleLabel.font = .systemFont(ofSize: 18, weight: .semibold)
+        subtitle.stringValue = "旗舰版"; subtitle.font = .systemFont(ofSize: 10, weight: .medium)
+        branding = NSStackView(views: [titleLabel, subtitle]); branding.orientation = .vertical; branding.alignment = .leading; branding.spacing = 3; add(branding, to: header)
         let open = button("打开文件") { [weak self] in self?.openDocument(nil) }
         let save = button("保存") { [weak self] in _ = self?.saveCurrent() }
         readButton = button("阅读模式", primary: true) { [weak self] in self?.toggleReading(nil) }
@@ -570,7 +571,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             b.toolTip = tab.file.url?.path ?? "尚未保存的文档"
             b.constraints.first(where: { $0.firstAttribute == .width && $0.relation == .equal })?.constant = min(210, max(116, CGFloat(tab.file.title.count * 8 + 36)))
         }
-        window?.title = "\(active?.file.title ?? "轻阅") — 轻阅"
+        window?.title = "\(active?.file.title ?? "轻阅") — 轻阅旗舰版"
         window?.isDocumentEdited = active?.file.isDirty ?? false
         window?.representedURL = active?.file.url
     }

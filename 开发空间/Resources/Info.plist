@@ -5,7 +5,9 @@
     <key>CFBundleName</key>
     <string>轻阅</string>
     <key>CFBundleDisplayName</key>
-    <string>轻阅</string>
+    <string>轻阅旗舰版</string>
+    <key>QingyueEdition</key>
+    <string>旗舰版</string>
     <key>CFBundleExecutable</key>
     <string>LightReader</string>
     <key>CFBundleIdentifier</key>
@@ -15,7 +17,7 @@
     <key>CFBundleShortVersionString</key>
     <string>0.6.6</string>
     <key>CFBundleVersion</key>
-    <string>26</string>
+    <string>27</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>LSMinimumSystemVersion</key>
@@ -25,7 +27,7 @@
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
     <key>NSHumanReadableCopyright</key>
-    <string>轻阅 · 本机体验版</string>
+    <string>轻阅旗舰版 · 本机文本阅读与编辑</string>
     <key>CFBundleDevelopmentRegion</key>
     <string>zh_CN</string>
     <key>CFBundleLocalizations</key>

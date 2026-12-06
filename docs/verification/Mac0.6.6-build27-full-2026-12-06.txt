@@ -1,0 +1,176 @@
+PASS New files can be saved repeatedly through /tmp and /private/tmp
+PASS UTF-8 BOM / UTF-16 BOM / GB18030 roundtrip
+PASS UTF-16 without BOM remains without BOM
+PASS Strict decoding rejects invalid UTF-8 and unpaired UTF-16
+PASS Unicode normalization edits are not mistaken for unchanged text
+PASS Save As does not overwrite an existing target without explicit approval
+PASS A proposed URL on a new document never grants overwrite permission
+PASS Untitled renaming only suggests a name and survives new and legacy recovery
+PASS External relocation preserves a clean document and its disk baseline
+PASS Dirty external relocation retains UTF-16 bytes, CRLF, BOM choice and recovery identity
+PASS Invalid relocation targets leave every document field and disk file intact
+PASS Relocation rechecks bytes after a successful preflight
+PASS Relocating through a symlink records its physical baseline and detects retargeting
+PASS Dangling relative and absolute symlinks retain the loaded physical identity
+PASS Saved renaming preserves dirty text, identity, encoding and disk baseline
+PASS Renaming refuses existing files, directories and dangling symbolic links
+PASS External changes and proposed locations cannot authorize a rename
+PASS Symbolic-link renaming moves only the link and preserves target writes
+PASS Case-only renaming is safe and never treats a real hard link as an alias
+PASS Invalid rename suggestions never change text, paths or titles
+PASS Mixed newlines are preserved and require explicit conversion after editing
+PASS Recovered clean mixed text cannot silently normalize on overwrite or Save As
+PASS Large uncached mixed snapshots require explicit conversion for every real write
+PASS Untouched cached mixed snapshots retain exact bytes when copied or explicitly overwritten
+PASS Cached raw bytes are a snapshot even when another process writes in place
+PASS External modification blocks overwrite until explicitly allowed
+PASS Explicit overwrite of a clean snapshot really writes its content
+PASS Deleted file is an external conflict
+PASS Symbolic link remains a link and target permissions survive
+PASS Retargeted symbolic link is an external conflict
+PASS Atomic saving does not silently detach hard links
+PASS Atomic replacement preserves macOS ACLs and extended attributes
+PASS Read-only file fails without losing edits
+PASS Recovery keeps saved baseline, conflict detection and unsaved content
+PASS Clean recovery stays clean and first save requires destination
+PASS Recovery never blesses a new symlink at the old physical path
+PASS Recovery writer never replaces a valid snapshot with unreadable state
+PASS Oversize and binary input are rejected before editing
+FileCoreTests: 38 groups passed
+TextFeatureTests: 101 checks passed
+ReadingDocumentTests: 331 checks passed
+LineIndexTests: 6147 checks passed
+TextSearchTests: 1050 checks passed
+ThemeTests: 135 checks passed
+TextAnchorMapperTests: 5 checks passed
+BookmarkStoreTests: 15 checks passed
+AnnotationStoreTests: 31 checks passed
+WorkspaceParityTests: 36 checks passed
+MarkdownLinksTests: 5 checks passed
+MarkdownLinkRenderingTests: 41 checks passed
+UpdateServiceTests: 38 checks passed
+MarkdownTableEditingTests: 205 checks passed
+MarkdownAssetWriterTests: 9 checks passed
+ReadingMediaCacheTests: 4 checks passed
+MarkdownListEditingTests: 150 checks passed
+MermaidFlowchartTests: 61 checks passed
+TextEditingTests: 1086 checks passed
+PASS Session preserves order, active tab and view state while rereading saved disk files
+PASS Immutable snapshots restore unsaved text, baseline and external conflicts
+PASS Untitled and empty deletion drafts survive separately from session metadata
+PASS Clean stale draft cannot overwrite a saved document's newer disk state
+PASS Recovery exclusion and disabling remove old drafts without touching original files
+PASS Closing a tab removes only its obsolete draft
+PASS One damaged draft is quarantined while other drafts and clean paths load
+PASS Damaged session can recover orphan drafts and preserves invalid metadata
+PASS Missing paths and duplicate file references do not abort valid entries
+PASS Individual snapshot failure preserves its old draft while updating other documents
+PASS Invalid session never replaces previously usable state
+PASS Storage is private and clearDrafts leaves session and originals intact
+PASS Queued writes, clearing and subsequent snapshots remain serialized
+PASS Discard tombstones prevent a queued automatic save from resurrecting a draft
+PASS Failed discard keeps the live document eligible for future recovery writes
+PASS Legacy recovery migrates without deleting the only recoverable source early
+PASS An intentionally empty saved session never resurrects legacy drafts
+PASS Total draft budget fails one update without discarding other valid drafts
+PASS Identity mismatch cannot clear a previously valid draft
+PASS Clear all drafts also removes quarantined text but keeps metadata evidence
+PASS Orphan dirty text supersedes a clean same-path session after an interrupted commit
+PASS Two dirty same-path buffers both recover and the extra copy cannot silently overwrite
+PASS A damaged large draft does not consume the successful recovery budget
+WorkspaceStoreTests: 23 groups, 113 checks passed
+ReaderDefaultsTests: 18 checks passed
+ReadingRhythmTests: 28 checks passed
+QuickOpenTests: 35 checks passed
+MermaidSequenceTests: 74 checks passed
+FormattingParityTests: 192 checks passed
+RichReadingTests: 93 checks passed
+InlineSVGTests: 81 checks passed
+MarkdownBreakTests: 58 checks passed
+RUN close entry: command
+RUN close entry: keyboard
+RUN close entry: file-menu
+RUN close entry: context
+RUN close entry: tab-x
+RUN batch entry: all-command
+RUN batch entry: all-keyboard
+RUN batch entry: all-context
+RUN others entry: others-command
+RUN others entry: others-context
+RUN mixed clean/formal-dirty/temporary batch
+RUN reading-mode close cancellation
+CloseSafetyWorkflowTests: 160 checks passed
+UIWorkflowTests: 97 checks passed
+WindowMenuBarTests: 27 checks passed
+ReaderMenusTests: 42 checks passed
+MacParityWorkflowTests: 33 checks passed
+AppearanceParityTests: 77 checks passed
+LayoutParityTests: 120 checks passed
+CurrentSyncWorkflowTests: 16 checks passed
+WorkspaceWindowTests: 8 checks passed
+ReadingListWindowTests: 31 checks passed
+AnnotationPanelWindowTests: 13 checks passed
+ReadingHomeWindowTests: 87 checks passed
+ReadingHomeWorkflowTests: 44 checks passed
+RUN completed progress across home, scrolling, tabs and restart
+RUN relocation with active source tab
+RUN relocation with background source tab
+RUN dirty relocation with blocked none
+RUN dirty relocation with blocked ReadingList.json
+RUN dirty relocation with blocked Annotations.json
+RUN dirty relocation with blocked Bookmarks.json
+RUN dirty relocation with blocked Session.json
+RUN relocation conflict with clean-tab
+RUN relocation conflict with dirty-tab
+RUN relocation conflict with symlink-tab
+RUN relocation conflict with reading-record
+RUN dangling source alias with a real-path tab
+RUN duplicate source alias records are rejected
+RUN retargeted source alias cannot migrate unrelated metadata
+RUN coordinator typography restoration: still
+RUN coordinator typography restoration: loom
+RUN coordinator typography restoration: ink
+ReadingHomeStateTests: 246 checks passed
+RUN short JSON explicit preview at end anchor
+GEOMETRY manual end-anchor preview: origin=0.0, natural=136.0, viewport=596.0, frame=596.0
+GEOMETRY short source editing: origin=0.0, natural=108.0, viewport=596.0, frame=596.0
+GEOMETRY repeated EOF preview: origin=0.0, natural=136.0, viewport=596.0, frame=596.0
+GEOMETRY short source editing: origin=0.0, natural=108.0, viewport=596.0, frame=596.0
+GEOMETRY repeated EOF preview: origin=0.0, natural=136.0, viewport=596.0, frame=596.0
+GEOMETRY short source editing: origin=0.0, natural=108.0, viewport=596.0, frame=596.0
+GEOMETRY repeated EOF preview: origin=0.0, natural=136.0, viewport=596.0, frame=596.0
+GEOMETRY short preview after resize: origin=0.0, natural=136.0, viewport=454.0, frame=454.0
+GEOMETRY short preview after resize: origin=0.0, natural=136.0, viewport=612.0, frame=612.0
+GEOMETRY short preview after resize: origin=0.0, natural=136.0, viewport=394.0, frame=394.0
+RUN ordinary open clamps legacy editor pixel positions
+GEOMETRY legacy editor pixel origin 20000: origin=0.0, natural=108.0, viewport=596.0, frame=596.0
+RUN restored end anchors and legacy preview modes
+GEOMETRY restored JSON preview end anchor: origin=0.0, natural=136.0, viewport=596.0, frame=596.0
+GEOMETRY editing after restored JSON preview: origin=0.0, natural=108.0, viewport=596.0, frame=596.0
+GEOMETRY explicit preview after legacy restore: origin=0.0, natural=136.0, viewport=596.0, frame=596.0
+GEOMETRY restored short Markdown EOF anchor: origin=0.0, natural=204.0, viewport=596.0, frame=596.0
+GEOMETRY second restored JSON preview: origin=0.0, natural=136.0, viewport=596.0, frame=596.0
+GEOMETRY homepage request after restored JSON preview: origin=0.0, natural=108.0, viewport=596.0, frame=596.0
+RUN homepage modes, existing tabs, long/short views and resize
+GEOMETRY homepage end anchor for settings.json: origin=0.0, natural=108.0, viewport=596.0, frame=596.0
+GEOMETRY homepage end anchor for settings.jsonc: origin=0.0, natural=108.0, viewport=596.0, frame=596.0
+GEOMETRY homepage end anchor for settings.yaml: origin=0.0, natural=91.0, viewport=596.0, frame=596.0
+GEOMETRY homepage end anchor for settings.conf: origin=0.0, natural=91.0, viewport=596.0, frame=596.0
+GEOMETRY homepage end anchor for settings.toml: origin=0.0, natural=91.0, viewport=596.0, frame=596.0
+GEOMETRY homepage end anchor for notes.md: origin=0.0, natural=204.0, viewport=596.0, frame=596.0
+GEOMETRY long document at a late anchor: origin=24431.0, natural=31033.0, viewport=596.0, frame=31033.0
+GEOMETRY long to short preview transition: origin=0.0, natural=136.0, viewport=596.0, frame=596.0
+GEOMETRY long preview after resize: origin=15760.0, natural=31033.0, viewport=434.0, frame=31033.0
+GEOMETRY long preview after resize: origin=15760.0, natural=31033.0, viewport=612.0, frame=31033.0
+GEOMETRY long to short preview transition: origin=0.0, natural=136.0, viewport=612.0, frame=612.0
+GEOMETRY long preview after resize: origin=15760.0, natural=31033.0, viewport=434.0, frame=31033.0
+GEOMETRY long preview after resize: origin=15760.0, natural=31033.0, viewport=612.0, frame=31033.0
+GEOMETRY long to short preview transition: origin=0.0, natural=136.0, viewport=612.0, frame=612.0
+GEOMETRY long preview after resize: origin=15760.0, natural=31033.0, viewport=434.0, frame=31033.0
+GEOMETRY long preview after resize: origin=15760.0, natural=31033.0, viewport=612.0, frame=31033.0
+RUN homepage file choices, batch opening and quick existing tabs
+GEOMETRY homepage file choice with legacy JSON preview position: origin=0.0, natural=108.0, viewport=596.0, frame=596.0
+GEOMETRY later homepage batch JSON with legacy preview position: origin=0.0, natural=108.0, viewport=596.0, frame=596.0
+GEOMETRY explicit JSON preview after generic homepage entrypoints: origin=0.0, natural=136.0, viewport=596.0, frame=596.0
+ReaderPresentationWorkflowTests: 252 checks passed
+TEST_EXIT=0

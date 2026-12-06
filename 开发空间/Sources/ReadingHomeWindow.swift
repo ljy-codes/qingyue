@@ -110,7 +110,7 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
         fallbackStore = ReadingListStore(root: supportDirectory)
         fallbackAnnotations = AnnotationStore(root: supportDirectory)
         let window = HomeApplicationWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 760), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        window.title = "轻阅 · 浮光书房"
+        window.title = "轻阅旗舰版 · 浮光书房"
         window.minSize = NSSize(width: 860, height: 620)
         window.isReleasedWhenClosed = false
         super.init(window: window)
@@ -180,7 +180,7 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
         let brand = vertical(spacing: 3)
         brandLabel = label("轻阅 / 浮光书房", size: 17, weight: .semibold)
         brand.addArrangedSubview(brandLabel)
-        brand.addArrangedSubview(label("READING CONSTELLATION", size: 10, muted: true))
+        brand.addArrangedSubview(label("旗舰版 · READING CONSTELLATION", size: 10, muted: true))
         brand.widthAnchor.constraint(equalToConstant: 210).isActive = true
         fillVerticalStacks(in: brand)
         header.addArrangedSubview(brand)
