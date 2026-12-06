@@ -55,8 +55,14 @@ internal static partial class Program
             var window = await OpenWindow(Path.Combine(root, "profile"), false);
             try
             {
-                var first = window.NewDocument("FIRST");
-                var second = window.NewDocument("SECOND");
+                string firstPath = Path.Combine(root, "first.txt"), secondPath = Path.Combine(root, "second.txt");
+                File.WriteAllText(firstPath, "FIRST");
+                File.WriteAllText(secondPath, "SECOND");
+                await window.OpenPathsAsync([firstPath, secondPath]);
+                var first = window.Tabs.Single(tab => string.Equals(tab.File.Path, firstPath, StringComparison.OrdinalIgnoreCase));
+                var second = window.Tabs.Single(tab => string.Equals(tab.File.Path, secondPath, StringComparison.OrdinalIgnoreCase));
+                first.Editor.AppendText("_EDIT");
+                second.Editor.AppendText("_EDIT");
                 first.Editor.IsReadOnly = true;
                 ((FrameworkElement)window.Content).IsEnabled = true;
                 using var dialogs = new DialogResponses(index => index == 0 ? "放弃" : "取消");
@@ -316,7 +322,9 @@ internal static partial class Program
             foreach (var dialog in Application.Current.Windows.Cast<Window>().Where(w => w.IsVisible && w is not MainWindow).ToArray())
             {
                 var buttons = Descendants(dialog).OfType<Button>().ToArray();
-                string label = dialog.Title == "处理未保存的修改" ? response(choices++) : "知道了";
+                string label = dialog.Title == "处理未保存的修改" ? response(choices++)
+                    : dialog.Title == "未保存的临时文档" ? "丢弃临时文档"
+                    : "知道了";
                 var button = buttons.FirstOrDefault(b => Equals(b.Content, label) && b.IsEnabled);
                 button?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             }

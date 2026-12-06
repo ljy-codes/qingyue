@@ -144,6 +144,7 @@ public partial class MainWindow : Window
 
     private EditorTab AddDocument(DocumentFile file)
     {
+        HideHome();
         if (tabs.Count >= 200) throw new InvalidOperationException("最多同时打开 200 个标签，请先关闭部分文档。");
         var tab = new EditorTab(file);
         ConfigureEditor(tab);
@@ -236,7 +237,7 @@ public partial class MainWindow : Window
         ReadingButton.Content = tab.Kind == TextKind.Markdown
             ? tab.IsReading ? "编辑原文" : "返回预览"
             : tab.IsReading ? "返回编辑" : "阅读模式";
-        Title = tab.File.Title + " · 轻阅旗舰版";
+        Title = tab.File.Title + " · 轻阅";
         if (tab.Reading is not null)
         {
             outlineGeneration++;
@@ -291,7 +292,7 @@ public partial class MainWindow : Window
         ReadingTitle.Text = tab.File.Title + (tab.File.IsDirty ? "  •" : "");
         ReadingStatus.Text = ReadingProgressText(tab);
         BookmarkButton.Content = CurrentBookmarks(tab).Any() ? "书签已标记" : "添加书签";
-        Title = tab.File.Title + (tab.File.IsDirty ? " *" : "") + " · 轻阅旗舰版";
+        Title = tab.File.Title + (tab.File.IsDirty ? " *" : "") + " · 轻阅";
         RefreshPresentation(tab);
     }
 
@@ -538,8 +539,15 @@ public partial class MainWindow : Window
     {
         if (!tab.IsEmpty && tab.File.IsDirty)
         {
-            var choice = Modal(() => Dialogs.CloseChoice(this, tab.File.Title, false));
-            if (choice == "cancel" || choice == "save" && !SaveDocument(tab)) return false;
+            if (tab.File.Path is null && CanRecover(tab))
+            {
+                if (!Modal(() => Dialogs.DiscardTemporary(this, tab.File.Title))) return false;
+            }
+            else
+            {
+                var choice = Modal(() => Dialogs.CloseChoice(this, tab.File.Title, false));
+                if (choice == "cancel" || choice == "save" && !SaveDocument(tab)) return false;
+            }
         }
         tab.ReleaseReadingResources();
         tabs.Remove(tab);

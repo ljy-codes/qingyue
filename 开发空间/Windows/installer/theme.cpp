@@ -75,7 +75,7 @@ static void PaintBrand(const DRAWITEMSTRUCT* item) {
         IMAGE_ICON,px(84),px(84),LR_DEFAULTCOLOR));
     if (icon) {DrawIconEx(dc,px(28),px(44),icon,px(84),px(84),0,nullptr,DI_NORMAL); DestroyIcon(icon);}
     RECT title={px(30),px(154),width-px(20),px(200)};
-    BrandText(dc,title,L"轻阅旗舰版",px(32),FW_SEMIBOLD,RGB(235,244,255));
+    BrandText(dc,title,L"轻阅",px(32),FW_SEMIBOLD,RGB(235,244,255));
     RECT english={px(31),px(202),width-px(18),px(228)};
     BrandText(dc,english,L"Q I N G Y U E",px(12),FW_MEDIUM,RGB(129,191,239));
     RECT motto={px(31),px(260),width-px(20),height-px(80)};

@@ -9,6 +9,7 @@
     <Compile Include="../../src/Qingyue.Windows/MarkdownImageScheduler.cs" Link="Production/MarkdownImageScheduler.cs" />
     <Compile Include="../../src/Qingyue.Windows/ReadingRenderer*.cs" Link="Production/%(Filename)%(Extension)" />
     <Compile Include="../../src/Qingyue.Windows/MarkdownPreview.cs" Link="Production/MarkdownPreview.cs" />
+    <Compile Include="../../src/Qingyue.Windows/SvgDiagram.cs" Link="Production/SvgDiagram.cs" />
     <Compile Include="../../src/Qingyue.Windows/RichDocumentMap.cs" Link="Production/RichDocumentMap.cs" />
     <Compile Include="../../src/Qingyue.Windows/ReaderImage*.cs" Link="Production/%(Filename)%(Extension)" />
     <Compile Include="../../src/Qingyue.Windows/ReaderTable*.cs" Link="Production/%(Filename)%(Extension)" />

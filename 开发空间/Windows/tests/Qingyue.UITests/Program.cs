@@ -42,6 +42,7 @@ internal static class Program
                 await window.InitializeAsync();
                 await window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 IconThemeChecks.Run(Check, window, root);
+                SvgChecks.Run(Check);
                 var topChrome = (FrameworkElement)window.FindName("TopChrome");
                 var mainMenu = (FrameworkElement)window.FindName("MainMenu");
                 var brandHeader = (Border)window.FindName("BrandHeader");
@@ -283,17 +284,11 @@ internal static class Program
                 {
                     exitWindow.Show();
                     await exitWindow.InitializeAsync();
-                    exitWindow.NewDocument("需要放弃的测试内容");
-                    _ = exitWindow.Dispatcher.BeginInvoke(() =>
-                    {
-                        var dialog = app.Windows.OfType<Window>().First(w => w.Owner == exitWindow && w.Title == "处理未保存的修改");
-                        var discard = FindVisualButton(dialog, b => Equals(b.Content, "放弃"))!;
-                        discard.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    exitWindow.NewDocument("需要保留的测试内容");
                     exitWindow.Close();
                     await WaitFor(() => !exitWindow.IsVisible);
-                    var discarded = await new WorkspaceStore(Path.Combine(root, "exit-profile")).LoadAsync();
-                    Check(discarded.Documents.Count == 0, "退出放弃当前标签可关闭且不复活草稿");
+                    var recovered = await new WorkspaceStore(Path.Combine(root, "exit-profile")).LoadAsync();
+                    Check(recovered.Documents.Count == 1, "窗口关闭保存可恢复的临时草稿（不弹丢弃确认）");
                 }
                 finally { if (exitWindow.IsVisible) exitWindow.CloseForShutdown(); }
                 using var process = Process.GetCurrentProcess();

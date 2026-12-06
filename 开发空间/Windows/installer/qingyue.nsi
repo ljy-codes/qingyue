@@ -41,7 +41,7 @@ RequestExecutionLevel ${EXECUTION_LEVEL}
   !define DATA_LEAF "Qingyue"
 !endif
 !ifndef LINK_NAME
-  !define LINK_NAME "轻阅旗舰版"
+  !define LINK_NAME "轻阅"
 !endif
 !include "version.nsh"
 !define REGKEY "Software\${PRODUCT_ID}\Windows"
@@ -66,13 +66,13 @@ ChangeUI IDD_INST "${BUILD_DIR}\wizard.dll"
 ChangeUI IDD_INSTFILES "${BUILD_DIR}\wizard.dll"
 Icon "${ICON_FILE}"
 UninstallIcon "${ICON_FILE}"
-Name "轻阅旗舰版"
-Caption "轻阅旗舰版 · 安装向导"
-UninstallCaption "轻阅旗舰版 · 卸载向导"
+Name "轻阅"
+Caption "轻阅 · 安装向导"
+UninstallCaption "轻阅 · 卸载向导"
 OutFile "${OUT_FILE}"
 InstallDir "$LOCALAPPDATA\Programs\${PRODUCT_ID}"
 InstallDirRegKey ${REG_ROOT} "${REGKEY}" "InstallLocation"
-BrandingText "轻阅旗舰版 · 本机文本阅读与编辑"
+BrandingText "轻阅 · 本机文本阅读与编辑"
 SetFont "Microsoft YaHei UI" 9
 InstallColors E4EDF7 0C121E
 InstProgressFlags smooth
@@ -80,14 +80,14 @@ ShowInstDetails hide
 ShowUninstDetails hide
 AutoCloseWindow true
 VIProductVersion "${BUILD_VERSION}"
-VIAddVersionKey /LANG=2052 "ProductName" "轻阅旗舰版"
-VIAddVersionKey /LANG=2052 "FileDescription" "轻阅旗舰版 Windows 安装程序"
+VIAddVersionKey /LANG=2052 "ProductName" "轻阅"
+VIAddVersionKey /LANG=2052 "FileDescription" "轻阅 Windows 安装程序"
 VIAddVersionKey /LANG=2052 "FileVersion" "${BUILD_VERSION}"
 VIAddVersionKey /LANG=2052 "ProductVersion" "${VERSION}"
-VIAddVersionKey /LANG=2052 "LegalCopyright" "轻阅旗舰版 · Qingyue"
+VIAddVersionKey /LANG=2052 "LegalCopyright" "轻阅 · Qingyue"
 LoadLanguageFile "${NSISDIR}\Contrib\Language files\SimpChinese.nlf"
 InstallButtonText "开始安装"
-UninstallButtonText "卸载轻阅旗舰版"
+UninstallButtonText "卸载轻阅"
 CompletedText "操作已完成"
 DetailsButtonText "查看详细信息"
 
@@ -227,7 +227,7 @@ Function InstallPre
   QingyueTheme::Progress /NOUNLOAD "0" "正在校验安装目录与文件占用"
 FunctionEnd
 
-Section "轻阅旗舰版" SEC_MAIN
+Section "轻阅" SEC_MAIN
   QingyueTheme::Progress /NOUNLOAD "0" "正在校验安装目录与文件占用"
   Call CheckInstall
   SetOverwrite on
@@ -249,9 +249,9 @@ Section "轻阅旗舰版" SEC_MAIN
   ClearErrors
   WriteRegStr ${REG_ROOT} "${REGKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr ${REG_ROOT} "${REGKEY}" "BuildVersion" "${BUILD_VERSION}"
-  WriteRegStr ${REG_ROOT} "${UNKEY}" "DisplayName" "轻阅旗舰版 · Qingyue"
+  WriteRegStr ${REG_ROOT} "${UNKEY}" "DisplayName" "轻阅 · Qingyue"
   WriteRegStr ${REG_ROOT} "${UNKEY}" "DisplayVersion" "${VERSION} (Windows 构建 ${WINDOWS_BUILD})"
-  WriteRegStr ${REG_ROOT} "${UNKEY}" "Publisher" "轻阅旗舰版"
+  WriteRegStr ${REG_ROOT} "${UNKEY}" "Publisher" "轻阅"
   WriteRegStr ${REG_ROOT} "${UNKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr ${REG_ROOT} "${UNKEY}" "DisplayIcon" "$INSTDIR\Qingyue.ico,0"
   WriteRegStr ${REG_ROOT} "${UNKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
@@ -260,7 +260,7 @@ Section "轻阅旗舰版" SEC_MAIN
   WriteRegDWORD ${REG_ROOT} "${UNKEY}" "NoRepair" 1
   WriteRegDWORD ${REG_ROOT} "${UNKEY}" "EstimatedSize" ${ESTIMATED_KB}
   WriteRegStr ${REG_ROOT} "${ASSOCIATION_ROOT}\${ASSOCIATION_PROGID}" "" "轻阅文本文档"
-  WriteRegStr ${REG_ROOT} "${ASSOCIATION_ROOT}\${ASSOCIATION_PROGID}" "FriendlyTypeName" "轻阅旗舰版文本文档"
+  WriteRegStr ${REG_ROOT} "${ASSOCIATION_ROOT}\${ASSOCIATION_PROGID}" "FriendlyTypeName" "轻阅文本文档"
   WriteRegStr ${REG_ROOT} "${ASSOCIATION_ROOT}\${ASSOCIATION_PROGID}\DefaultIcon" "" '"$INSTDIR\Qingyue.ico,0"'
   WriteRegStr ${REG_ROOT} "${ASSOCIATION_ROOT}\${ASSOCIATION_PROGID}\shell\open\command" "" '"$INSTDIR\Qingyue.exe" "%1"'
   !insertmacro QingyueRegisterAssociation txt

@@ -48,6 +48,33 @@ internal static class Dialogs
         return result;
     }
 
+    public static bool DiscardTemporary(Window owner, string title)
+    {
+        var dialog = Shell(owner, "未保存的临时文档", 500);
+        var discard = false;
+        var stack = new StackPanel { Margin = new Thickness(24) };
+        stack.Children.Add(new TextBlock
+        {
+            Text = "这份新文档尚未保存。确定丢弃这份临时文档吗？",
+            FontSize = 18, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap
+        });
+        var name = new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
+        name.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        stack.Children.Add(name);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 22, 0, 0) };
+        var cancel = new Button { Content = "取消", IsCancel = true, Margin = new Thickness(0, 0, 10, 0) };
+        var discardButton = new Button { Content = "丢弃临时文档", IsDefault = true };
+        discardButton.SetResourceReference(Control.BackgroundProperty, "AccentBrush");
+        discardButton.Foreground = Brushes.White;
+        discardButton.Click += (_, _) => { discard = true; dialog.DialogResult = true; };
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(discardButton);
+        stack.Children.Add(buttons);
+        dialog.Content = stack;
+        dialog.ShowDialog();
+        return discard;
+    }
+
     public static Window Shell(Window owner, string title, double width)
     {
         var dialog = new Window
@@ -111,7 +138,7 @@ internal static class Dialogs
 
     public static Window CreateHelp(Window owner, bool about)
     {
-        var dialog = Shell(owner, about ? "关于轻阅旗舰版" : "轻阅旗舰版使用指南", 660);
+        var dialog = Shell(owner, about ? "关于轻阅" : "轻阅使用指南", 660);
         var panel = new StackPanel { Margin = new Thickness(30) };
         var brand = new StackPanel { Orientation = Orientation.Horizontal };
         brand.Children.Add(new Image
@@ -120,8 +147,8 @@ internal static class Dialogs
             Width = 64, Height = 64, Margin = new Thickness(0, 0, 18, 0)
         });
         var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        title.Children.Add(Heading(about ? "轻阅旗舰版" : "留一点空间，给文字。", 25));
-        var subtitle = new TextBlock { Text = "0.6.6 · Windows 构建 1 · 旗舰版", Margin = new Thickness(0, 7, 0, 0) };
+        title.Children.Add(Heading(about ? "轻阅 Qingyue" : "留一点空间，给文字。", 25));
+        var subtitle = new TextBlock { Text = "0.6.6 · Windows 构建 1", Margin = new Thickness(0, 7, 0, 0) };
         subtitle.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         title.Children.Add(subtitle); brand.Children.Add(title); panel.Children.Add(brand);
         panel.Children.Add(Card("从一份新文件开始",

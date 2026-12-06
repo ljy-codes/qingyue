@@ -11,9 +11,9 @@
     <FileVersion>0.6.6.1</FileVersion>
     <AssemblyVersion>0.6.6.0</AssemblyVersion>
     <InformationalVersion>0.6.6+windows-build.1</InformationalVersion>
-    <Product>轻阅旗舰版</Product>
-    <Description>轻阅旗舰版 · Windows 0.6.6 构建 1</Description>
-    <Copyright>轻阅旗舰版 · 本机文本阅读与编辑</Copyright>
+    <Product>轻阅</Product>
+    <Description>轻阅 · Windows 0.6.6 构建 1</Description>
+    <Copyright>轻阅 · 本机文本阅读与编辑</Copyright>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Qingyue.Core/Qingyue.Core.csproj" />

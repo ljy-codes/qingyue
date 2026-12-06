@@ -53,6 +53,7 @@ public partial class App : Application
             window.Show();
             await window.InitializeAsync();
             if (paths.Length > 0) await window.OpenPathsAsync(paths);
+            else window.ShowHome();
             ready.TrySetResult(window);
         }
         catch (Exception ex)

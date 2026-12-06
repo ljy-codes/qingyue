@@ -239,6 +239,13 @@ public sealed class MarkdownPreview : RichTextBox
             string source = projected.Substring(parsedBlock.SourceStart, parsedBlock.SourceLength).TrimEnd('\r', '\n').ReplaceLineEndings("\n");
             BlockCollection container = document.Blocks;
             string? literalPrefix = null;
+            if (block.Kind == ReadingBlockKind.Paragraph && SvgDiagram.TryParse(source, out var svgDiagram))
+            {
+                var host = new BlockUIContainer(svgDiagram.Visual) { Margin = new Thickness(0, 10, 0, 10) };
+                System.Windows.Automation.AutomationProperties.SetName(host, svgDiagram.Alt);
+                container.Add(host);
+                continue;
+            }
             if (block.Kind == ReadingBlockKind.ListItem)
             {
                 int depth = Math.Clamp(block.Level, 0, lists.Count);

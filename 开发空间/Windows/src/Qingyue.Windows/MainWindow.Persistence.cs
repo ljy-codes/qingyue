@@ -111,7 +111,10 @@ public partial class MainWindow
             restoreEditing = FreezeRecoveryWorkspace();
             foreach (var tab in tabs.Where(t => t.File.IsDirty && !t.IsEmpty).ToArray())
             {
-                var choice = Modal(() => Dialogs.CloseChoice(this, tab.File.Title, CanRecover(tab)));
+                // 未命名、允许恢复的临时文档：窗口关闭不弹丢弃确认，直接同步保存草稿，下次继续。
+                if (tab.File.Path is null && CanRecover(tab)) continue;
+                SelectTab(tab);
+                var choice = Modal(() => Dialogs.CloseChoice(this, tab.File.Title, false));
                 if (choice == "cancel" || choice == "save" && !SaveDocument(tab)) return;
                 if (choice == "discard") discardedAtExit.Add(tab.File.Id);
             }
