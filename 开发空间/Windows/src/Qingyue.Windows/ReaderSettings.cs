@@ -7,7 +7,7 @@ namespace Qingyue.Windows;
 public sealed class ReaderSettings
 {
     public bool Dark { get; set; } = true;
-    public string Theme { get; set; } = "Dark";
+    public string Theme { get; set; } = "classic";
     public bool Wrap { get; set; } = true;
     public bool LineNumbers { get; set; } = true;
     public bool Sidebar { get; set; } = true;

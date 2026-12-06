@@ -6,7 +6,7 @@
 
 2026-11-24 已同步 Mac 的 Markdown 段内 `<br>` 行为：正文和表格预览换行、编辑器高亮、纯文本、RTF/XamlPackage、HTML 导出及源位置映射保持一致；反引号代码跨度保持字面内容。
 本次只覆盖 `<br>` 受控子集，不代表 Windows 已完整对齐 Mac 0.4.0；Windows 大文件搜索、独立设置窗口、7 套主题和 1024px 图标等差异仍在功能对照表中保留。
-当前版本为旗舰版 0.6.4 · Windows 构建 1；本轮已重新生成 ZIP 和 NSIS 安装包，并安装到本机 `D:\Program Files\Qingyue`。未创建新 Release，安装包未签名。
+当前版本为旗舰版 0.6.6 · Windows 构建 1；本轮已重新生成 ZIP 和 NSIS 安装包，并安装到本机 `D:\Program Files\Qingyue`。未创建新 Release，安装包未签名。
 `scripts/test.ps1` 全量回归已执行并以退出码 0 完成；这不替代 Word、Excel 和浏览器等目标软件中的人工粘贴验收。
 
 在仓库根目录用 PowerShell 7 执行：

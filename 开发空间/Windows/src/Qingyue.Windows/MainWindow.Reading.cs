@@ -223,21 +223,17 @@ public partial class MainWindow
         ApplySidebar();
     }
 
-    public void ApplyTheme(bool dark) =>
-        ApplyTheme(dark ? ReaderThemeKind.Dark : ReaderThemeKind.Light);
+    public void ApplyTheme(bool dark)
+    {
+        settings.Dark = dark;
+        ApplyTheme(ReaderTheme.Parse(settings.Theme, dark));
+    }
 
     public void ApplyTheme(ReaderThemeKind theme)
     {
-        settings.Theme = ReaderTheme.NormalizeName(theme.ToString(), theme == ReaderThemeKind.Dark);
-        settings.Dark = theme == ReaderThemeKind.Dark;
-        ReaderTheme.Apply(Resources, theme);
+        settings.Theme = ReaderTheme.NormalizeName(theme.ToString(), settings.Dark);
+        ReaderTheme.Apply(Resources, theme, settings.Dark);
         ApplyNativeTitleBarTheme(settings.Dark);
-        var accents = new[] { "AccentTextBrush", "SyntaxKeyBrush", "SyntaxStringBrush", "SyntaxValueBrush", "SyntaxCommentBrush", "UnsavedBrush", "SavedBrush" };
-        var accentColors = settings.Dark
-            ? new[] { "#88C8FF", "#88C8FF", "#FFD096", "#74DEC7", "#BAC5BA", "#FFBE72", "#74D6AD" }
-            : new[] { "#1F60BD", "#175BB5", "#A64A0A", "#087563", "#5C6D59", "#A95A00", "#19764E" };
-        for (int i = 0; i < accents.Length; i++)
-            Resources[accents[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(accentColors[i]));
         foreach (var tab in tabs) RefreshSyntax(tab);
         SchedulePersist();
     }

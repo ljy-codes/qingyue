@@ -10,6 +10,7 @@ public sealed record ReadingAppearanceSelection(
     double LineHeight,
     double ParagraphSpacing,
     ReaderThemeKind Theme,
+    bool Dark,
     AppIconThemeKind IconTheme)
 {
     public void ApplyTo(ReaderSettings settings)
@@ -23,8 +24,8 @@ public sealed record ReadingAppearanceSelection(
         settings.ParagraphSpacing = double.IsFinite(ParagraphSpacing)
             ? Math.Clamp(ParagraphSpacing, 0, 48)
             : 13;
-        settings.Theme = ReaderTheme.NormalizeName(Theme.ToString(), Theme == ReaderThemeKind.Dark);
-        settings.Dark = Theme == ReaderThemeKind.Dark;
+        settings.Theme = ReaderTheme.NormalizeName(Theme.ToString(), Dark);
+        settings.Dark = Dark;
         settings.IconTheme = AppIconTheme.NormalizeName(IconTheme.ToString());
     }
 }
@@ -32,7 +33,7 @@ public sealed record ReadingAppearanceSelection(
 public static class ReadingAppearanceDialog
 {
     private sealed record NumberChoice(double Value, string Label);
-    private sealed record ThemeChoice(ReaderThemeKind Theme, string Label);
+    private sealed record ThemeChoice(ReaderThemeKind Theme, bool Dark, string Label);
     private sealed record IconThemeChoice(AppIconThemeKind Theme, string Label);
 
     private static readonly NumberChoice[] LineHeightChoices =
@@ -56,11 +57,13 @@ public static class ReadingAppearanceDialog
     ];
 
     private static readonly ThemeChoice[] ThemeChoices =
-    [
-        new(ReaderThemeKind.Dark, "深色"),
-        new(ReaderThemeKind.Light, "浅色"),
-        new(ReaderThemeKind.WarmPaper, "暖纸")
-    ];
+        ReaderTheme.Options
+            .SelectMany(option => new[]
+            {
+                new ThemeChoice(option.Kind, false, option.Name + "（浅）"),
+                new ThemeChoice(option.Kind, true, option.Name + "（深）")
+            })
+            .ToArray();
 
     private static readonly IconThemeChoice[] IconThemeChoices =
         AppIconTheme.Options
@@ -126,13 +129,13 @@ public static class ReadingAppearanceDialog
         {
             ItemsSource = ThemeChoices,
             DisplayMemberPath = nameof(ThemeChoice.Label),
-            SelectedValuePath = nameof(ThemeChoice.Theme),
             MinWidth = 260,
             Height = 30
         };
         AutomationProperties.SetName(theme, "阅读主题");
+        var currentKind = ReaderTheme.Parse(settings.Theme, settings.Dark);
         theme.SelectedItem = ThemeChoices.FirstOrDefault(item =>
-            item.Theme == ReaderTheme.Parse(settings.Theme, settings.Dark)) ?? ThemeChoices[0];
+            item.Theme == currentKind && item.Dark == settings.Dark) ?? ThemeChoices[0];
         AddRow(grid, 3, "主题", theme);
 
         var iconTheme = new ComboBox
@@ -204,6 +207,7 @@ public static class ReadingAppearanceDialog
                 lineHeight.SelectedItem is NumberChoice line ? line.Value : settings.LineHeight,
                 paragraphSpacing.SelectedItem is NumberChoice spacing ? spacing.Value : settings.ParagraphSpacing,
                 theme.SelectedItem is ThemeChoice selectedTheme ? selectedTheme.Theme : ReaderTheme.Parse(settings.Theme, settings.Dark),
+                theme.SelectedItem is ThemeChoice selectedMode ? selectedMode.Dark : settings.Dark,
                 iconTheme.SelectedItem is IconThemeChoice selectedIcon
                     ? selectedIcon.Theme : AppIconTheme.Parse(settings.IconTheme));
             dialog.DialogResult = true;

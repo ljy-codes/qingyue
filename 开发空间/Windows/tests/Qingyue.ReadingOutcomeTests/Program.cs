@@ -18,7 +18,7 @@ try
 {
     File.WriteAllText(Path.Combine(root, "Settings.json"), """{"Dark":false,"FontSize":17}""");
     var legacy = ReaderSettings.Load(root);
-    Check(legacy.Theme == "Light", "旧设置按 Dark 值回退到浅色主题");
+    Check(legacy.Theme == "classic", "旧设置按 Dark 值回退到经典浅色主题");
     Check(legacy.FontFamily.Length > 0 && legacy.LineHeight > 1 && legacy.ParagraphSpacing >= 0,
         "阅读外观旧设置缺字段仍有默认值");
 
@@ -33,24 +33,26 @@ try
 
     var configured = new ReaderSettings();
     new ReadingAppearanceSelection(
-        "不存在的字体", 9, -3, ReaderThemeKind.WarmPaper, AppIconThemeKind.Peach).ApplyTo(configured);
+        "不存在的字体", 9, -3, ReaderThemeKind.Coffee, false, AppIconThemeKind.Peach).ApplyTo(configured);
     Check(configured.FontFamily == ReadingFontCatalog.Fallback
         && configured.LineHeight == 3.2
         && configured.ParagraphSpacing == 0
-        && configured.Theme == "WarmPaper"
+        && configured.Theme == "coffee"
         && !configured.Dark
         && configured.IconTheme == "Peach",
         "阅读外观选择会规范化字体、行高、段距和暖纸主题");
 
     var resources = new ResourceDictionary();
-    foreach (var theme in new[] { ReaderThemeKind.Dark, ReaderThemeKind.Light, ReaderThemeKind.WarmPaper })
+    Check(ReaderTheme.Options.Count == 7, "阅读主题提供 7 套");
+    foreach (var kind in Enum.GetValues<ReaderThemeKind>())
+    foreach (var dark in new[] { false, true })
     {
-        var palette = ReaderTheme.Apply(resources, theme);
-        Check(palette.Theme == theme, $"主题 {theme} 可以应用");
+        var palette = ReaderTheme.Apply(resources, kind, dark);
+        Check(palette.Theme == kind && palette.Dark == dark, $"主题 {kind}{(dark ? "深" : "浅")} 可以应用");
         Check(resources["WindowBrush"] is SolidColorBrush
             && resources["AnnotationAmberBrush"] is SolidColorBrush
             && resources["AnnotationVioletBrush"] is SolidColorBrush,
-            $"主题 {theme} 提供批注画刷");
+            $"主题 {kind}{(dark ? "深" : "浅")} 提供批注画刷");
     }
 
     Check(AnnotationEditorDialog.ParseTags("重点, 回顾；重点  待读")
