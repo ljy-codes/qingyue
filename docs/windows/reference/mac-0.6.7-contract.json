@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "specRevision": "WIN-REWRITE-3",
+  "macVersion": "0.6.7",
+  "macBuild": 31,
+  "macReferenceCommit": "1eda754a54ec3eb609269e55808fc375b2245629",
+  "syntheticOnly": true,
+  "sameSecondSelections": [
+    {
+      "path": "A.txt",
+      "lastOpenedAt": 1700000000.25
+    },
+    {
+      "path": "B.txt",
+      "lastOpenedAt": 1700000000.5
+    }
+  ],
+  "expectedRecentPath": "B.txt",
+  "nonSelectionActions": [
+    "pin",
+    "position-sync",
+    "return-home",
+    "restore",
+    "fallback",
+    "save",
+    "save-as",
+    "rename",
+    "quit"
+  ],
+  "legacyRecord": {
+    "path": "<fixture-root>/legacy.txt",
+    "updatedAtUtc": "2023-11-14T22:13:20Z",
+    "sourceAnchor": 6
+  },
+  "legacyExpected": {
+    "lastOpenedAt": 1700000000.0,
+    "preserveAnchorOnFirstIdentityBaseline": true
+  },
+  "plainClick": {
+    "text": "第一行😀\n第二行目标\n末行",
+    "target": "第二行目标",
+    "expectedSourceAnchor": 6,
+    "expectedLastLine": 2
+  },
+  "markdownClick": {
+    "text": "# 标题\n\n首段第一行。\n首段第二行含目标文字。\n\n## 次节\n\n下一段。\n",
+    "target": "目标文字",
+    "expectedSourceAnchor": 13,
+    "expectedLastLine": 4,
+    "precision": "current-renderer-source-block-start"
+  },
+  "missingOrReplacedExpected": {
+    "sourceAnchor": 0,
+    "lastLine": 1,
+    "keep": [
+      "id",
+      "path",
+      "pinned",
+      "completed",
+      "progress",
+      "lastOpenedAt"
+    ],
+    "missingStartupWarning": false,
+    "oldSessionMustNotRestoreAnchor": true
+  },
+  "partialCommit": {
+    "list": {
+      "identity": "NEW",
+      "sourceAnchor": 0,
+      "lastLine": 1
+    },
+    "session": {
+      "identity": "OLD-OR-ABSENT",
+      "sourceAnchor": 70
+    },
+    "expectedRestoredAnchor": 0
+  },
+  "tabs": {
+    "keyboardSpaces": 2,
+    "literalColumns": 2,
+    "fontPointSizes": [
+      10,
+      14,
+      22
+    ],
+    "visualPairs": [
+      {
+        "literal": "\tX",
+        "spaces": "  X"
+      },
+      {
+        "literal": "\t\tX",
+        "spaces": "    X"
+      },
+      {
+        "literal": "a\tX",
+        "spaces": "a X"
+      },
+      {
+        "literal": "ab\tX",
+        "spaces": "ab  X"
+      },
+      {
+        "literal": " \tX",
+        "spaces": "  X"
+      }
+    ],
+    "formatPlainInput": "\talpha\n \tbeta\n    explicit\nbody\tinside\n",
+    "formatPlainExpected": "  alpha\n  beta\n    explicit\nbody\tinside\n",
+    "tsvInput": "\"a\tb\"\tc\n",
+    "expectedTSVCells": [
+      [
+        "a  b",
+        "c"
+      ]
+    ],
+    "htmlCSS": "tab-size:2",
+    "plainClipboardPreservesLiteralTab": true,
+    "markdownParsingColumns": 4,
+    "markdownTableTab": "navigate-cell-not-two-spaces"
+  },
+  "classicDarkExpected": {
+    "editor": "#3C3C3C",
+    "window": "#2B2D31",
+    "panel": "#34363B",
+    "panel2": "#383B40",
+    "main": "#33353A",
+    "hover": "#3F4146"
+  },
+  "windowsExecutionStatus": "NOT_RUN"
+}

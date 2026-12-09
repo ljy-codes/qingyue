@@ -1,11 +1,13 @@
 name: macOS validation
+# 此模板安装到mac实现分支；main合同分支不含平台工程。
 
 on:
   push:
     branches:
-      - main
-      - macos
+      - mac
   pull_request:
+    branches:
+      - mac
     paths:
       - '开发空间/**'
       - 'README.md'
