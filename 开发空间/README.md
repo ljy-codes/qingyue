@@ -2,7 +2,7 @@
 
 当前版本：**旗舰版 0.6.7 · Mac 构建 31**。目标为 Intel 与 Apple Silicon Mac / macOS 13+，使用 Swift、AppKit 和系统文本组件，无第三方运行时。
 
-当前分支为 `mac`；`main` 维护公共契约，`windows` 维护 Windows 实现。公开入口见[文档导航](../docs/README.md)与 [Mac Release](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-macos)。本次准备发布，最终候选的 45 套全量回归待核验，结果更新到[构建 31 记录](../docs/Mac0.6.7构建31Tab两空格-2026-12-09.md)。
+当前分支为 `mac`；`main` 维护公共契约，`windows` 维护 Windows 实现。公开入口见[文档导航](../docs/README.md)与 [Mac Release](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-macos)。本次交付的 45 套全量回归通过，结果更新到[构建 31 记录](../docs/Mac0.6.7构建31Tab两空格-2026-12-09.md)。
 
 ## 目录
 

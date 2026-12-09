@@ -20,13 +20,13 @@
 - 在打包应用设置中关闭跟随系统、切为浅色，再从首页实际按钮切深色、切回浅色。已逐图查看：浅色主卡为浅底深字，深色恢复深灰浅字，按钮和进度环同步。
 - `check-artifact.sh` 通过版本、构建号、x86_64 / arm64、签名、SHA256、图标与 ZIP 内容核验。
 
-证据：[首页主题回归](verification/Mac0.6.7-build29-home-theme-2026-12-08.txt)、[首页流程回归](verification/Mac0.6.7-build29-home-workflow-2026-12-08.txt)、[构建](verification/Mac0.6.7-build29-build-2026-12-08.txt)、[产物核验](verification/Mac0.6.7-build29-artifact-2026-12-08.txt)、[源码 SHA256](verification/Mac0.6.7-build29-source-sha256.json)。本次按修复范围执行专项回归；此前构建 28 的 45 套全量结果保留在其验收记录中。
+证据：[首页主题回归](../../../verification/Mac0.6.7-build29-home-theme-2026-12-08.txt)、[首页流程回归](../../../verification/Mac0.6.7-build29-home-workflow-2026-12-08.txt)、[构建](../../../verification/Mac0.6.7-build29-build-2026-12-08.txt)、[产物核验](../../../verification/Mac0.6.7-build29-artifact-2026-12-08.txt)、[源码 SHA256](../../../verification/Mac0.6.7-build29-source-sha256.json)。本次按修复范围执行专项回归；此前构建 28 的 45 套全量结果保留在其验收记录中。
 
 ## 修复后截图
 
-- [浅色首页](screenshots/0.6.7-build29/home-light.png)
-- [切回深色](screenshots/0.6.7-build29/home-dark.png)
-- [再次切回浅色](screenshots/0.6.7-build29/home-light-return.png)
+- [浅色首页](../../../screenshots/0.6.7-build29/home-light.png)
+- [切回深色](../../../screenshots/0.6.7-build29/home-dark.png)
+- [再次切回浅色](../../../screenshots/0.6.7-build29/home-light.png)
 
 截图按隔离应用的窗口 ID 采集，只包含自有文本夹具。
 

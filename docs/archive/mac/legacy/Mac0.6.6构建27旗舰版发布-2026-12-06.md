@@ -21,7 +21,7 @@
 | 应用 Info.plist | 显示名 轻阅旗舰版、QingyueEdition 旗舰版、版本 0.6.6、构建 27 |
 | 图标资源 | 4 套，1024×1024，核验通过 |
 
-证据：[全量回归](verification/Mac0.6.6-build27-full-2026-12-06.txt) · [产物核验](verification/Mac0.6.6-build27-artifact-2026-12-06.txt)
+证据：[全量回归](../../../verification/Mac0.6.6-build27-full-2026-12-06.txt) · [产物核验](../../../verification/Mac0.6.6-build27-artifact-2026-12-06.txt)
 
 ## 产物
 

@@ -4,8 +4,8 @@
 
 ## 当前发布整理（2026-12-09）
 
-- 长期分支为 `main`、`mac`、`windows`。Mac 当前候选为 **0.6.7 / 构建 31**，准备发布到 [v0.6.7-macos](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-macos)，官方附件名 `qingyue-macos-universal-0.6.7.zip`。
-- 最终候选的 45 套全量回归正在执行，完成前标为**待核验**。各轮专项、原生截图、产物检查及最终状态见[构建 31 记录](Mac0.6.7构建31Tab两空格-2026-12-09.md)与[文档导航](README.md)，不把旧构建的通过记录当作最终候选结果。
+- 长期分支为 `main`、`mac`、`windows`。Mac 当前交付为 **0.6.7 / 构建 31**，发布入口为 [v0.6.7-macos](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-macos)，官方附件名 `qingyue-macos-universal-0.6.7.zip`。
+- 最终交付的 45 套全量回归全部通过：16,315 checks，另有文件核心 38 组，退出码 0。各轮专项、原生截图、产物检查及最终状态见[构建 31 记录](Mac0.6.7构建31Tab两空格-2026-12-09.md)与[文档导航](README.md)，不把旧构建的通过记录当作最终候选结果。
 - Windows 分支公开提交 `2612b1d` 已有 [0.6.6 Release](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.6-windows)。本轮维护 Mac 及公共文档，未执行 Windows 构建、自动测试、安装或 GUI 验收；对齐要求见[公开交接](handoff/Windows公开交接.md)。
 - 本机保留源码、测试和必要文档，当前 app / ZIP / SHA256，一份 `本机备份/` 归档，以及原用户测试文件、原私有交接文档和真实运行数据。用户文件、私有交接、运行数据、备份归档与可重建 build 缓存不提交；具体落位见[本地文件说明](本地文件说明.md)。旧产品与 build 缓存在发布核验后按该规则整理。
 
@@ -23,7 +23,7 @@
 
 ## 0.6.2 历史交付（2026-12-02）
 
-- Mac 最新版本为 0.6.2 / 构建 18，修复正文内嵌 SVG 流程图显示为代码的问题；详情见 [修复与验收](Mac0.6.2内嵌SVG修复与验收.md)。
+- Mac 最新版本为 0.6.2 / 构建 18，修复正文内嵌 SVG 流程图显示为代码的问题；详情见 [修复与验收](archive/mac/legacy/Mac0.6.2内嵌SVG修复与验收.md)。
 - `macos` 修复已推送，最新 Release/标签为 `v0.6.2-macos`。旧 Mac 0.6.0 Release/标签已清理，Windows 发布物不动。
 - 最新 ZIP 为 `qingyue-macos-universal-0.6.2.zip`，GitHub SHA256 与本地均为 `cbbf310dfa571d5bdcc8379ca95e512910090771b834aad87101717061a62882`。
 - `/Applications/轻阅.app` 已替换为 0.6.2 / 18 并验证实际图表；本地只保留 0.6.2 交付目录与 ZIP，构建缓存已清理。
@@ -42,7 +42,7 @@
 - `bash 开发空间/scripts/test.sh` 全量通过：UIWorkflow 96 项、WorkspaceStore 22 组/106 项、LayoutParity 119 项，以及文件核心、搜索、Markdown、图片、Mermaid、复制、窗口和主题回归。
 - `bash 开发空间/scripts/build.sh` 生成 0.6.0 / 构建 16 universal 产物。
 - `bash 开发空间/scripts/check-artifact.sh` 通过 Info.plist、架构、ad-hoc 签名、ICNS 1024px 槽位、ZIP 解包和 SHA256 校验。
-- 关闭语义、UUID tombstone、选区高亮性能、更新筛选和 Windows 交接契约见 [Mac 0.6.0 方案与验收](Mac0.6.0方案与验收.md) 与 [跨平台版本与功能对齐规则](跨平台版本与功能对齐规则.md)。
+- 关闭语义、UUID tombstone、选区高亮性能、更新筛选和 Windows 交接契约见 [Mac 0.6.0 方案与验收](archive/mac/legacy/Mac0.6.0方案与验收.md) 与 [跨平台版本与功能对齐规则](跨平台版本与功能对齐规则.md)。
 
 ## Windows 历史边界（原 0.18.0 阶段）
 

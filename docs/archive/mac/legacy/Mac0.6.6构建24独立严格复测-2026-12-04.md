@@ -52,7 +52,7 @@
 
 根因：`开发空间/Sources/ReaderWindow.swift:2524` 的 `homeRecordCurrentReading()` 不检查完成状态，2528–2529 行始终按当前位置计算并写入进度。建议保留 completed 条目的 100% 进度，同时保存其阅读锚点，并补充“标记已读 → 返回首页 → 重启”的状态回归。
 
-证据：[实际安装版截图](screenshots/qingyue-build24-retest-completed-progress-contradiction.png)、[独立边界输出](verification/Mac0.6.6-build24-strict-retest-2026-12-04-boundary-results.txt)。
+证据：[实际安装版截图](../../screenshots/legacy/qingyue-build24-retest-completed-progress-contradiction.png)、[独立边界输出](../../../verification/Mac0.6.6-build24-strict-retest-2026-12-04-boundary-results.txt)。
 
 ## P2-2：重新定位未同步隐藏标签，旧失效记录会复活
 
@@ -76,7 +76,7 @@
 
 根因：`开发空间/Sources/ReaderWindow.swift:2538` 的 `homeRelocateReading()` 只迁移清单/批注，未同步已打开标签的文件路径；随后 `homeRecordCurrentReading()` 又按旧标签路径 upsert。建议同步迁移活动及隐藏标签的文档身份、相关路径状态，并定义目标标签已打开时的合并/冲突行为。
 
-证据：[安装版旧记录复活截图](screenshots/qingyue-build24-retest-relocation-old-record-returned.png)、[可重复边界程序](verification/Mac0.6.6-build24-strict-retest-2026-12-04-boundary-repro.swift)。
+证据：[安装版旧记录复活截图](../../screenshots/legacy/qingyue-build24-retest-relocation-old-record-returned.png)、[可重复边界程序](../../../verification/Mac0.6.6-build24-strict-retest-2026-12-04-boundary-repro.swift)。
 
 本轮未观察到原文被改写；测试文档迁移前后 SHA256 完全相同。
 
@@ -96,16 +96,16 @@
 - 测试实例正常退出；验证文件、日志与截图保存在仓库，产品源码没有修改。
 - Foundation 对 `/tmp` 与 `/private/tmp` 的 canonical path 都使用 `/tmp`；预配置隔离域应沿用 ReaderDefaults 的算法，不能以 Python realpath 替代。
 
-隔离证据：[比较结果](verification/Mac0.6.6-build24-strict-retest-2026-12-04-installed-isolation.json)、[原生操作记录](verification/Mac0.6.6-build24-strict-retest-2026-12-04-installed-ui.json)。
+隔离证据：[比较结果](../../../verification/Mac0.6.6-build24-strict-retest-2026-12-04-installed-isolation.json)、[原生操作记录](../../../verification/Mac0.6.6-build24-strict-retest-2026-12-04-installed-ui.json)。
 
 ## 本轮证据
 
-- [完整连续回归日志](verification/Mac0.6.6-build24-strict-retest-2026-12-04-full.txt)
-- [保存面板补充验证](verification/Mac0.6.6-build24-strict-retest-2026-12-04-modal.txt)
-- [产物与源码完整性核验](verification/Mac0.6.6-build24-strict-retest-2026-12-04-artifact.txt)
-- [深色 1180×760 内容区](screenshots/qingyue-build24-retest-home-dark-1180.png)
-- [深色 860×620 实际最小外框](screenshots/qingyue-build24-retest-home-dark-minimum.png)
-- [浅色 1180×760 内容区](screenshots/qingyue-build24-retest-home-light-1180.png)
-- [浅色 860×620 实际最小外框](screenshots/qingyue-build24-retest-home-light-minimum.png)
+- [完整连续回归日志](../../../verification/Mac0.6.6-build24-strict-retest-2026-12-04-full.txt)
+- [保存面板补充验证](../../../verification/Mac0.6.6-build24-strict-retest-2026-12-04-modal.txt)
+- [产物与源码完整性核验](../../../verification/Mac0.6.6-build24-strict-retest-2026-12-04-artifact.txt)
+- [深色 1180×760 内容区](../../screenshots/legacy/qingyue-build24-retest-home-dark-1180.png)
+- [深色 860×620 实际最小外框](../../screenshots/legacy/qingyue-build24-retest-home-dark-minimum.png)
+- [浅色 1180×760 内容区](../../screenshots/legacy/qingyue-build24-retest-home-light-1180.png)
+- [浅色 860×620 实际最小外框](../../screenshots/legacy/qingyue-build24-retest-home-light-minimum.png)
 
 结论仅覆盖本机 Intel / macOS 13.7.8。Apple Silicon 已核验架构但未实机运行，Windows、Developer ID 与公证不属于本轮验收。修复以上两项 P2 并增加相应状态组合回归后，再重新判定首页验收结果。

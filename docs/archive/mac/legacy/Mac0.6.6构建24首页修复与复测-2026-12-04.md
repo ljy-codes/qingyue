@@ -38,18 +38,18 @@
 
 截图由隔离测试数据驱动的实际 AppKit 窗口导出，非 HTML 截图；对应像素尺寸为窗口内容的 2×。
 
-- [深色 1180×760](screenshots/qingyue-home-fixed-dark-1180x760.png)
-- [深色 860×620](screenshots/qingyue-home-fixed-dark-860x620.png)
-- [浅色 1180×760](screenshots/qingyue-home-fixed-light-1180x760.png)
-- [浅色 860×620](screenshots/qingyue-home-fixed-light-860x620.png)
+- [深色 1180×760](../../screenshots/legacy/qingyue-home-fixed-dark-1180x760.png)
+- [深色 860×620](../../screenshots/legacy/qingyue-home-fixed-dark-860x620.png)
+- [浅色 1180×760](../../screenshots/legacy/qingyue-home-fixed-light-1180x760.png)
+- [浅色 860×620](../../screenshots/legacy/qingyue-home-fixed-light-860x620.png)
 
 1180 宽度下可同时显示主阅读卡、摘录与章节；最小宽度下通过纵向/章节横向滚动保留全部内容。品牌、导航及操作不互相覆盖。
 
 ## 最终交付验证
 
 - 代码版本：`018fa64cac964410708003c2d4ddbc97fb3b8eec`（本地提交，未推送）。
-- `test.sh` 全部套件分段完成并通过；最后一轮在 LayoutParityTests 通过后被会话中断，随后从 CurrentSyncWorkflowTests 继续，剩余六套全部通过。合并日志见 [完整回归记录](verification/Mac0.6.6-build24-regression.txt)。
-- 最终 LayoutParityTests：120 项通过；首页专项 53 项，导航流程 44 项，偏好隔离 18 项；另外 ModalSafetyTests 23 项通过，记录见 [窗口补充验证](verification/Mac0.6.6-build24-ui-final.txt)。
+- `test.sh` 全部套件分段完成并通过；最后一轮在 LayoutParityTests 通过后被会话中断，随后从 CurrentSyncWorkflowTests 继续，剩余六套全部通过。合并日志见 [完整回归记录](../../../verification/Mac0.6.6-build24-regression.txt)。
+- 最终 LayoutParityTests：120 项通过；首页专项 53 项，导航流程 44 项，偏好隔离 18 项；另外 ModalSafetyTests 23 项通过，记录见 [窗口补充验证](../../../verification/Mac0.6.6-build24-ui-final.txt)。
 - `build.sh` / `check-artifact.sh` 通过；交付与安装 App 均为 `0.6.6 / 24`，`x86_64 + arm64`，ad-hoc 签名与 Info.plist 校验通过。
 - App 可执行文件 SHA256：`1ed26a2d53e0189437ff9655683473ce44fc5a7c243cc94e42bd05a979c9560c`；交付目录、ZIP 解包文件与 `/Applications/轻阅.app` 一致。
 - 本机已正常退出旧进程并启动安装后的构建 24，进程路径是 `/Applications/轻阅.app/Contents/MacOS/LightReader`，确认显示浮光书房。

@@ -11,7 +11,7 @@
 
 本轮用户确认“这些小的关闭方式，应该有二次确认”。最终采用统一小关闭确认：标签×、⌘W、菜单、右键关闭当前/其他/全部，对未命名脏文档均显示“丢弃临时文档 / 取消”。确认后才清对应UUID草稿；取消保留正文/选区/dirty/草稿并停止剩余批量操作。红色关窗/退出仍同步保存临时草稿，正式文件不删除。
 
-Mac 0.6.4/build20 已去掉 CloseOrigin 分叉，增加模态重入保护、取消时阅读选区保留、删除失败后的恢复资格保护和异常返回按取消处理。专项 CloseSafetyWorkflowTests 160 项、UIWorkflowTests 97 项、ModalSafetyTests 23 项、WorkspaceStoreTests 23组113项通过，Mac全量回归和universal构建/产物检查通过。详见[0.6.4修复与验收](../Mac0.6.4关闭安全修复与验收.md)。
+Mac 0.6.4/build20 已去掉 CloseOrigin 分叉，增加模态重入保护、取消时阅读选区保留、删除失败后的恢复资格保护和异常返回按取消处理。专项 CloseSafetyWorkflowTests 160 项、UIWorkflowTests 97 项、ModalSafetyTests 23 项、WorkspaceStoreTests 23组113项通过，Mac全量回归和universal构建/产物检查通过。详见[0.6.4修复与验收](../archive/mac/legacy/Mac0.6.4关闭安全修复与验收.md)。
 
 以下为0.6.0/0.6.2的历史复现、代码证据与当时建议，不再是当前版本状态或未决规则。
 

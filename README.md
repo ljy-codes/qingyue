@@ -6,7 +6,7 @@
 - [Mac 使用说明](操作指导/使用说明.md) · [当前文档导航](docs/README.md) · [构建 31 修复与验收](docs/Mac0.6.7构建31Tab两空格-2026-12-09.md)。
 - Windows 当前发布基线：[0.6.6 / Windows 构建 1](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.6-windows)。
 
-本次 Mac 0.6.7 正在准备发布；最终候选的 45 套全量回归待核验，发布状态以 Release 页和验收记录为准。本轮未执行 Windows 验证。
+本次 Mac 0.6.7 发布；最终交付的 45 套全量回归通过，发布状态以 Release 页和验收记录为准。本轮未执行 Windows 验证。
 
 ## 0.6.7 更新
 

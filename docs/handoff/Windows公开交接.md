@@ -11,7 +11,7 @@
 | Windows 已发布基线 | [0.6.6 / Windows 构建 1](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.6-windows) |
 | Mac 参考 | [`mac` 分支](https://github.com/ljy-codes/qingyue/tree/mac)，0.6.7 / 构建 31；[发布入口](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-macos) |
 
-本轮 Mac 0.6.7 准备发布，最终候选的 45 套全量回归待核验。Windows 本轮未执行构建、自动回归、安装或 GUI 验收，不能继承 Mac 的测试结果。
+本轮 Mac 0.6.7 发布，最终交付的 45 套全量回归通过。Windows 本轮未执行构建、自动回归、安装或 GUI 验收，不能继承 Mac 的测试结果。
 
 ## 后续核对范围
 

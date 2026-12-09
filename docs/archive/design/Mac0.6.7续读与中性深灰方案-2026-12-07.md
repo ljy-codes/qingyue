@@ -351,7 +351,7 @@ var fileIdentity: LocalFileIdentity?     // 本地卷 UUID、文件号及可用�
 
 ## 3.6 效果图
 
-方案预览图保存在 `docs/screenshots/0.6.7-mockups/`：
+方案预览图保存在 `docs/archive/design/0.6.7-mockups/`：
 
 最终方向（中性深灰，已确认）：
 
@@ -496,6 +496,8 @@ var fileIdentity: LocalFileIdentity?     // 本地卷 UUID、文件号及可用�
 
 > 2026-12-08 界面文案确认：经典主题卡片仅显示“中性深灰”，移除正文 / 侧栏的技术色值；实际主题令牌保持既定配色。
 
-实施与验证结果：[Mac 0.6.7 构建 28 实施与验收](Mac0.6.7构建28实施与验收-2026-12-08.md)。
+实施与验证结果：[Mac 0.6.7 构建 28 实施与验收](../mac/0.6.7-development/Mac0.6.7构建28实施与验收-2026-12-08.md)。
 
-2026-12-08 后续：首页主卡深浅外观需与当前主题一致，移除独立强制深色，详情见 [构建 29 浅色首页修复](Mac0.6.7构建29浅色首页修复-2026-12-08.md)。
+2026-12-08 后续：首页主卡深浅外观需与当前主题一致，移除独立强制深色，详情见 [构建 29 浅色首页修复](../mac/0.6.7-development/Mac0.6.7构建29浅色首页修复-2026-12-08.md)。
+
+归档说明：已作废初版效果图和旧 HTML/CSS 现仅保留于 [整理前提交](https://github.com/ljy-codes/qingyue/tree/cc49f6aac604b3947fee2dd9ceca358b9f9c5048/docs/screenshots/0.6.7-mockups)。最终 soft 方案保留于设计归档，当前原生效果与验收从 docs/README.md 进入。

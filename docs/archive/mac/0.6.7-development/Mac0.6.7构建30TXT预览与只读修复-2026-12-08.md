@@ -1,6 +1,6 @@
 # 轻阅 Mac 0.6.7 / 构建 30：TXT 预览与只读修复
 
-> 后续同版本交付已更新至构建 31：[Tab 两空格规则](Mac0.6.7构建31Tab两空格-2026-12-09.md)。下文保留构建 30 历史验收，原交付已备份至项目 build 目录。
+> 后续同版本交付已更新至构建 31：[Tab 两空格规则](../../../Mac0.6.7构建31Tab两空格-2026-12-09.md)。下文保留构建 30 历史验收，原交付已备份至项目 build 目录。
 
 日期：2026-12-08；分支：`mac`。已完成本地修复、专项回归、universal 产物核验和本机升级。
 
@@ -27,7 +27,7 @@
 
 以上 **5 套、1,338 项**全部通过。本轮按渲染及只读操作范围执行专项回归，未把构建 28 的全量记录当作本次结果。
 
-日志：[文档排版](verification/Mac0.6.7-build30-document-2026-12-08.txt)、[真实窗口流程](verification/Mac0.6.7-build30-presentation-2026-12-08.txt)、[菜单](verification/Mac0.6.7-build30-menus-2026-12-08.txt)、[续读](verification/Mac0.6.7-build30-resume-2026-12-08.txt)、[首页状态](verification/Mac0.6.7-build30-home-state-2026-12-08.txt)。
+日志：[文档排版](../../../verification/Mac0.6.7-build30-document-2026-12-08.txt)、[真实窗口流程](../../../verification/Mac0.6.7-build30-presentation-2026-12-08.txt)、[菜单](../../../verification/Mac0.6.7-build30-menus-2026-12-08.txt)、[续读](../../../verification/Mac0.6.7-build30-resume-2026-12-08.txt)、[首页状态](../../../verification/Mac0.6.7-build30-home-state-2026-12-08.txt)。
 
 ## 打包应用的原生检查
 
@@ -37,7 +37,7 @@
 2. 从系统菜单切换为预览后，“整理 TXT”不再出现在窗口可访问按钮列表中，仅保留只读导航等操作；系统“编辑 → 格式化 / 整理文本”的 `enabled` 实际为 `false`。
 3. 已逐图检查编辑 / 预览，预览的原生文本视觉保持原有相邻行节奏及缩进，空行仅来自源文件。夹具原始 UTF-8 字节保持完全一致。
 
-截图：[编辑模式](screenshots/0.6.7-build30/txt-editor.png)、[预览模式](screenshots/0.6.7-build30/txt-preview.png)。按指定隔离进程的窗口 ID 采集，未读取用户 `自我测试.txt` 或 `auth.json` 作为夹具。
+截图：[编辑模式](../../screenshots/0.6.7-build30/txt-editor.png)、[预览模式](../../screenshots/0.6.7-build30/txt-preview.png)。按指定隔离进程的窗口 ID 采集，未读取用户 `自我测试.txt` 或 `auth.json` 作为夹具。
 
 ## 交付与升级
 
@@ -45,6 +45,6 @@
 - 产物：`交付产品/轻阅-macOS-0.6.7/`、`交付产品/轻阅-macOS-0.6.7-交付.zip`。
 - ZIP SHA256：`0d84a51d8bebf621598566877f139061bd5f82265f3e505c33eace8c789f0c4f`。
 - 可执行 SHA256：`0d42505a45ab45c037698e3e6cdb9db6efc42194d720e12d1fadb31e653ecd0c`。
-- [构建日志](verification/Mac0.6.7-build30-build-2026-12-08.txt)、[产物检查](verification/Mac0.6.7-build30-artifact-2026-12-08.txt)、[源码 SHA256](verification/Mac0.6.7-build30-source-sha256.json)。版本、双架构、图标、签名、SHA256、ZIP 内容均检查通过。
+- [构建日志](../../../verification/Mac0.6.7-build30-build-2026-12-08.txt)、[产物检查](../../../verification/Mac0.6.7-build30-artifact-2026-12-08.txt)、[源码 SHA256](../../../verification/Mac0.6.7-build30-source-sha256.json)。版本、双架构、图标、签名、SHA256、ZIP 内容均检查通过。
 - 旧安装经正常退出，运行数据与构建 29 备份在 `开发空间/build/upgrade-backup-0.6.7-build29/`。`/Applications/轻阅.app` 已替换、核对版本 / 签名 / 二进制一致性并启动。
 - 项目产物、临时文件和测试夹具均在项目内。Apple Silicon 实机、Developer ID 与公证未包含在本机交叉编译核验范围。

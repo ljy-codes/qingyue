@@ -42,7 +42,7 @@
 | 编译诊断 | 最终回归、保存面板专项和 universal 构建无编译警告 |
 | 源码一致性 | 冻结的 106 个构建/测试输入前后相同并与修复提交一致；Manifest 和源码快照的全部 109 文件与工作区及该提交一致 |
 
-证据：[连续回归](verification/Mac0.6.6-build25-full-2026-12-04.txt)、[保存面板专项](verification/Mac0.6.6-build25-modal-2026-12-04.txt)、[构建日志](verification/Mac0.6.6-build25-build-2026-12-04.txt)、[产物检查](verification/Mac0.6.6-build25-artifact-2026-12-04.txt)、[源码及快照核验](verification/Mac0.6.6-build25-source-proof-2026-12-04.json)、[冻结输入](verification/Mac0.6.6-build25-build-inputs-2026-12-04.json)。
+证据：[连续回归](../../../verification/Mac0.6.6-build25-full-2026-12-04.txt)、[保存面板专项](../../../verification/Mac0.6.6-build25-modal-2026-12-04.txt)、[构建日志](../../../verification/Mac0.6.6-build25-build-2026-12-04.txt)、[产物检查](../../../verification/Mac0.6.6-build25-artifact-2026-12-04.txt)、[源码及快照核验](../../../verification/Mac0.6.6-build25-source-proof-2026-12-04.json)、[冻结输入](../../../verification/Mac0.6.6-build25-build-inputs-2026-12-04.json)。
 
 先行回归及第一次构建为落实清单窗口旧锚点修正而主动停止，过程日志以 `-superseded` 保留；最终通过结果来自上述重新开始的连续运行。另一次提前产物检查在 App 尚未生成时退出，记录以 `-premature-check` 保留，不作为最终产物结论。
 

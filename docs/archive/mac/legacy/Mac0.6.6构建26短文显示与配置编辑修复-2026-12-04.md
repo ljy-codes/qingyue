@@ -40,17 +40,17 @@
 
 时间均为 Asia/Shanghai。本轮仅核验 Intel / macOS 13.7.8 实际运行；Apple Silicon 完成架构编译但未实机运行，Windows、Developer ID 和公证不在本次范围。
 
-证据：[最终连续回归](verification/Mac0.6.6-build26-full-2026-12-04.txt)、[保存面板专项](verification/Mac0.6.6-build26-modal-2026-12-04.txt)、[最终构建](verification/Mac0.6.6-build26-build-2026-12-04.txt)、[产物核验](verification/Mac0.6.6-build26-artifact-2026-12-04.txt)、[冻结输入](verification/Mac0.6.6-build26-inputs-2026-12-04.json)、[源码及快照核验](verification/Mac0.6.6-build26-source-proof-2026-12-04.json)、[安装核验](verification/Mac0.6.6-build26-installed-2026-12-04.json)。
+证据：[最终连续回归](../../../verification/Mac0.6.6-build26-full-2026-12-04.txt)、[保存面板专项](../../../verification/Mac0.6.6-build26-modal-2026-12-04.txt)、[最终构建](../../../verification/Mac0.6.6-build26-build-2026-12-04.txt)、[产物核验](../../../verification/Mac0.6.6-build26-artifact-2026-12-04.txt)、[冻结输入](../../../verification/Mac0.6.6-build26-inputs-2026-12-04.json)、[源码及快照核验](../../../verification/Mac0.6.6-build26-source-proof-2026-12-04.json)、[安装核验](../../../verification/Mac0.6.6-build26-installed-2026-12-04.json)。
 
-最终入口专项已单独重新编译运行，252 项检查通过，包含源文锚点、光标、源文件字节、首页文件选择与快速切换；见[入口专项记录](verification/Mac0.6.6-build26-presentation-entrypoints-2026-12-04.txt)。
+最终入口专项已单独重新编译运行，252 项检查通过，包含源文锚点、光标、源文件字节、首页文件选择与快速切换；见[入口专项记录](../../../verification/Mac0.6.6-build26-presentation-entrypoints-2026-12-04.txt)。
 
-证据：[旧版失败复现](verification/Mac0.6.6-build26-presentation-baseline-2026-12-04.txt)、[首轮修复验证](verification/Mac0.6.6-build26-presentation-2026-12-04.txt)、[精确位置验证](verification/Mac0.6.6-build26-presentation-final-2026-12-04.txt)。这些先行专项在后续补齐首页通用入口之前执行，最终结论以连续回归记录为准。
+证据：[旧版失败复现](../../../verification/Mac0.6.6-build26-presentation-baseline-2026-12-04.txt)、[首轮修复验证](../../../verification/Mac0.6.6-build26-presentation-2026-12-04.txt)、[精确位置验证](../../../verification/Mac0.6.6-build26-presentation-final-2026-12-04.txt)。这些先行专项在后续补齐首页通用入口之前执行，最终结论以连续回归记录为准。
 
 首次构建在加入批量别名去重时主动停止，`-preliminary` 日志及输入清单保留为过程证据；最终构建重新执行成功。原先因误解而添加 App“旗舰版”标记的临时产物不属于本次修复，已撤回，未加入本次 Git 提交。
 
 ## 原生呈现与交付
 
-[编辑模式截图](screenshots/qingyue-build26-json-edit.png)及[末尾预览截图](screenshots/qingyue-build26-json-preview-eof.png)来自同一份模拟 JSON 的真实 Coordinator / AppKit 内容区，1180×760 点、2360×1520 像素。两模式滚动原点均为 0，首尾同时可见，EOF 锚点与光标均保持 45；原文字节未变。该独立验证不含 AppDelegate 系统菜单及标题栏，不能替代安装版全部 GUI 场景。见[复现源码](verification/Mac0.6.6-build26-visual-repro.swift)与[几何记录](verification/Mac0.6.6-build26-visual-2026-12-04.txt)。
+[编辑模式截图](../../screenshots/legacy/qingyue-build26-json-edit.png)及[末尾预览截图](../../screenshots/legacy/qingyue-build26-json-preview-eof.png)来自同一份模拟 JSON 的真实 Coordinator / AppKit 内容区，1180×760 点、2360×1520 像素。两模式滚动原点均为 0，首尾同时可见，EOF 锚点与光标均保持 45；原文字节未变。该独立验证不含 AppDelegate 系统菜单及标题栏，不能替代安装版全部 GUI 场景。见[复现源码](../../../verification/Mac0.6.6-build26-visual-repro.swift)与[几何记录](../../../verification/Mac0.6.6-build26-visual-2026-12-04.txt)。
 
 - 交付目录：`交付产品/轻阅-macOS-0.6.6/`；ZIP：`交付产品/轻阅-macOS-0.6.6-交付.zip`。
 - 可执行 SHA256：`1647efb6d8b879a5943a0f09fdc4b581faf9bcf8bf4a229a28d5db2afa5b7f21`。

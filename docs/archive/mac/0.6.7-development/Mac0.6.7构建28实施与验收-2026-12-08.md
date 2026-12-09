@@ -33,7 +33,7 @@
 | ResumePositionWorkflowTests | 86 checks：点击不滚动直接退出、快速切标签、重启、Markdown 块、关标签、删除重建及跨文件提交中断窗口 |
 | CloseSafetyWorkflowTests | 160 checks |
 
-证据：[全量日志](verification/Mac0.6.7-build28-full-2026-12-08.txt)、[构建日志](verification/Mac0.6.7-build28-build-2026-12-08.txt)、[产物核验](verification/Mac0.6.7-build28-artifact-2026-12-08.txt)、[源码 SHA256](verification/Mac0.6.7-build28-source-sha256.json)。
+证据：[全量日志](../../../verification/Mac0.6.7-build28-full-2026-12-08.txt)、[构建日志](../../../verification/Mac0.6.7-build28-build-2026-12-08.txt)、[产物核验](../../../verification/Mac0.6.7-build28-artifact-2026-12-08.txt)、[源码 SHA256](../../../verification/Mac0.6.7-build28-source-sha256.json)。
 
 ## 原生应用检查
 
@@ -45,7 +45,7 @@
 4. 令最后 TXT 路径失效后启动：首页静默回退 JSON，无红字。令全部三个路径失效后启动：首页显示“从一份好文字开始 / 还没有可继续阅读的记录”，仅显示首页窗口，无弹窗。
 5. 检查清单中失效记录全部 `sourceAnchor == 0`、`lastLine == 1`；测试结束已恢复隔离夹具路径。精确点击 / 选区 / 滚动及重启位置由上表原生文本视图集成测试验证。
 
-截图：[经典深色设置窗口](screenshots/0.6.7-native/settings-window.png)、[经典浅色设置窗口](screenshots/0.6.7-native/settings-window-light.png)、[续读首页](screenshots/0.6.7-native/home-window.png)。截图按指定应用窗口采集；预览面板另有深浅单独截图。
+截图：[经典深色设置窗口](../../../screenshots/0.6.7-native/settings-window.png)、[经典浅色设置窗口](../../../screenshots/0.6.7-native/settings-window-light.png)、[续读首页](../../screenshots/0.6.7-build28/home-window.png)。截图按指定应用窗口采集；预览面板另有深浅单独截图。
 
 ## 交付与本机升级
 
