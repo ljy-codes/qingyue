@@ -1,0 +1,30 @@
+{
+  "date": "2026-12-09",
+  "releaseUrl": "https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-macos",
+  "tag": "v0.6.7-macos",
+  "tagObject": "245c159eefa4eacd9d6b94b4e427387cdd302d79",
+  "macSourceCommit": "1eda754a54ec3eb609269e55808fc375b2245629",
+  "mainCommit": "85da249e9a8beabd6d064beac295f30f13a16ae2",
+  "windowsCommit": "2612b1dacb98aabc629a5c313ee86d0fd63701ed",
+  "draft": false,
+  "prerelease": false,
+  "zipName": "qingyue-macos-universal-0.6.7.zip",
+  "zipSha256": "1dd6cb48ce9bdf9f035172a2cc3c55a846c7bee85bc2e4cb203055a6a2d6e743",
+  "serverDigestVerified": true,
+  "assets": [
+    {
+      "name": "qingyue-macos-universal-0.6.7.zip",
+      "size": 4056938,
+      "digest": "sha256:1dd6cb48ce9bdf9f035172a2cc3c55a846c7bee85bc2e4cb203055a6a2d6e743"
+    },
+    {
+      "name": "SHA256SUMS.txt",
+      "size": 100,
+      "digest": "sha256:cf2e820ddfc78056c0c8182c85fba120fa0f893dec63ebf2dfd19acac54a561d"
+    }
+  ],
+  "downloadBackcheck": {
+    "status": "NOT_COMPLETED_NETWORK_TIMEOUT",
+    "note": "CDN download received 185590 of 4056938 bytes within the 45 second retry limit; integrity confirmed using GitHub server SHA256 digest, not a completed local redownload."
+  }
+}

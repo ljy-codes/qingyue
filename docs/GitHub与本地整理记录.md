@@ -4,6 +4,8 @@
 
 ## 当前发布整理（2026-12-09）
 
+已完成：`mac` 与 `main` 已推送；[Mac 0.6.7 Release](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-macos)及 ZIP / SHA256 已公开，服务器资产哈希与本地一致。本机缓存和旧产物已清理至约 78 MB，个人文件与一份恢复归档保留。详见[发布与整理结果](Mac0.6.7发布与整理-2026-12-09.md)。
+
 - 长期分支为 `main`、`mac`、`windows`。Mac 当前交付为 **0.6.7 / 构建 31**，发布入口为 [v0.6.7-macos](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-macos)，官方附件名 `qingyue-macos-universal-0.6.7.zip`。
 - 最终交付的 45 套全量回归全部通过：16,315 checks，另有文件核心 38 组，退出码 0。各轮专项、原生截图、产物检查及最终状态见[构建 31 记录](Mac0.6.7构建31Tab两空格-2026-12-09.md)与[文档导航](README.md)，不把旧构建的通过记录当作最终候选结果。
 - Windows 分支公开提交 `2612b1d` 已有 [0.6.6 Release](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.6-windows)。本轮维护 Mac 及公共文档，未执行 Windows 构建、自动测试、安装或 GUI 验收；对齐要求见[公开交接](handoff/Windows公开交接.md)。

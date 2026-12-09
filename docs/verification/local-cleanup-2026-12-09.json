@@ -1,0 +1,27 @@
+{
+  "date": "2026-12-09",
+  "beforeLogicalBytes": 1853915287,
+  "afterLogicalBytes": 76073590,
+  "removedLogicalBytes": 1777841697,
+  "removedPaths": [
+    "交付产品/轻阅-macOS-0.6.6",
+    "交付产品/.DS_Store",
+    "交付产品/轻阅-macOS-0.6.4-交付.zip",
+    "交付产品/历史备份",
+    "交付产品/轻阅-macOS-0.6.4",
+    "交付产品/轻阅-macOS-0.6.6-交付.zip",
+    "开发空间/build"
+  ],
+  "preserved": [
+    "source/tests/resources/scripts",
+    "current-documents-and-Git-history",
+    "current-0.6.7-app-and-zip-checksums",
+    "local-user-test-and-private-handoff",
+    "one-local-only-recovery-archive",
+    "installed-application-and-real-application-support"
+  ],
+  "recoveryArchiveFilesVerified": 34,
+  "privateUserFilesExcludedFromGit": true,
+  "realApplicationSupportRemoved": false,
+  "activeWindowsWorktreeTouched": false
+}

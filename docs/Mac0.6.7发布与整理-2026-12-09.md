@@ -26,3 +26,14 @@
 源码、测试、资源、构建脚本、当前维护说明及历史证据保留；当前交付目录/ZIP/SHA256 与已安装应用保留。`自我测试.txt`、原私有交接文档和 `本机备份/` 只留本机，由 Git 忽略。
 
 真实应用数据仍位于 `~/Library/Application Support/LightReader`。历次升级前的运行数据/偏好备份已合成一个私有归档并逐文件核对；清理对象为发布核验后的 build 缓存、测试临时目录和旧产品，保留结果与远端核对写在本页末尾。
+
+## 发布完成与清理核对
+
+- `mac` 发布源码提交：`1eda754a54ec3eb609269e55808fc375b2245629`，标签 `v0.6.7-macos`；`main` 契约提交：`85da249e9a8beabd6d064beac295f30f13a16ae2`。后续 Mac 提交仅补充本次发布和清理证明。
+- 正式 Release 已公开（非 draft / prerelease），ZIP 和校验文件已上传；GitHub 服务端 asset digest 与本地 ZIP SHA256 完全一致。现有 Windows 引用和发布物保持原状。
+- 本机 CDN 回下载较慢，45 秒重试只接收了部分数据，未把回下载记为成功；远端完整性使用 GitHub 服务端 SHA256 验证。
+- 本地清理前逻辑大小约 1768.0 MiB，清理后约 72.5 MiB（磁盘占用约 78 MB）；移除约 1695.5 MiB 的缓存、测试临时目录、旧 app 和旧 ZIP。
+- 私有恢复归档保留 13 组历史运行数据 / 偏好备份，34 个文件在归档前已逐一核对 SHA256；真实 Application Support 数据和活动 Windows 工作区未删除。
+- `/Applications/轻阅.app` 与当前 Release 的可执行文件及使用说明一致，签名复核通过并已重新启动。
+
+证明：[远端引用与资产](verification/Mac0.6.7-release-remote-2026-12-09.json)、[本机清理](verification/local-cleanup-2026-12-09.json)。
