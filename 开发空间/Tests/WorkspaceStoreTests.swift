@@ -117,8 +117,36 @@ struct WorkspaceStoreTests {
             _ = store.saveAndWait(session: WorkspaceSession(entries: [entry(a), entry(missing), entry(b)], activeID: missing.id), drafts: [])
             let loaded = try load(store)
             expect(loaded.entries.count == 1 && loaded.entries[0].entry.id == a.id, "duplicate canonical path loaded once")
-            expect(loaded.warnings.count == 2, "missing and duplicate warnings independent")
-            expect(loaded.activeID == a.id, "missing active tab falls back safely")
+            expect(loaded.warnings.count == 1 && loaded.warnings[0].contains("重复文件"), "missing paths are silent while duplicate warnings remain")
+            expect(loaded.activeID == nil && loaded.activeWasInvalidated && loaded.requestedActiveID == missing.id,
+                   "missing active tab is exposed to the coordinator instead of choosing the first tab")
+        }
+        try group("Only missing paths restore to a silent empty workspace") {
+            let file = TextFile(text: "", url: fixture("never-created.txt"))
+            let store = WorkspaceStore(root: fixture("only-missing"))
+            _ = store.saveAndWait(session: WorkspaceSession(entries: [entry(file)], activeID: file.id), drafts: [])
+            let loaded = try load(store)
+            expect(loaded.entries.isEmpty && loaded.warnings.isEmpty, "missing-only session has no recovery error")
+            expect(loaded.activeID == nil && loaded.activeWasInvalidated, "coordinator can choose a recent readable record or empty state")
+        }
+        try group("Invalidated file identities cannot reapply old session positions") {
+            let path = fixture("replaced-position.txt"); try Data("replacement text".utf8).write(to: path)
+            let file = try TextFile.open(path), store = WorkspaceStore(root: fixture("invalidated-position"))
+            var metadata = entry(file)
+            metadata.sourceAnchor = 9; metadata.selectionLocation = 4; metadata.selectionLength = 3
+            _ = store.saveAndWait(session: WorkspaceSession(entries: [metadata], activeID: file.id), drafts: [])
+            let loaded = try load(store, invalidatedPaths: [path.path])
+            let restored = loaded.entries[0].entry
+            expect(restored.sourceAnchor == 0 && restored.selectionLocation == 0 && restored.selectionLength == 0,
+                   "all stale viewing positions are cleared before exposing restored entries")
+            expect(loaded.activeID == file.id && loaded.warnings.isEmpty, "replacement remains a readable active document without warning")
+        }
+        try group("Unreadable existing documents still report recovery failures") {
+            let path = fixture("binary-session.txt"); try Data([0, 0, 1, 2]).write(to: path)
+            let file = TextFile(text: "", url: path), store = WorkspaceStore(root: fixture("binary-session"))
+            _ = store.saveAndWait(session: WorkspaceSession(entries: [entry(file)], activeID: file.id), drafts: [])
+            let loaded = try load(store)
+            expect(loaded.entries.isEmpty && loaded.warnings.count == 1, "nonmissing read failures remain visible")
         }
         try group("Individual snapshot failure preserves its old draft while updating other documents") {
             let a = TextFile(text: "prior a"), b = TextFile(text: "prior b"), store = WorkspaceStore(root: fixture("isolation"))
@@ -321,9 +349,9 @@ struct WorkspaceStoreTests {
         WorkspaceEntry(id: file.id, path: file.url?.path, isReading: false, sourceAnchor: 0,
                        selectionLocation: 0, selectionLength: 0, automaticKind: true, kindRaw: "plain", recoverDraft: true)
     }
-    private static func load(_ store: WorkspaceStore) throws -> WorkspaceLoadResult {
+    private static func load(_ store: WorkspaceStore, invalidatedPaths: Set<String> = []) throws -> WorkspaceLoadResult {
         var result: WorkspaceLoadResult?
-        store.load { value in expect(Thread.isMainThread, "load callback on main"); result = value }
+        store.load(invalidatedPaths: invalidatedPaths) { value in expect(Thread.isMainThread, "load callback on main"); result = value }
         try wait { result != nil }
         return result!
     }

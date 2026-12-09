@@ -90,7 +90,7 @@ enum ReadingShare {
         }
         try closeTable()
         let html = """
-        <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>\(escape(title))</title><style>body{max-width:1000px;margin:32px auto;padding:0 24px;font-family:system-ui,sans-serif;line-height:1.7;color:#243044;background:#fff}p{white-space:pre-wrap}table{border-collapse:collapse;width:100%;margin:16px 0}td{border:1px solid #aab3bf;padding:8px;vertical-align:top;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f3f6;padding:12px}blockquote{border-left:3px solid #789;padding-left:16px}img{max-width:100%;height:auto}span{overflow-wrap:anywhere}</style></head><body>\(body)</body></html>
+        <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>\(escape(title))</title><style>body{max-width:1000px;margin:32px auto;padding:0 24px;font-family:system-ui,sans-serif;line-height:1.7;tab-size:\(ReaderTabLayout.columns);color:#243044;background:#fff}p{white-space:pre-wrap}table{border-collapse:collapse;width:100%;margin:16px 0}td{border:1px solid #aab3bf;padding:8px;vertical-align:top;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f3f6;padding:12px}blockquote{border-left:3px solid #789;padding-left:16px}img{max-width:100%;height:auto}span{overflow-wrap:anywhere}</style></head><body>\(body)</body></html>
         """
         let data = Data(html.utf8)
         guard data.count <= maximumHTMLBytes else { throw ReadingShareError.tooLarge }

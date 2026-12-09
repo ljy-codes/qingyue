@@ -1,0 +1,2 @@
+Home appearance screenshots: /Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/build/home-selection/appearance-screenshots
+ReadingHomeWindowTests: 3765 checks passed

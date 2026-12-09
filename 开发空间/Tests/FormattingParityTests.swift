@@ -29,7 +29,12 @@ struct FormattingParityTests {
         expectThrows("Standard JSON rejects JSONC") { _ = try TextFormatting.format(jsonc, kind: "json") }
         expectThrows("Input has explicit limit") { _ = try TextFormatting.format(String(repeating: "a", count: 500_001), kind: "plain") }
 
-        try expect(try TextFormatting.format("  alpha  beta \t\r\n\t中文 😀\t\r\n\r\n\r\nlast\t", kind: "plain") == "  alpha  beta\n    中文 😀\n\nlast", "TXT trims trailing whitespace, preserves inline spaces, normalizes leading Tabs")
+        try expect(try TextFormatting.format("  alpha  beta \t\r\n\t中文 😀\t\r\n\r\n\r\nlast\t", kind: "plain") == "  alpha  beta\n  中文 😀\n\nlast", "TXT trims trailing whitespace and expands leading Tabs at two-column stops")
+        for (input, expected) in [("\t中文 😀", "  中文 😀"), (" \t中文", "  中文"), ("\t\t中文", "    中文"), ("  \t中文", "    中文"), ("   \t中文", "    中文"), ("    原有四空格", "    原有四空格"), ("\t x\ty", "   x\ty")] {
+            let output = try TextFormatting.format(input, kind: "plain")
+            expect(output == expected, "TXT indentation uses the next two-column stop while preserving explicit spaces and inline Tabs")
+            try expect(try TextFormatting.format(output, kind: "plain") == expected, "TXT two-column indentation remains stable on repeated organization")
+        }
         try expect(try TextFormatting.format("a\n\n\nb\n", kind: "txt") == "a\n\nb\n", "TXT preserves paragraphs and final newline")
         try expect(try TextFormatting.format("a  b \t\nb\t", kind: "python") == "a  b\nb", "Generic cleanup retains inline and indentation semantics")
         let codeMD = "---\ntitle:  x  \n---\n\n#   标题\n\n```md\n#   literal  \n\n\nraw  \n```\n\n正文  \nnext\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n"

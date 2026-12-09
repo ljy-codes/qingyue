@@ -62,7 +62,7 @@ enum ReaderThemeID: String, CaseIterable, Codable {
 
     var detail: String {
         switch self {
-        case .classic: return "原有蓝灰 / 暖纸"
+        case .classic: return "中性深灰"
         case .coffee: return "暖纸底 · 褐橘"
         case .celadon: return "玉色底 · 碧山绿"
         case .seaSalt: return "湖水蓝 · 釉蓝"
@@ -74,7 +74,7 @@ enum ReaderThemeID: String, CaseIterable, Codable {
 
     var swatches: [UInt32] {
         switch self {
-        case .classic: return [0xF6F4EF, 0xEFEAE2, 0x262A2F, 0x2F6FDB, 0xD7E5FA]
+        case .classic: return [0x2B2D31, 0x34363B, 0x3C3C3C, 0x4F86F7, 0xE8E2D8]
         case .coffee: return [0xEDE3D1, 0xFFF8E9, 0x3C3026, 0xA75832, 0xE8D2B6]
         case .celadon: return [0xEDF1E9, 0xFBFCFB, 0x2E3427, 0x719847, 0xDFE8D7]
         case .seaSalt: return [0xEAF4F7, 0xFFFFFF, 0x1B2B33, 0x1477A8, 0xCDEAF7]
@@ -112,6 +112,7 @@ struct ReaderThemeDefinition {
     var accentText: UInt32? = nil
     var unsaved: UInt32? = nil
     var saved: UInt32? = nil
+    var panel2: UInt32? = nil
 }
 
 enum ReaderThemeCatalog {
@@ -119,12 +120,12 @@ enum ReaderThemeCatalog {
         switch id {
         case .classic:
             return dark
-                ? ReaderThemeDefinition(window: 0x191B1F, panel: 0x23262B, editor: 0x30343A,
+                ? ReaderThemeDefinition(window: 0x2B2D31, panel: 0x34363B, editor: 0x3C3C3C,
                                         text: 0xE8E2D8, muted: 0xBEB8AE, border: 0x4B4D52,
                                         accent: 0x4F86F7, selection: 0x355A91,
                                         string: 0xFFD39A, number: 0x82DFC9, key: 0x8DC5FF, comment: 0xC3C9BF,
-                                        main: 0x24354A, hover: 0x34383F, accentText: 0x8DC5FF,
-                                        unsaved: 0xFFC078, saved: 0x7BDEB3)
+                                        main: 0x33353A, hover: 0x3F4146, accentText: 0x8DC5FF,
+                                        unsaved: 0xFFC078, saved: 0x7BDEB3, panel2: 0x383B40)
                 : ReaderThemeDefinition(window: 0xF6F4EF, panel: 0xEFEAE2, editor: 0xF8FAFC,
                                         text: 0x262A2F, muted: 0x6B6A66, border: 0xD8D1C5,
                                         accent: 0x2F6FDB, selection: 0xD7E5FA,
@@ -213,6 +214,7 @@ struct ReaderTheme {
 
     var window: NSColor { NSColor(hex: definition.window) }
     var panel: NSColor { NSColor(hex: definition.panel) }
+    var panel2: NSColor { definition.panel2.map { NSColor(hex: $0) } ?? panel.readerMixed(with: editor, fraction: 0.5) }
     var editor: NSColor { NSColor(hex: definition.editor) }
     var text: NSColor { NSColor(hex: definition.text) }
     var muted: NSColor { NSColor(hex: definition.muted) }
@@ -415,13 +417,13 @@ final class EditorTextView: NSTextView {
         if hasMarkedText() { super.insertTab(sender); return }
         if let edit = tableEditHandler?(selectedRange(), false) { applyEdit(edit); return }
         if let edit = listEditHandler?(selectedRange(), .indent) { applyEdit(edit); return }
-        applyEdit(TextEditing.indent(text: string, selection: selectedRange(), remove: false))
+        applyEdit(TextEditing.indent(text: string, selection: selectedRange(), remove: false, spaces: ReaderTabLayout.columns))
     }
     override func insertBacktab(_ sender: Any?) {
         if hasMarkedText() { super.insertBacktab(sender); return }
         if let edit = tableEditHandler?(selectedRange(), true) { applyEdit(edit); return }
         if let edit = listEditHandler?(selectedRange(), .outdent) { applyEdit(edit); return }
-        applyEdit(TextEditing.indent(text: string, selection: selectedRange(), remove: true))
+        applyEdit(TextEditing.indent(text: string, selection: selectedRange(), remove: true, spaces: ReaderTabLayout.columns))
     }
     override func insertNewline(_ sender: Any?) {
         if hasMarkedText() { super.insertNewline(sender); return }

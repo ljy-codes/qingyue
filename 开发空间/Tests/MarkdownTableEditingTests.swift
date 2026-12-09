@@ -69,7 +69,7 @@ struct MarkdownTableEditingTests {
         let composed = "| 中文 | e\u{0301}😀 |\n| --- | --- |"
         try expect(try edit(composed, 2, .tab(backward: false)).selection == NSRange(location: 7, length: 4), "composed and astral cell content remains complete")
         expect(MarkdownTableEditing.markdownTable(fromTSV: "A\tB\n1\t2") == "| A | B |\n| --- | --- |\n| 1 | 2 |\n", "literal TSV conversion")
-        expect(MarkdownTableEditing.markdownTable(fromTSV: "\"A\tB\"\t\"He said \"\"hi\"\"\"\r\n中\t😀\r\n") == "| A    B | He said \"hi\" |\n| --- | --- |\n| 中 | 😀 |\n", "quoted tabs, escaped quotes, CRLF and trailing terminator")
+        expect(MarkdownTableEditing.markdownTable(fromTSV: "\"A\tB\"\t\"He said \"\"hi\"\"\"\r\n中\t😀\r\n") == "| A  B | He said \"hi\" |\n| --- | --- |\n| 中 | 😀 |\n", "quoted tabs, escaped quotes, CRLF and trailing terminator")
         expect(MarkdownTableEditing.markdownTable(fromTSV: "A\tB\nx\t") == "| A | B |\n| --- | --- |\n| x |  |\n", "TSV keeps final empty cell")
         expect(MarkdownTableEditing.markdownTable(fromTSV: "<b>\t![x](file:///x)\n&lt;b&gt;\t`a|b`") == "| `<b>` | \\!\\[x\\](file:///x) |\n| --- | --- |\n| `&lt;b&gt;` | \\`a\\|b\\` |\n", "TSV content remains literal instead of activating Markdown or HTML")
         for text in ["", "\"unclosed\tB", "\"A\"x\tB", "A\"B\tC", "A\tB\nC", "\"甲\n乙\"\tB", "<b>`x`</b>\tB", "A\t\0"] {

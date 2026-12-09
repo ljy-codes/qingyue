@@ -166,8 +166,8 @@ struct LayoutParityTests {
             try expect(abs(frame(tabs, root).width - width) < 1, "tab row remains full width after resizing")
         }
         let darkTheme = ReaderTheme(dark: true)
-        try expect(rgb((sidebar as! ColorView).color) == "23262B", "dark sidebar matches the Windows graphite panel")
-        try expect(rgb(darkTheme.editor) == "30343A" && rgb(darkTheme.text) == "E8E2D8", "dark text and editor tokens match Windows")
+        try expect(rgb((sidebar as! ColorView).color) == "34363B", "classic dark sidebar uses the brighter graphite panel")
+        try expect(rgb(darkTheme.editor) == "3C3C3C" && rgb(darkTheme.text) == "E8E2D8", "classic dark editor uses neutral grey with existing text")
         reader.toggleTheme(nil)
         root.layoutSubtreeIfNeeded()
         try expect(rgb((sidebar as! ColorView).color) == "EFEAE2", "light sidebar matches the Windows light panel")

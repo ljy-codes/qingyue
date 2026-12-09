@@ -5,6 +5,8 @@ export LC_ALL=C LANG=C LC_CTYPE=C
 
 reader_script_dir="$(cd "$(dirname "$0")" && pwd)"
 reader_project_dir="$(cd "$reader_script_dir/.." && pwd)"
+export TMPDIR="$reader_project_dir/build/tmp"
+mkdir -p "$TMPDIR"
 reader_product_root="$(cd "$reader_project_dir/.." && pwd)/交付产品"
 reader_info_plist="$reader_project_dir/Resources/Info.plist"
 reader_expected_arch="${QINGYUE_EXPECTED_ARCH:-universal}"
@@ -76,7 +78,7 @@ esac
 /usr/bin/codesign --verify --deep --strict "$reader_app_dir" || fail "应用签名校验失败"
 (cd "$reader_product_dir" && /usr/bin/shasum -a 256 -c SHA256SUMS.txt) || fail "SHA256 校验失败"
 
-reader_unpack_dir="$(mktemp -d "${TMPDIR:-/tmp}/qingyue-artifact.XXXXXX")"
+reader_unpack_dir="$(mktemp -d "$TMPDIR/qingyue-artifact.XXXXXX")"
 trap 'rm -rf "$reader_unpack_dir"' EXIT
 /usr/bin/ditto -x -k "$reader_zip" "$reader_unpack_dir" || fail "ZIP 无法解包"
 reader_unpacked_app="$reader_unpack_dir/轻阅-macOS-$reader_version/轻阅.app"

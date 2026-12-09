@@ -1,0 +1,19 @@
+RUN completed progress across home, scrolling, tabs and restart
+RUN relocation with active source tab
+RUN relocation with background source tab
+RUN dirty relocation with blocked none
+RUN dirty relocation with blocked ReadingList.json
+RUN dirty relocation with blocked Annotations.json
+RUN dirty relocation with blocked Bookmarks.json
+RUN dirty relocation with blocked Session.json
+RUN relocation conflict with clean-tab
+RUN relocation conflict with dirty-tab
+RUN relocation conflict with symlink-tab
+RUN relocation conflict with reading-record
+RUN dangling source alias with a real-path tab
+RUN duplicate source alias records are rejected
+RUN retargeted source alias cannot migrate unrelated metadata
+RUN coordinator typography restoration: still
+RUN coordinator typography restoration: loom
+RUN coordinator typography restoration: ink
+ReadingHomeStateTests: 246 checks passed

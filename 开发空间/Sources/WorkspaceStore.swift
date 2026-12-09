@@ -33,6 +33,14 @@ struct WorkspaceLoadResult {
     let entries: [WorkspaceLoadedEntry]
     let activeID: UUID?
     let warnings: [String]
+    let requestedActiveID: UUID?
+    let activeWasInvalidated: Bool
+
+    init(entries: [WorkspaceLoadedEntry], activeID: UUID?, warnings: [String],
+         requestedActiveID: UUID? = nil, activeWasInvalidated: Bool = false) {
+        self.entries = entries; self.activeID = activeID; self.warnings = warnings
+        self.requestedActiveID = requestedActiveID; self.activeWasInvalidated = activeWasInvalidated
+    }
 }
 
 /// Session metadata and unsaved text have separate lifetimes. All encoding and
@@ -105,9 +113,9 @@ final class WorkspaceStore {
         }
     }
 
-    func load(completion: @escaping (WorkspaceLoadResult) -> Void) {
+    func load(invalidatedPaths: Set<String> = [], completion: @escaping (WorkspaceLoadResult) -> Void) {
         queue.async {
-            let result = self.performLoad()
+            let result = self.performLoad(invalidatedPaths: invalidatedPaths)
             DispatchQueue.main.async { completion(result) }
         }
     }
@@ -225,7 +233,7 @@ final class WorkspaceStore {
         return WorkspaceSaveResult(savedAt: Date(), errors: errors)
     }
 
-    private func performLoad() -> WorkspaceLoadResult {
+    private func performLoad(invalidatedPaths: Set<String>) -> WorkspaceLoadResult {
         var warnings: [String] = []
         var session = WorkspaceSession(entries: [], activeID: nil)
         let fm = FileManager.default
@@ -252,7 +260,12 @@ final class WorkspaceStore {
         var remappedIDs: [UUID: UUID] = [:]
         var handledIDs = Set<UUID>()
         var loadedDraftBytes = 0
-        func append(_ file: TextFile, entry: WorkspaceEntry, draft: URL?) {
+        let invalidated = Set(invalidatedPaths.map { URL(fileURLWithPath: $0).standardizedFileURL.path })
+        func append(_ file: TextFile, entry originalEntry: WorkspaceEntry, draft: URL?) {
+            var entry = originalEntry
+            if let path = entry.path, invalidated.contains(URL(fileURLWithPath: path).standardizedFileURL.path) {
+                entry.sourceAnchor = 0; entry.selectionLocation = 0; entry.selectionLength = 0
+            }
             let pathKey = file.url.map(Self.canonicalPath)
             if let key = pathKey, let index = pathIndexes[key] {
                 let existing = loaded[index]
@@ -330,7 +343,11 @@ final class WorkspaceStore {
             }
             if let path = entry.path {
                 do { append(try TextFile.open(URL(fileURLWithPath: path)), entry: entry, draft: nil) }
-                catch { warnings.append("未能重新打开 \(URL(fileURLWithPath: path).lastPathComponent)：\(error.localizedDescription)") }
+                catch {
+                    if !Self.isMissingFileError(error) {
+                        warnings.append("未能重新打开 \(URL(fileURLWithPath: path).lastPathComponent)：\(error.localizedDescription)")
+                    }
+                }
             }
         }
         for url in allDraftURLs {
@@ -342,7 +359,9 @@ final class WorkspaceStore {
                                        kindRaw: "plain", recoverDraft: true)
             if !file.isDirty, let path = file.url {
                 do { append(try TextFile.open(path), entry: entry, draft: url) }
-                catch { warnings.append("未能打开草稿对应文件：\(error.localizedDescription)") }
+                catch {
+                    if !Self.isMissingFileError(error) { warnings.append("未能打开草稿对应文件：\(error.localizedDescription)") }
+                }
             } else { append(file, entry: entry, draft: url) }
         }
         if !hadSessionFile, allDraftURLs.isEmpty, fm.fileExists(atPath: legacyURL.path) {
@@ -367,8 +386,20 @@ final class WorkspaceStore {
         while let id = requestedActive, visitedActive.insert(id).inserted, let remapped = remappedIDs[id], remapped != id {
             requestedActive = remapped
         }
-        let active = requestedActive.flatMap { id in loaded.contains(where: { $0.entry.id == id }) ? id : nil } ?? loaded.first?.entry.id
-        return WorkspaceLoadResult(entries: loaded, activeID: active, warnings: warnings)
+        // The coordinator owns recency ordering. A missing requested active
+        // document must not silently turn the first tab into the newest choice.
+        let active = requestedActive.flatMap { id in loaded.contains(where: { $0.entry.id == id }) ? id : nil }
+        return WorkspaceLoadResult(entries: loaded, activeID: active, warnings: warnings,
+                                   requestedActiveID: session.activeID,
+                                   activeWasInvalidated: session.activeID != nil && active == nil)
+    }
+
+    private static func isMissingFileError(_ error: Error) -> Bool {
+        let value = error as NSError
+        if value.domain == NSPOSIXErrorDomain { return value.code == Int(ENOENT) || value.code == Int(ENOTDIR) }
+        if value.domain == NSCocoaErrorDomain,
+           value.code == NSFileNoSuchFileError || value.code == NSFileReadNoSuchFileError { return true }
+        return (value.userInfo[NSUnderlyingErrorKey] as? Error).map(isMissingFileError) ?? false
     }
 
     private static func validateSession(_ session: WorkspaceSession) throws {

@@ -13,3 +13,8 @@
 开发空间/Windows/**/artifacts/
 开发空间/Windows/.tmp/
 .dotnet-home/
+
+# Local user documents, connection notes and recovery archives are not source.
+/自我测试.txt
+/交接-轻阅Windows旗舰版.md
+/本机备份/

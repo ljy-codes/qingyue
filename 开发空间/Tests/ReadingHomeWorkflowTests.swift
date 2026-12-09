@@ -140,7 +140,7 @@ struct ReadingHomeWorkflowTests {
         coordinator.showHome()
         coordinator.relocate(original, to: movedURL)
         let moved = try require(coordinator.reader.homeReadings.first { $0.path == movedURL.path }, "relocation updates the shared reading-list path")
-        try expect(moved.id == original.id && moved.pinned == original.pinned && moved.progress == 0.67 && moved.sourceAnchor == 23, "relocation preserves identity, pinning, whole progress and source anchor")
+        try expect(moved.id == original.id && moved.pinned == original.pinned && moved.progress == 0.67 && moved.sourceAnchor == 0 && moved.lastLine == 1, "relocation preserves identity, pinning and progress while resetting the reading anchor")
         try expect(!coordinator.reader.homeReadings.contains { $0.path == originalURL.path }, "relocation removes the obsolete path without duplicating metadata")
         let updatedAnnotation = try require(coordinator.reader.homeAnnotations.first { $0.id == annotation.id }, "relocation retains the original annotation identity")
         try expect(updatedAnnotation.path == movedURL.path && updatedAnnotation.sourceStart == 23 && updatedAnnotation.note == annotation.note, "annotation source path migrates without losing its anchor or note")

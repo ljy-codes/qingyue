@@ -10,9 +10,9 @@ struct AppearanceParityTests {
         NSApp.setActivationPolicy(.prohibited)
         let dark = ReaderTheme(dark: true), light = ReaderTheme(dark: false)
         let expectedDark: [(NSColor, UInt32)] = [
-            (dark.window, 0x191B1F), (dark.panel, 0x23262B), (dark.main, 0x24354A), (dark.editor, 0x30343A),
+            (dark.window, 0x2B2D31), (dark.panel, 0x34363B), (dark.panel2, 0x383B40), (dark.main, 0x33353A), (dark.editor, 0x3C3C3C),
             (dark.text, 0xE8E2D8), (dark.muted, 0xBEB8AE), (dark.border, 0x4B4D52),
-            (dark.accent, 0x4F86F7), (dark.selection, 0x355A91), (dark.hover, 0x34383F),
+            (dark.accent, 0x4F86F7), (dark.selection, 0x355A91), (dark.hover, 0x3F4146),
             (dark.accentText, 0x8DC5FF), (dark.palette.key, 0x8DC5FF),
             (dark.palette.string, 0xFFD39A), (dark.palette.number, 0x82DFC9),
             (dark.palette.comment, 0xC3C9BF), (dark.unsaved, 0xFFC078), (dark.saved, 0x7BDEB3)
@@ -25,7 +25,7 @@ struct AppearanceParityTests {
             (light.palette.string, 0xA64A0A), (light.palette.number, 0x087563),
             (light.palette.comment, 0x5C6D59), (light.unsaved, 0xA95A00), (light.saved, 0x19764E)
         ]
-        for (color, hex) in expectedDark + expectedLight { expect(rgb(color) == hex, "Theme token follows Windows sRGB value \(String(hex, radix: 16))") }
+        for (color, hex) in expectedDark + expectedLight { expect(rgb(color) == hex, "Theme token follows confirmed sRGB value \(String(hex, radix: 16))") }
         expect(rgb(dark.tabSelected) == rgb(dark.panel) && rgb(light.tabSelected) == rgb(light.panel), "Selected tabs share the Windows panel background")
         expect(contrast(dark.text, dark.editor) >= 4.5, "Dark document foreground remains legible")
         expect(contrast(light.text, light.editor) >= 4.5, "Light document foreground remains legible")
@@ -77,6 +77,7 @@ struct AppearanceParityTests {
         themePopup.selectItem(at: paperIndex)
         _ = NSApp.sendAction(action, to: target, from: themePopup)
         expect(changedState?.themeID == .paper, "Settings theme changes propagate immediately")
+        try checkThemePreviews(preferences)
 
         var actions = 0
         let button = ActionButton("打开文件") { actions += 1 }
@@ -152,7 +153,77 @@ struct AppearanceParityTests {
             }
         }
         NSGraphicsContext.restoreGraphicsState()
-        let output = URL(fileURLWithPath: "/private/tmp/qingyue-appearance-preview.png")
+        let output = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("build/tests/qingyue-appearance-preview.png")
+        try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try bitmap.representation(using: .png, properties: [:])!.write(to: output)
+    }
+
+    private static func checkThemePreviews(_ preferences: PreferencesWindowController) throws {
+        guard let window = preferences.window, let content = window.contentView else { fatalError("Missing preferences") }
+        let panels = descendants(content).compactMap { $0 as? ThemePreviewPanel }
+        expect(panels.count == 2, "Both previews use the native browser-page container")
+        let reading = panels.first { $0.imageCard != nil }!
+        let editing = panels.first { $0.imageCard == nil }!
+        expect(reading.addressField.stringValue.hasPrefix("qingyue://reading/") && editing.addressField.stringValue.hasPrefix("qingyue://editing/"),
+               "Browser address bars identify the two preview modes")
+
+        for id in ReaderThemeID.allCases {
+            for dark in [false, true] {
+                var state = ReaderPreferencesState.defaults(dark: dark)
+                state.followSystem = false; state.themeID = id
+                preferences.update(state: state)
+                content.layoutSubtreeIfNeeded()
+                let theme = ReaderTheme(id: id, dark: dark)
+                for panel in panels {
+                    panel.layoutSubtreeIfNeeded()
+                    let text = panel.textView
+                    expect(text.textStorage!.length > 0 && text.frame.width > 0, "\(id) \(dark): preview text has a nonzero width and content")
+                    let used = text.layoutManager!.usedRect(for: text.textContainer!)
+                    expect(used.height > 0 && used.width > 0 && used.width <= text.frame.width,
+                           "\(id) \(dark): text layout produces visible, wrapped glyphs")
+                    expect(rgb(text.backgroundColor) == rgb(theme.editor) && rgb(panel.scrollView.backgroundColor) == rgb(theme.editor),
+                           "\(id) \(dark): preview body follows the selected theme instead of fixed dark gray")
+                    expect(rgb(panel.addressField.textColor!) == rgb(theme.muted), "\(id) \(dark): browser labels follow the theme")
+                    expect(panel.scrollView.hasVerticalScroller && panel.scrollView.contentSize.height > 0,
+                           "\(id) \(dark): each preview keeps its independent viewport")
+                }
+                expect(reading.textView.string.contains("在山中喝茶") && reading.textView.string.contains("阅读不是逃离"),
+                       "Reading preview contains a title, body and quote")
+                expect(reading.imageCard?.image?.isValid == true && reading.imageCard!.frame.height > 0,
+                       "Reading preview includes a real, scrollable rounded image")
+                expect(reading.imageCard!.frame.maxY <= reading.scrollView.contentSize.height,
+                       "Default-size reading sample shows the complete image card without scrolling")
+                expect(editing.textView.string.components(separatedBy: "\n").count >= 4, "Editing preview contains multiple lines of JSON")
+                let key = (editing.textView.string as NSString).range(of: "\"theme\"")
+                let keyColor = editing.textView.textStorage!.attribute(.foregroundColor, at: key.location, effectiveRange: nil) as! NSColor
+                expect(rgb(keyColor) == rgb(theme.palette.key), "\(id) \(dark): assigning preview content preserves JSON syntax colors")
+                if id == .classic {
+                    try savePreview(reading, name: dark ? "reading-preview-dark" : "reading-preview-light")
+                    try savePreview(editing, name: dark ? "editing-preview-dark" : "editing-preview-light")
+                }
+            }
+        }
+        var large = ReaderPreferencesState.defaults(dark: true)
+        large.followSystem = false; large.fontSize = 30
+        window.setContentSize(NSSize(width: 820, height: 620))
+        preferences.update(state: large)
+        content.layoutSubtreeIfNeeded()
+        for panel in panels { panel.layoutSubtreeIfNeeded() }
+        expect(reading.textView.frame.height > reading.scrollView.contentSize.height,
+               "Large reading type scrolls inside its preview in a small settings window")
+        expect(panels.allSatisfy { abs($0.frame.height - 240) < 1 && $0.frame.width > 200 },
+               "Small settings windows retain both preview frames without squeezing controls")
+    }
+
+    private static func savePreview(_ view: NSView, name: String) throws {
+        guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            throw NSError(domain: "AppearanceParityTests", code: 2)
+        }
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let output = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("build/tests/\(name).png")
+        try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
         try bitmap.representation(using: .png, properties: [:])!.write(to: output)
     }
 

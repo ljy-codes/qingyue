@@ -1,8 +1,17 @@
 # GitHub 与本地整理记录
 
-参考仓库：<https://github.com/ljy-codes/api-workbench>。
+项目仓库：[ljy-codes/qingyue](https://github.com/ljy-codes/qingyue)。
 
-## 当前Mac交付（2026-12-04）
+## 当前发布整理（2026-12-09）
+
+- 长期分支为 `main`、`mac`、`windows`。Mac 当前候选为 **0.6.7 / 构建 31**，准备发布到 [v0.6.7-macos](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-macos)，官方附件名 `qingyue-macos-universal-0.6.7.zip`。
+- 最终候选的 45 套全量回归正在执行，完成前标为**待核验**。各轮专项、原生截图、产物检查及最终状态见[构建 31 记录](Mac0.6.7构建31Tab两空格-2026-12-09.md)与[文档导航](README.md)，不把旧构建的通过记录当作最终候选结果。
+- Windows 分支公开提交 `2612b1d` 已有 [0.6.6 Release](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.6-windows)。本轮维护 Mac 及公共文档，未执行 Windows 构建、自动测试、安装或 GUI 验收；对齐要求见[公开交接](handoff/Windows公开交接.md)。
+- 本机保留源码、测试和必要文档，当前 app / ZIP / SHA256，一份 `本机备份/` 归档，以及原用户测试文件、原私有交接文档和真实运行数据。用户文件、私有交接、运行数据、备份归档与可重建 build 缓存不提交；具体落位见[本地文件说明](本地文件说明.md)。旧产品与 build 缓存在发布核验后按该规则整理。
+
+以下内容为原日期的历史记录，保留当时的分支名称、版本、测试范围与整理结果；不作为当前版本或当前平台状态。
+
+## 2026-12-04 历史 Mac 交付
 
 - 最新本地Mac为0.6.6/build24；默认启动进入浮光书房，首页复用阅读清单、工作区、摘录、设置和快速打开真实入口。
 - 本轮只生成本地 universal ZIP 和 SHA256，尚未创建 GitHub Release 或标签；0.6.4 Release 保留为历史下载入口。
@@ -35,9 +44,9 @@
 - `bash 开发空间/scripts/check-artifact.sh` 通过 Info.plist、架构、ad-hoc 签名、ICNS 1024px 槽位、ZIP 解包和 SHA256 校验。
 - 关闭语义、UUID tombstone、选区高亮性能、更新筛选和 Windows 交接契约见 [Mac 0.6.0 方案与验收](Mac0.6.0方案与验收.md) 与 [跨平台版本与功能对齐规则](跨平台版本与功能对齐规则.md)。
 
-## Windows 边界
+## Windows 历史边界（原 0.18.0 阶段）
 
-Windows 保留历史 `0.18.0` 线及既有 Release；本轮不修改 Windows 源码、版本、安装器或发布物。新文档自动保存、标签小 `×` 二次确认、正式保存清理草稿、同词弱高亮、复制和 Markdown 图展示等契约已写入 `main`，Windows 后续按[完整实现交接清单](Windows完整实现交接清单.md)独立实现和验收。
+此段记录旧 0.18.0 阶段的维护边界，当前 Windows 发布基线已是 0.6.6，见本页顶部。原阶段保留历史 `0.18.0` 线及既有 Release，当时未修改 Windows 源码、版本、安装器或发布物；新文档自动保存、标签小 `×` 二次确认、正式保存清理草稿、同词弱高亮、复制和 Markdown 图展示等契约写入 `main`，要求 Windows 按[完整实现交接清单](Windows完整实现交接清单.md)独立实现和验收。
 
 ## 历史追溯
 

@@ -18,6 +18,7 @@ struct ReadingHomeSnapshot {
     var documents: [String: ReadingHomeDocument] = [:]
     var theme = ReaderTheme(id: .classic, dark: true)
     var warnings: [String] = []
+    var unavailablePaths: Set<String> = []
 }
 
 /// Home owns presentation only. Live app snapshots come from the same stores as
@@ -86,6 +87,7 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
     private var heroMinimumHeight: NSLayoutConstraint!
     private var snapshot = ReadingHomeSnapshot()
     private var selectedPath: String?
+    private var selectionIsUserInitiated = false
     private var retainedWarnings: [String] = []
     private var localSaveFailure: String?
     private var statusMessage: String?
@@ -93,11 +95,11 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
     private(set) var rhythm = ReadingRhythm.still.rawValue
     private(set) var isFocused = false
     private var fallbackLoaded = false
-    private var selectedItem: ReadingListItem? { snapshot.items.first { $0.path == selectedPath } ?? sortedItems.first }
+    private var selectedItem: ReadingListItem? { snapshot.items.first { $0.path == selectedPath } }
     private var sortedItems: [ReadingListItem] {
         snapshot.items.sorted {
-            if $0.pinned != $1.pinned { return $0.pinned }
-            if $0.updatedAt != $1.updatedAt { return $0.updatedAt > $1.updatedAt }
+            let left = $0.lastOpenedAt ?? $0.updatedAt, right = $1.lastOpenedAt ?? $1.updatedAt
+            if left != right { return left > right }
             return $0.path.localizedStandardCompare($1.path) == .orderedAscending
         }
     }
@@ -129,8 +131,19 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
 
     func apply(snapshot: ReadingHomeSnapshot) {
         self.snapshot = snapshot
-        if selectedPath == nil || !snapshot.items.contains(where: { $0.path == selectedPath }) { selectedPath = sortedItems.first?.path }
+        if !selectionIsUserInitiated || !snapshot.items.contains(where: { $0.path == selectedPath }) {
+            selectionIsUserInitiated = false
+            selectedPath = sortedItems.first { isReadableFile($0.path) }?.path
+        }
         refreshContent()
+    }
+
+    /// A new reader activation supersedes an earlier deliberate home selection.
+    /// Plain snapshot refreshes keep a user's choice, including a missing item
+    /// whose relocation/removal controls they are currently using.
+    func followLatestReading() {
+        selectionIsUserInitiated = false
+        apply(snapshot: snapshot)
     }
 
     func reload() {
@@ -329,7 +342,10 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
         heroDocumentLabel.stringValue = item == nil ? "欢迎来到浮光书房" : "继续阅读"
         let document = item.flatMap { snapshot.documents[$0.path] }
         heroExcerpt.stringValue = document?.excerpt.isEmpty == false ? document!.excerpt : (item == nil ? "打开文档后，首页会显示你的阅读位置、整本进度和摘录。" : exists ? "从上次保存的位置继续阅读。" : "原文件已移动、删除，或暂时无法读取。阅读记录和摘录仍保留。")
-        heroStatus.stringValue = item == nil ? "还没有最近阅读记录" : !exists ? "文件不存在或无法读取 · 请重新定位，或移除这条记录" : item!.completed ? "整本已读完 · 可重新打开" : "整本进度 \(Int((item!.progress * 100).rounded()))% · 上次位置已保存"
+        if let item {
+            let position = item.lastLine.map { "上次读到第 \(max(1, $0)) 行" } ?? "上次位置已保存"
+            heroStatus.stringValue = !exists ? "文件不存在或无法读取 · 请重新定位，或移除这条记录" : (item.completed ? "整本已读完" : "整本进度 \(Int((item.progress * 100).rounded()))%") + " · " + position
+        } else { heroStatus.stringValue = "还没有可继续阅读的记录" }
         continueButton.isEnabled = item != nil && exists
         continueButton.title = item?.completed == true ? "重新打开" : "继续阅读"
         relocateButton.isHidden = item == nil || exists; removeButton.isHidden = item == nil || exists
@@ -358,8 +374,9 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
         for item in sortedItems.prefix(3) {
             let exists = isReadableFile(item.path)
             let button = action(URL(fileURLWithPath: item.path).lastPathComponent, id: "HomeRecent-" + item.id.uuidString) { [weak self] in
-                self?.selectedPath = item.path; self?.refreshContent()
-                if exists { self?.onOpenItem?(item) }
+                guard let self else { return }
+                self.selectedPath = item.path; self.selectionIsUserInitiated = true; self.refreshContent()
+                if self.isReadableFile(item.path) { self.onOpenItem?(item) }
             }
             button.toolTip = exists ? "整本 \(Int((item.progress * 100).rounded()))% · \(item.path)" : "文件不存在或无法读取；选择后可重新定位或移除记录"
             button.setAccessibilityLabel(button.title + (exists ? "，整本进度 \(Int((item.progress * 100).rounded()))%" : "，文件不存在或无法读取"))
@@ -417,7 +434,7 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
         recentSurface.isHidden = isFocused
         let paper = mode == "ink"
         let paragraph = NSMutableParagraphStyle(); paragraph.lineSpacing = paper ? 8 : 4
-        heroExcerpt.attributedStringValue = NSAttributedString(string: heroExcerpt.stringValue, attributes: [.font: NSFont(name: "Songti SC", size: paper ? 18 : 15) ?? NSFont.systemFont(ofSize: paper ? 18 : 15), .paragraphStyle: paragraph, .foregroundColor: stageTheme.text])
+        heroExcerpt.attributedStringValue = NSAttributedString(string: heroExcerpt.stringValue, attributes: [.font: NSFont(name: "Songti SC", size: paper ? 18 : 15) ?? NSFont.systemFont(ofSize: paper ? 18 : 15), .paragraphStyle: paragraph, .foregroundColor: snapshot.theme.text])
         heroMinimumHeight.constant = paper ? 322 : 294
         for (key, button) in rhythmButtons { button.state = key == mode ? .on : .off; button.fill = key == mode ? snapshot.theme.selection : snapshot.theme.panel; button.borderColor = key == mode ? snapshot.theme.accent : snapshot.theme.border; button.setAccessibilityValue(key == mode ? "已选中" : "未选中") }
         if persist {
@@ -426,21 +443,21 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
         }
     }
 
-    private var stageTheme: ReaderTheme { ReaderTheme(id: snapshot.theme.id, dark: true) }
     private func applyTheme() {
-        let theme = snapshot.theme, stage = stageTheme
+        let theme = snapshot.theme
         window?.appearance = NSAppearance(named: theme.dark ? .darkAqua : .aqua)
         root.color = theme.window
         for surface in [recentSurface, quotesSurface, rhythmSurface, chaptersSurface] { surface.color = theme.panel; surface.borderColor = theme.border }
-        hero.color = stage.editor; hero.borderColor = stage.border
+        hero.color = theme.editor; hero.borderColor = theme.border
         for field in themeFields { field.textColor = theme.text }
         for field in mutedFields { field.textColor = theme.muted.readerEnsureContrast(against: theme.panel, target: 4.5) }
-        for field in heroFields { field.textColor = stage.text }
+        for field in heroFields { field.textColor = theme.text }
         for button in otherButtons { style(button, theme: theme) }
-        for button in heroButtons { style(button, theme: stage) }
+        for button in heroButtons { style(button, theme: theme) }
         for (index, button) in railButtons.enumerated() { button.fill = index == 0 ? theme.accent : .clear; button.ink = index == 0 ? theme.accentForeground : theme.muted; button.borderColor = .clear }
-        continueButton.fill = NSColor(hex: 0x61C7B5); continueButton.ink = NSColor(hex: 0x09201D); continueButton.borderColor = .clear
-        progress.ink = stage.text; progress.accent = NSColor(hex: 0x61C7B5); progress.track = stage.panel.readerMixed(with: stage.text, fraction: 0.14)
+        continueButton.fill = theme.accent; continueButton.ink = theme.accentForeground; continueButton.borderColor = .clear
+        continueButton.hoverFill = theme.accent.readerMixed(with: theme.accentForeground.readerRelativeLuminance > 0.5 ? .black : .white, fraction: 0.10)
+        progress.ink = theme.text; progress.accent = theme.accent; progress.track = theme.panel.readerMixed(with: theme.text, fraction: 0.14)
         footer.textColor = localSaveFailure == nil && retainedWarnings.isEmpty && snapshot.warnings.isEmpty ? theme.muted : theme.unsaved.readerEnsureContrast(against: theme.window, target: 4.5)
     }
     private func style(_ button: ActionButton, theme: ReaderTheme) { button.fill = theme.button; button.ink = theme.text; button.hoverFill = theme.hover; button.borderColor = theme.border; button.cornerRadius = 9 }
@@ -455,17 +472,19 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
     }
     private func toggleAppearance() {
         if let onToggleAppearance { onToggleAppearance(); reload() }
-        else { snapshot.theme = ReaderTheme(id: snapshot.theme.id, dark: !snapshot.theme.dark); applyTheme() }
+        else { snapshot.theme = ReaderTheme(id: snapshot.theme.id, dark: !snapshot.theme.dark); refreshContent() }
     }
     private func continueReading() {
         guard let item = selectedItem else { onOpenFile?(); return }
-        guard isReadableFile(item.path) else { heroStatus.stringValue = "文件不存在或无法读取 · 请重新定位，或移除这条记录"; return }
+        selectionIsUserInitiated = true
+        guard isReadableFile(item.path) else { refreshContent(); return }
         onOpenItem?(item)
     }
     private func openLocation(path: String, sourceAnchor: Int) {
+        selectedPath = path; selectionIsUserInitiated = true
         guard isReadableFile(path) else {
-            selectedPath = path
-            heroStatus.stringValue = "来源文件不存在或无法读取：\(URL(fileURLWithPath: path).lastPathComponent)"
+            refreshContent()
+            if selectedItem == nil { reportStatus("来源文件不存在或无法读取：\(URL(fileURLWithPath: path).lastPathComponent)") }
             return
         }
         if let onOpenLocation { onOpenLocation(path, sourceAnchor) }
@@ -477,16 +496,15 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
         let panel = NSOpenPanel(); panel.canChooseDirectories = false; panel.allowsMultipleSelection = false; panel.message = "选择“\(URL(fileURLWithPath: item.path).lastPathComponent)”的新位置"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            _ = try fallbackStore.upsert(path: url.path, pinned: item.pinned, completed: item.completed, progress: item.progress, sourceAnchor: item.sourceAnchor)
-            _ = fallbackStore.remove(path: item.path)
-            try fallbackStore.save(); localSaveFailure = nil; selectedPath = url.path; reload()
+            try fallbackStore.relocate(path: item.path, to: url.path)
+            try fallbackStore.save(); localSaveFailure = nil; selectedPath = url.path; selectionIsUserInitiated = true; reload()
         } catch { localSaveFailure = "重新定位保存失败：\(error.localizedDescription)"; refreshContent() }
     }
     private func removeSelected() {
         guard let item = selectedItem else { return }
         if let onRemoveItem { onRemoveItem(item); return }
         _ = fallbackStore.remove(path: item.path)
-        do { try fallbackStore.save(); localSaveFailure = nil; selectedPath = nil; reload() }
+        do { try fallbackStore.save(); localSaveFailure = nil; selectedPath = nil; selectionIsUserInitiated = false; reload() }
         catch { localSaveFailure = "移除记录保存失败，修改仍保留：\(error.localizedDescription)"; refreshContent() }
     }
     private func retrySave() {
@@ -500,7 +518,11 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
         if path.hasPrefix(temporary + "/") || path.hasPrefix("/tmp/") || path.hasPrefix("/private/tmp/") || folder.isEmpty { return "本机文档" }
         return "本机文档 · " + folder
     }
-    private func isReadableFile(_ path: String) -> Bool { var directory: ObjCBool = false; return FileManager.default.fileExists(atPath: path, isDirectory: &directory) && !directory.boolValue && FileManager.default.isReadableFile(atPath: path) }
+    private func isReadableFile(_ path: String) -> Bool {
+        guard !snapshot.unavailablePaths.contains(path) else { return false }
+        var directory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &directory) && !directory.boolValue && FileManager.default.isReadableFile(atPath: path)
+    }
 
     private func label(_ string: String, size: CGFloat, weight: NSFont.Weight = .regular, muted: Bool = false, hero: Bool = false) -> NSTextField {
         let field = NSTextField(wrappingLabelWithString: string); field.font = .systemFont(ofSize: size, weight: weight)

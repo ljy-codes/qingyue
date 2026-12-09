@@ -8,6 +8,8 @@ export LC_ALL=C LANG=C LC_CTYPE=C
 
 reader_script_dir="$(cd "$(dirname "$0")" && pwd)"
 reader_project_dir="$(cd "$reader_script_dir/.." && pwd)"
+export TMPDIR="$reader_project_dir/build/tmp"
+mkdir -p "$TMPDIR"
 reader_product_root="$(cd "$reader_project_dir/.." && pwd)/交付产品"
 reader_build_dir="$reader_project_dir/build"
 reader_info_plist="$reader_project_dir/Resources/Info.plist"

@@ -61,7 +61,7 @@ final class ThemeCardButton: NSButton {
         setAccessibilityLabel(themeID.label)
         setAccessibilityHelp(themeID.detail)
         toolTip = themeID.detail
-        heightAnchor.constraint(equalToConstant: 78).isActive = true
+        heightAnchor.constraint(equalToConstant: 86).isActive = true
         widthAnchor.constraint(equalToConstant: 176).isActive = true
     }
     required init?(coder: NSCoder) { fatalError("init(coder:)") }
@@ -96,75 +96,162 @@ final class ThemeCardButton: NSButton {
         NSAttributedString(string: themeID.label, attributes: [
             .font: NSFont.systemFont(ofSize: 12.5, weight: .medium),
             .foregroundColor: theme.text
-        ]).draw(at: NSPoint(x: 12, y: 26))
+        ]).draw(at: NSPoint(x: 12, y: 32))
+        let detailStyle = NSMutableParagraphStyle()
+        detailStyle.lineBreakMode = .byWordWrapping
         NSAttributedString(string: themeID.detail, attributes: [
-            .font: NSFont.systemFont(ofSize: 10.5),
-            .foregroundColor: theme.muted
-        ]).draw(at: NSPoint(x: 12, y: 10))
+            .font: NSFont.systemFont(ofSize: 9.5),
+            .foregroundColor: theme.muted,
+            .paragraphStyle: detailStyle
+        ]).draw(in: NSRect(x: 12, y: 5, width: bounds.width - 24, height: 26))
     }
 }
 
-private final class ThemePreviewPanel: NSView {
-    let textView = NSTextView()
-    private let scrollView = NSScrollView()
+final class ThemePreviewPanel: NSView {
+    let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 320, height: 140))
+    let scrollView = NSScrollView()
+    let addressField: NSTextField
+    let imageCard: NSImageView?
     private let titleField: NSTextField
     private var theme = ReaderTheme(id: .classic, dark: false)
+    private let browserHeight: CGFloat = 62
+    private var layingOutText = false
+    override var isFlipped: Bool { true }
 
-    init(title: String) {
+    init(title: String, address: String, showsImage: Bool = false) {
         titleField = preferencesLabel(title, size: 11)
+        addressField = preferencesLabel(address, size: 10)
+        imageCard = showsImage ? NSImageView() : nil
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
+        wantsLayer = true
+        layer?.cornerRadius = 12
+        layer?.masksToBounds = true
+        layer?.borderWidth = 1
+        setAccessibilityLabel(title)
         addSubview(titleField)
+        addSubview(addressField)
+        addressField.setAccessibilityLabel(title + "地址栏")
+        addressField.lineBreakMode = .byTruncatingTail
+        titleField.lineBreakMode = .byTruncatingTail
         textView.isEditable = false
         textView.isSelectable = true
-        textView.setAccessibilityLabel(title + "预览")
-        textView.drawsBackground = false
-        textView.textContainerInset = NSSize(width: 4, height: 4)
+        textView.setAccessibilityLabel(title + "正文")
+        textView.drawsBackground = true
+        textView.textContainerInset = NSSize(width: 14, height: 10)
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
         textView.autoresizingMask = [.width]
         textView.minSize = NSSize(width: 0, height: 0)
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.textContainer?.widthTracksTextView = true
-        textView.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
-        textView.translatesAutoresizingMaskIntoConstraints = false
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        textView.textContainer?.containerSize = NSSize(width: 292, height: CGFloat.greatestFiniteMagnitude)
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.scrollerStyle = .overlay
-        scrollView.drawsBackground = false
+        scrollView.drawsBackground = true
         scrollView.borderType = .noBorder
         scrollView.documentView = textView
-        scrollView.setAccessibilityLabel(title + "预览滚动区域")
+        scrollView.setAccessibilityLabel(title + "滚动区域")
         addSubview(scrollView)
-        titleField.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            titleField.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
-            titleField.topAnchor.constraint(equalTo: topAnchor, constant: 10),
-            scrollView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
-            scrollView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
-            scrollView.topAnchor.constraint(equalTo: titleField.bottomAnchor, constant: 6),
-            scrollView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10)
-        ])
-        // Keep a useful viewport in the settings window while allowing long
-        // samples and large fonts to scroll inside each preview independently.
-        heightAnchor.constraint(greaterThanOrEqualToConstant: 190).isActive = true
+        if let imageCard = imageCard {
+            imageCard.imageScaling = .scaleAxesIndependently
+            imageCard.wantsLayer = true
+            imageCard.layer?.cornerRadius = 9
+            imageCard.layer?.masksToBounds = true
+            imageCard.setAccessibilityLabel("阅读预览圆角图片")
+            textView.addSubview(imageCard)
+        }
+        // The preview owns a fixed viewport. Large type and narrow settings
+        // windows scroll inside it instead of compressing neighboring controls.
+        heightAnchor.constraint(equalToConstant: 240).isActive = true
     }
     required init?(coder: NSCoder) { fatalError("init(coder:)") }
 
     func update(theme: ReaderTheme, attributed: NSAttributedString) {
         self.theme = theme
         textView.textStorage?.setAttributedString(attributed)
-        textView.backgroundColor = .clear
-        textView.textColor = theme.text
+        // Setting NSTextView.textColor here would erase JSON syntax colors.
+        textView.backgroundColor = theme.editor
+        textView.selectedTextAttributes = [.backgroundColor: theme.selection, .foregroundColor: theme.text]
+        textView.linkTextAttributes = [.foregroundColor: theme.accentText]
+        scrollView.backgroundColor = theme.editor
         titleField.textColor = theme.muted
+        addressField.textColor = theme.muted
+        imageCard?.image = Self.sampleImage(theme: theme)
+        layer?.borderColor = theme.border.cgColor
+        needsLayout = true
         needsDisplay = true
     }
 
+    override func layout() {
+        super.layout()
+        guard !layingOutText else { return }
+        layingOutText = true
+        defer { layingOutText = false }
+        titleField.frame = NSRect(x: 57, y: 8, width: max(1, bounds.width - 74), height: 17)
+        addressField.frame = NSRect(x: 17, y: 36, width: max(1, bounds.width - 34), height: 16)
+        scrollView.frame = NSRect(x: 1, y: browserHeight, width: max(1, bounds.width - 2),
+                                  height: max(1, bounds.height - browserHeight - 1))
+        scrollView.tile()
+        guard let container = textView.textContainer, let manager = textView.layoutManager else { return }
+        let width = max(1, scrollView.contentSize.width)
+        textView.setFrameSize(NSSize(width: width, height: max(1, scrollView.contentSize.height)))
+        container.containerSize = NSSize(width: max(1, width - textView.textContainerInset.width * 2),
+                                         height: CGFloat.greatestFiniteMagnitude)
+        manager.ensureLayout(for: container)
+        let textBottom = ceil(manager.usedRect(for: container).maxY) + textView.textContainerInset.height
+        let cardHeight: CGFloat = imageCard == nil ? 0 : 48
+        imageCard?.frame = NSRect(x: 14, y: textBottom + 8, width: max(1, width - 28), height: cardHeight)
+        let contentHeight = textBottom + (imageCard == nil ? 10 : cardHeight + 22)
+        textView.setFrameSize(NSSize(width: width, height: max(scrollView.contentSize.height, contentHeight)))
+    }
+
     override func draw(_ dirtyRect: NSRect) {
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 10, yRadius: 10)
-        theme.editor.setFill(); path.fill()
-        theme.border.setStroke(); path.lineWidth = 1; path.stroke()
+        theme.panel.setFill(); bounds.fill()
+        for index in 0..<3 {
+            theme.muted.withAlphaComponent(0.55).setFill()
+            NSBezierPath(ovalIn: NSRect(x: 12 + CGFloat(index) * 12, y: 12, width: 7, height: 7)).fill()
+        }
+        let tab = NSBezierPath(roundedRect: NSRect(x: 52, y: 5, width: min(210, max(1, bounds.width - 66)), height: 25),
+                               xRadius: 6, yRadius: 6)
+        theme.panel2.setFill(); tab.fill()
+        theme.border.setStroke(); tab.lineWidth = 0.75; tab.stroke()
+        let address = NSBezierPath(roundedRect: NSRect(x: 10, y: 31, width: max(1, bounds.width - 20), height: 26),
+                                   xRadius: 6, yRadius: 6)
+        theme.window.setFill(); address.fill()
+        theme.border.setStroke(); address.lineWidth = 0.75; address.stroke()
+        let divider = NSBezierPath()
+        divider.move(to: NSPoint(x: 1, y: browserHeight - 0.5))
+        divider.line(to: NSPoint(x: bounds.width - 1, y: browserHeight - 0.5))
+        theme.border.setStroke(); divider.lineWidth = 1; divider.stroke()
+    }
+
+    /// A bundled, offline sample illustration. It is presentation-only and
+    /// never reads a user's document or downloads an image for the preview.
+    private static func sampleImage(theme: ReaderTheme) -> NSImage {
+        let size = NSSize(width: 640, height: 100)
+        let image = NSImage(size: size)
+        image.lockFocus()
+        NSGradient(starting: theme.main, ending: theme.accent.readerMixed(with: theme.editor, fraction: 0.65))?
+            .draw(in: NSRect(origin: .zero, size: size), angle: 0)
+        theme.palette.number.withAlphaComponent(0.85).setFill()
+        NSBezierPath(ovalIn: NSRect(x: 490, y: 43, width: 42, height: 42)).fill()
+        for (index, offset) in [CGFloat(0), CGFloat(36)].enumerated() {
+            let ridge = NSBezierPath()
+            ridge.move(to: NSPoint(x: 0, y: 0))
+            ridge.line(to: NSPoint(x: 0, y: 20 + offset))
+            ridge.curve(to: NSPoint(x: 640, y: 18 + offset),
+                        controlPoint1: NSPoint(x: 190, y: 125 - offset),
+                        controlPoint2: NSPoint(x: 330, y: -50 + offset))
+            ridge.line(to: NSPoint(x: 640, y: 0)); ridge.close()
+            theme.editor.withAlphaComponent(index == 0 ? 0.85 : 0.45).setFill(); ridge.fill()
+        }
+        NSAttributedString(string: "山间留白", attributes: [.font: NSFont.systemFont(ofSize: 13),
+                           .foregroundColor: theme.text.readerEnsureContrast(against: theme.editor, target: 4.5)])
+            .draw(at: NSPoint(x: 18, y: 15))
+        image.unlockFocus()
+        return image
     }
 }
 
@@ -172,8 +259,8 @@ final class PreferencesWindowController: NSWindowController {
     var onChange: ((ReaderPreferencesState) -> Void)?
     private var state: ReaderPreferencesState
     private var themeCards: [ThemeCardButton] = []
-    private let readingPreview = ThemePreviewPanel(title: "阅读模式")
-    private let codePreview = ThemePreviewPanel(title: "编辑模式")
+    private let readingPreview = ThemePreviewPanel(title: "阅读模式预览", address: "qingyue://reading/山中札记.md", showsImage: true)
+    private let codePreview = ThemePreviewPanel(title: "编辑模式预览", address: "qingyue://editing/theme.json")
     private let lineNumbersCheck = NSButton(checkboxWithTitle: "显示行号", target: nil, action: nil)
     private let wrappingCheck = NSButton(checkboxWithTitle: "自动换行", target: nil, action: nil)
     private let followSystemCheck = NSButton(checkboxWithTitle: "外观跟随系统", target: nil, action: nil)
@@ -235,7 +322,7 @@ final class PreferencesWindowController: NSWindowController {
 
         let heading = NSStackView(views: [
             { let f = NSTextField(labelWithString: "外观主题"); f.font = .systemFont(ofSize: 19, weight: .semibold); return f }(),
-            preferencesLabel("设置会立即应用到主窗口；阅读与编辑共用 token，但分别预览。", size: 11.5)
+            preferencesLabel("设置会立即应用到主窗口；下方分别预览阅读排版与编辑效果。", size: 11.5)
         ])
         heading.orientation = .vertical
         heading.alignment = .leading
@@ -337,6 +424,7 @@ final class PreferencesWindowController: NSWindowController {
     private func refreshUI() {
         let theme = ReaderTheme(id: state.themeID, dark: effectiveDark)
         window?.appearance = NSAppearance(named: effectiveDark ? .darkAqua : .aqua)
+        window?.backgroundColor = theme.window
         for card in themeCards { card.update(dark: effectiveDark, selected: card.themeID == state.themeID) }
         lineNumbersCheck.state = state.showLineNumbers ? .on : .off
         wrappingCheck.state = state.wrapping ? .on : .off
@@ -351,12 +439,20 @@ final class PreferencesWindowController: NSWindowController {
         paragraphPopup.selectItem(at: state.readingParagraphSpacing < 1 ? 0 : state.readingParagraphSpacing < 10 ? 1 : state.readingParagraphSpacing > 18 ? 3 : 2)
         widthPopup.selectItem(at: state.readingWidth > 1000 ? 3 : (state.readingWidth < 600 ? 0 : (state.readingWidth > 750 ? 2 : 1)))
 
-        let sample = "# 在山中喝茶\n\n清晨的雾还没有散，窗外的竹叶被风轻轻翻动。\n\n> 阅读不是逃离，而是把注意力还给当下。\n"
+        let sample = "# 在山中喝茶\n清晨的雾还未散，竹叶在窗外轻轻翻动。\n> 阅读不是逃离，而是把注意力还给当下。"
+        // A miniature page keeps the three sample blocks and image in view at
+        // the default size; larger type still scrolls inside this same frame.
         let reading = ReadingDocument.build(text: sample, kind: .markdown, palette: theme.palette,
                                             fontSize: max(13, state.fontSize), readingFontName: state.readingFontName,
-                                            lineSpacing: state.readingLineSpacing,
-                                            paragraphSpacing: state.readingParagraphSpacing)
-        readingPreview.update(theme: theme, attributed: reading.attributedText)
+                                            lineSpacing: state.readingLineSpacing * 0.5,
+                                            paragraphSpacing: state.readingParagraphSpacing * 0.35)
+        let readingSample = NSMutableAttributedString(attributedString: reading.attributedText)
+        // The renderer terminates blocks with LF. A miniature page needs no
+        // empty trailing paragraph between its final quote and image card.
+        if readingSample.string.hasSuffix("\n") {
+            readingSample.deleteCharacters(in: NSRange(location: readingSample.length - 1, length: 1))
+        }
+        readingPreview.update(theme: theme, attributed: readingSample)
 
         let accentHex = String(format: "%06X", ReaderThemeCatalog.definition(for: state.themeID, dark: effectiveDark).accent)
         let code = "{\n  \"theme\": \"\(state.themeID.label)\",\n  \"accent\": \"#\(accentHex)\",\n  \"reading\": true\n}\n"

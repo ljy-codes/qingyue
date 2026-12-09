@@ -70,8 +70,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func showHome(_ sender: Any?) { ensureCoordinator().showHome() }
     @objc private func commandPalette(_ sender: Any?) { ensureCoordinator().quickOpen() }
     @objc func about(_ sender: Any?) {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.6.6"
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "27"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.6.7"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "31"
         NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "轻阅旗舰版", .applicationVersion: version + " · Mac 构建 " + build, .credits: NSAttributedString(string: "轻量、本机、原生。\nTXT · JSON · YAML · Markdown · 配置文件")])
     }
     private func buildMenus(reader: ReaderWindow) {

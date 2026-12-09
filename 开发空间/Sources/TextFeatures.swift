@@ -1,6 +1,20 @@
 import AppKit
 import Foundation
 
+/// Display literal tabs on a two-space grid without rewriting source bytes.
+/// Kept with the shared text renderer so standalone editor/rendering tools use
+/// the same geometry without depending on application windows.
+enum ReaderTabLayout {
+    static let columns = 2
+
+    static func paragraphStyle(font: NSFont, copying base: NSParagraphStyle = .default) -> NSMutableParagraphStyle {
+        let style = base.mutableCopy() as! NSMutableParagraphStyle
+        style.tabStops = []
+        style.defaultTabInterval = max(1, (" " as NSString).size(withAttributes: [.font: font]).width * CGFloat(columns))
+        return style
+    }
+}
+
 /// Local SVG diagrams are parsed into an allowlisted tree and serialized again
 /// before AppKit decodes them. No browser, CSS engine, external files or scripts.
 private enum MarkdownSVGRenderer {

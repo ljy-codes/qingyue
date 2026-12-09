@@ -42,6 +42,7 @@ final class ReaderTab {
 
 final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelegate, NSSearchFieldDelegate, NSMenuItemValidation, NSSplitViewDelegate {
     var onDocumentActivated: (() -> Void)?
+    var onReadingSelection: (() -> Void)?
     var onDocumentOpenFailure: ((Error) -> Bool)?
     var onHomeStateChange: (() -> Void)?
     var onReturnHome: (() -> Void)?
@@ -104,6 +105,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     private var layingOutPanes = false
     private var splitFraction: CGFloat = 0.5
     private var presentationGeneration = 0
+    private var formattingGeneration = 0
     private var splitTask: DispatchWorkItem?
     private var searchReturnOffset: Int?
     private var contextualOffset = 0
@@ -200,6 +202,8 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     private var bookmarkStore: BookmarkStore!
     private var readingListSaveTask: DispatchWorkItem?
     private var relocationNeedsSave = false
+    private var suppressedReadingPaths = Set<String>()
+    private var unavailableReadingPaths = Set<String>()
     private var workspaceRoot: URL?
     private var pendingFileOffsets: [String: Int] = [:]
     private var pendingHomePaths = Set<String>()
@@ -497,6 +501,20 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         if reading { return NSFont(name: readingFontName, size: fontSize + 1) ?? .systemFont(ofSize: fontSize + 1) }
         return .monospacedSystemFont(ofSize: fontSize, weight: .regular)
     }
+    private func applyEditorTabLayout() {
+        guard !editor.hasMarkedText() else { return }
+        let wasChanging = changing; changing = true
+        defer { changing = wasChanging }
+        let font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
+        let style = ReaderTabLayout.paragraphStyle(font: font)
+        editor.defaultParagraphStyle = style
+        if let storage = editor.textStorage, storage.length > 0 {
+            storage.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: storage.length))
+        }
+        var attributes = editor.typingAttributes
+        attributes[.paragraphStyle] = style
+        editor.typingAttributes = attributes
+    }
     private func applyTheme() {
         if followSystemAppearance { dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
         window?.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -541,7 +559,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             for tab in tabs {
                 let id = tab.file.id
                 let b = DraggableTabButton(tab.file.title) { [weak self] in
-                    if let self = self, let i = self.tabs.firstIndex(where: { $0.file.id == id }) { self.selectTab(i) }
+                    if let self = self, let i = self.tabs.firstIndex(where: { $0.file.id == id }) { self.selectTab(i, userInitiated: true) }
                 }
                 b.doubleClickHandler = { [weak self] in self?.renameDocument(id: id) }
                 b.tabID = id; b.controlHeight = 42; b.cornerRadius = 0; b.borderColor = .clear
@@ -619,7 +637,15 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             let manager = fieldUndo ?? active?.undo
             return action == #selector(undoEdit(_:)) ? manager?.canUndo == true : manager?.canRedo == true
         }
+        if action == #selector(formatDocument(_:)) { return active != nil && !reading && !shuttingDown }
         if action == #selector(formatJSON(_:)) { return active?.kind == .json && !reading }
+        let markdownEdits: Set<Selector> = [
+            #selector(insertMarkdownTableRow(_:)), #selector(deleteMarkdownTableRow(_:)),
+            #selector(insertMarkdownTableColumn(_:)), #selector(deleteMarkdownTableColumn(_:)),
+            #selector(alignMarkdownTableLeft(_:)), #selector(alignMarkdownTableCenter(_:)), #selector(alignMarkdownTableRight(_:)),
+            #selector(toggleMarkdownTask(_:)), #selector(pasteMarkdownTable(_:)), #selector(insertMarkdownImage(_:))
+        ]
+        if markdownEdits.contains(action) { return active?.kind == .markdown && !reading }
         if action == #selector(copyCurrentPath(_:)) || action == #selector(revealCurrentFile(_:)) || action == #selector(reloadDocument(_:)) || action == #selector(reopenEncoding(_:)) { return active?.file.url != nil }
         if action == #selector(selectNumberedTab(_:)) { return !tabs.isEmpty && (item.tag == 8 || item.tag < tabs.count) }
         if action == #selector(moveCurrentTabLeft(_:)) { return current > 0 }
@@ -630,7 +656,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     @objc private func renameContextTab(_ item: NSMenuItem) { if let id = item.representedObject as? UUID { renameDocument(id: id) } }
     private func renameDocument(id: UUID) {
         guard !restoringWorkspace, modalDepth == 0, let i = tabs.firstIndex(where: { $0.file.id == id }) else { return }
-        selectTab(i); stashCurrent()
+        selectTab(i, userInitiated: true); stashCurrent()
         let tab = tabs[i], file = tab.file
         let oldPath = file.url?.path
         let a = NSAlert(); a.messageText = "重命名"
@@ -746,8 +772,22 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         preferenceDefaults.set(positions, forKey: "positions")
     }
     private func restorePosition(_ tab: ReaderTab) {
-        guard let path = tab.file.url?.path,
-              let p = (preferenceDefaults.dictionary(forKey: "positions") as? [String: [Double]])?[path], p.count >= 5,
+        guard let path = tab.file.url?.path else { return }
+        do {
+            if try readingListStore.reconcileIdentity(path: path) || readingListStore.invalidatedPaths.contains(path) {
+                tab.sourceAnchor = 0; tab.selection = NSRange(location: 0, length: 0)
+                tab.hasWorkspacePosition = true
+                pendingFileOffsets[path] = 0
+                return
+            }
+        } catch { updateStatus("文件身份无法读取 · \(error.localizedDescription)") }
+        if let item = readingListStore.item(for: path) {
+            tab.sourceAnchor = min(item.sourceAnchor, tab.file.text.utf16.count)
+            tab.selection = NSRange(location: tab.sourceAnchor, length: 0)
+            tab.hasWorkspacePosition = true
+            return
+        }
+        guard let p = (preferenceDefaults.dictionary(forKey: "positions") as? [String: [Double]])?[path], p.count >= 5,
               p.allSatisfy({ $0.isFinite && $0 >= 0 && $0 < 100_000_000 }) else { return }
         tab.selection = NSRange(location: Int(p[0]), length: Int(p[1]))
         tab.scroll = NSPoint(x: p[2], y: p[3]); tab.readingScroll = NSPoint(x: 0, y: p[4])
@@ -856,7 +896,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             if changedBookmarks > 0 { try bookmarkStore.save() }
             if changedAnnotations > 0 { let result = annotationStore.save(); if !result.errors.isEmpty { updateStatus(result.errors.joined(separator: "；")) } }
             if let oldPath, let entry = readingListStore.item(for: oldPath) {
-                _ = try readingListStore.upsert(path: path, pinned: entry.pinned, completed: entry.completed, progress: entry.progress, sourceAnchor: entry.sourceAnchor)
+                _ = try readingListStore.upsert(path: path, pinned: entry.pinned, completed: entry.completed, progress: entry.progress, sourceAnchor: entry.sourceAnchor, lastLine: entry.lastLine, lastOpenedAt: entry.lastOpenedAt ?? entry.updatedAt)
                 _ = readingListStore.remove(path: oldPath); try readingListStore.save()
             }
         } catch { updateStatus("文件已保存，阅读记录迁移失败 · \(error.localizedDescription)") }
@@ -883,13 +923,21 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             let resolved = url.resolvingSymlinksInPath().standardizedFileURL
             if let i = tabs.firstIndex(where: { $0.file.url?.resolvingSymlinksInPath().standardizedFileURL == resolved }) {
                 let requestPath = url.standardizedFileURL.path
+                if let path = tabs[i].file.url?.path {
+                    do {
+                        if try readingListStore.reconcileIdentity(path: path) || readingListStore.invalidatedPaths.contains(path) {
+                            tabs[i].sourceAnchor = 0; tabs[i].selection = NSRange(location: 0, length: 0)
+                            pendingFileOffsets[path] = 0; pendingFileOffsets[requestPath] = 0
+                        }
+                    } catch { updateStatus("文件身份无法读取 · \(error.localizedDescription)") }
+                }
                 if let actualPath = tabs[i].file.url?.standardizedFileURL.path, actualPath != requestPath,
                    let offset = pendingFileOffsets.removeValue(forKey: requestPath) { pendingFileOffsets[actualPath] = offset }
                 if pendingHomePaths.remove(url.standardizedFileURL.path) != nil {
                     stashCurrent()
                     prepareHomeOpening(tabs[i])
-                    selectTab(i, stash: false)
-                } else { selectTab(i) }
+                    selectTab(i, stash: false, userInitiated: true)
+                } else { selectTab(i, userInitiated: true) }
                 onDocumentActivated?(); continue
             }
             guard openingPaths.insert(resolved.path).inserted else { continue }
@@ -932,10 +980,11 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
                                     guard self.openPathRevisions[identityPath, default: 0] == pathRevision else { progress.finish(); return }
                                     self.stashCurrent()
                                     if self.tabs.count == 1, let initial = self.tabs.first, initial.file.url == nil, initial.file.text.isEmpty, initial.file.suggestedName == nil || initial.automaticallyNamed { self.tabs.removeAll() }
+                                    self.unavailableReadingPaths.remove(url.standardizedFileURL.path)
                                     let tab = ReaderTab(file); tab.recoverDraft = !self.excludedDraftPaths.contains(url.standardizedFileURL.path); self.restorePosition(tab)
                                     if self.pendingHomePaths.remove(url.standardizedFileURL.path) != nil { self.prepareHomeOpening(tab) }
                                     progress.stage("正在排版…")
-                                    self.tabs.append(tab); self.selectTab(self.tabs.count - 1, stash: false); self.remember(url); self.scheduleRecovery()
+                                    self.tabs.append(tab); self.selectTab(self.tabs.count - 1, stash: false, userInitiated: true); self.remember(url); self.scheduleRecovery()
                                     self.onDocumentActivated?()
                                     if self.window?.isVisible == false { self.showWindow(nil) }
                                     progress.finish()
@@ -943,6 +992,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
                                 }
                             }
                         case .failure(let error):
+                            self.unavailableReadingPaths.insert(url.standardizedFileURL.path)
                             progress.finish()
                             self.pendingHomePaths.remove(url.standardizedFileURL.path)
                             self.pendingFileOffsets.removeValue(forKey: url.standardizedFileURL.path)
@@ -963,11 +1013,14 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         tab.isReading = reading
         if !restoringLocation { tab.sourceAnchor = currentSourceOffset() }
         rememberPosition(tab)
+        updateReadingListProgress()
     }
-    private func selectTab(_ index: Int, stash: Bool = true) {
+    private func selectTab(_ index: Int, stash: Bool = true, userInitiated: Bool = false) {
         guard modalDepth == 0 else { return }
         guard tabs.indices.contains(index) else { return }
+        formattingGeneration += 1
         if stash { stashCurrent() }
+        changing = true
         for button in [keepExternalButton!, acceptExternalButton!, recheckExternalButton!] { button.isHidden = true }
         for (i, tab) in tabs.enumerated() where i != index { tab.releasePresentation() }
         installedPresentation = nil
@@ -977,12 +1030,12 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         guard let tab = active else { changing = false; return }
         reading = tab.isReading
         editor.tabUndo = tab.undo
-        editor.string = tab.file.text; editor.font = editorFont()
+        editor.string = tab.file.text; editor.font = editorFont(); applyEditorTabLayout()
         editor.setSelectedRange(NSRange(location: min(tab.selection.location, (editor.string as NSString).length), length: min(tab.selection.length, max(0, (editor.string as NSString).length - tab.selection.location))))
         kindPopup.selectItem(at: tab.automaticKind ? 0 : (TextKind.allCases.firstIndex(of: tab.kind) ?? 0) + 1)
         codecPopup.selectItem(at: TextCodec.allCases.firstIndex(of: tab.file.codec) ?? 0)
         endingPopup.selectItem(at: [.lf, .crlf, .cr, .mixed].firstIndex(of: tab.file.lineEnding) ?? 0)
-        ruler.updateLines(editor.string); changing = false
+        ruler.updateLines(editor.string)
         updateWrap(); refreshTabs(); updateStatus(); scheduleHighlight()
         updateModeControls()
         if let path = tab.file.url?.standardizedFileURL.path, let pending = pendingFileOffsets[path] {
@@ -1003,7 +1056,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             // context toolbar. Reapply the source anchor after that layout so
             // the first line cannot sit underneath the toolbar on launch.
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.active?.file.id == tab.file.id else { return }
+                guard let self, self.active?.file.id == tab.file.id, tab.sourceAnchor == anchor else { return }
                 self.window?.contentView?.layoutSubtreeIfNeeded()
                 self.updateContextToolbar()
                 self.layoutDocumentPanes()
@@ -1016,6 +1069,13 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             if !reading { editor.setSelectedRange(NSRange(location: min(max(0, offset), editor.string.utf16.count), length: 0)) }
         }
         window?.makeFirstResponder(reading ? preview : editor)
+        changing = false
+        if userInitiated {
+            do { try recordReadingPosition(explicitSelection: true) }
+            catch { updateStatus("阅读记录保存失败 · \(error.localizedDescription)") }
+            if let path = tab.file.url?.path { readingListStore.acknowledgeInvalidation(path: path) }
+            onReadingSelection?()
+        }
         scheduleRecovery(); checkExternalFile(tab)
     }
     @objc func saveDocument(_ sender: Any?) { _ = saveCurrent() }
@@ -1046,6 +1106,8 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             let oldPath = tab.file.url?.path
             try tab.file.save(to: destination, allowOverwrite: overwrite)
             migrateReadingMetadata(tab, oldPath: oldPath)
+            if let path = tab.file.url?.path { try readingListStore.refreshIdentityAfterSave(path: path) }
+            try recordReadingPosition(explicitSelection: oldPath == nil)
             refreshAutomaticKind(tab)
             if !tab.recoverDraft, let path = tab.file.url?.path { var excluded = excludedDraftPaths; excluded.insert(path); excludedDraftPaths = excluded }
             if let url = tab.file.url { remember(url) }
@@ -1062,7 +1124,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             tab.file.lineEnding = result == .alertFirstButtonReturn ? .lf : .crlf
             endingPopup.selectItem(at: result == .alertFirstButtonReturn ? 0 : 1)
             // Keep the Save As destination selected earlier.
-            do { try tab.file.save(to: destination, allowOverwrite: overwrite); refreshAutomaticKind(tab); refreshTabs(); updateStatus("已保存"); writeRecoveryAndWait(); return true }
+            do { let oldPath = tab.file.url?.path; try tab.file.save(to: destination, allowOverwrite: overwrite); migrateReadingMetadata(tab, oldPath: oldPath); if let path = tab.file.url?.path { try readingListStore.refreshIdentityAfterSave(path: path) }; try recordReadingPosition(explicitSelection: oldPath == nil); refreshAutomaticKind(tab); refreshTabs(); updateStatus("已保存"); writeRecoveryAndWait(); return true }
             catch { showError(error); return false }
         } catch { showError(error); return false }
     }
@@ -1140,8 +1202,9 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             } else { return false }
         }
         tabs[index].releasePresentation()
-        changing = true; tabs.remove(at: index); changing = false
+        changing = true; tabs.remove(at: index)
         installedPresentation = nil; preview.textStorage?.setAttributedString(NSAttributedString(string: ""))
+        changing = false
         if tabs.isEmpty { current = 0; refreshTabs(); if !closeBatch { window?.performClose(nil) } }
         else { selectTab(min(index, tabs.count - 1), stash: false) }
         writeRecovery()
@@ -1149,6 +1212,8 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     }
     private func confirmDocumentsClosure(allowKeep: Bool = false, skipUntitled: Bool = false) -> (confirmed: Bool, discarded: Set<UUID>) {
         stashCurrent()
+        let selectedID = active?.file.id
+        defer { if let index = tabs.firstIndex(where: { $0.file.id == selectedID }) { selectTab(index) } }
         var discarded = Set<UUID>()
         for index in tabs.indices where tabs[index].file.isDirty && (!tabs[index].file.text.isEmpty || tabs[index].file.url != nil || tabs[index].file.suggestedName != nil && !tabs[index].automaticallyNamed) {
             selectTab(index)
@@ -1174,6 +1239,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         if restoringWorkspace { updateStatus("正在恢复上次会话，请稍候再退出"); return false }
         let outcome = confirmDocumentsClosure(allowKeep: true, skipUntitled: recoveryEnabled)
         guard outcome.confirmed else { return false }
+        do { try homeRecordCurrentReading() } catch { updateStatus("阅读清单保存失败 · \(error.localizedDescription)"); return false }
         recoveryTask?.cancel()
         if !tabs.isEmpty {
             stashCurrent()
@@ -1192,7 +1258,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         // separate Quit command still runs the full save/keep-draft/abandon flow.
         let outcome = confirmDocumentsClosure(skipUntitled: recoveryEnabled)
         guard outcome.confirmed else { return false }
-        stashCurrent()
+        do { try homeRecordCurrentReading() } catch { updateStatus("阅读清单保存失败 · \(error.localizedDescription)"); return false }
         recoveryTask?.cancel(); searchTask?.cancel(); searchCancellation?.cancel(); searchCancellation = nil; searchVersion += 1
         // A window close is a lifecycle boundary. Complete the write before
         // AppKit hides the window so an immediate process exit cannot lose the
@@ -1210,10 +1276,10 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         if tabs.isEmpty && createsInitialDocument { newDocument(nil) }
         super.showWindow(sender)
     }
-    @objc func nextTab(_ sender: Any?) { if !tabs.isEmpty { selectTab((current + 1) % tabs.count) } }
-    @objc func previousTab(_ sender: Any?) { if !tabs.isEmpty { selectTab((current + tabs.count - 1) % tabs.count) } }
+    @objc func nextTab(_ sender: Any?) { if !tabs.isEmpty { selectTab((current + 1) % tabs.count, userInitiated: true) } }
+    @objc func previousTab(_ sender: Any?) { if !tabs.isEmpty { selectTab((current + tabs.count - 1) % tabs.count, userInitiated: true) } }
     @objc func selectNumberedTab(_ sender: NSMenuItem) {
-        if !tabs.isEmpty { selectTab(sender.tag == 8 ? tabs.count - 1 : min(sender.tag, tabs.count - 1)) }
+        if !tabs.isEmpty { selectTab(sender.tag == 8 ? tabs.count - 1 : min(sender.tag, tabs.count - 1), userInitiated: true) }
     }
     private func contextIndex(_ item: NSMenuItem) -> Int? { guard let id = item.representedObject as? UUID else { return nil }; return tabs.firstIndex { $0.file.id == id } }
     @objc private func closeContextTab(_ item: NSMenuItem) { if let i = contextIndex(item) { closeTab(i) } }
@@ -1261,6 +1327,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     func textDidChange(_ notification: Notification) {
         guard !changing, !reading, let tab = active else { return }
         tab.file.text = editor.string
+        applyEditorTabLayout()
         tab.releasePresentation()
         if !tab.splitPreview { installedPresentation = nil; preview.textStorage?.setAttributedString(NSAttributedString(string: "")) }
         scheduleSplitRender()
@@ -1280,23 +1347,51 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     func textViewDidChangeSelection(_ notification: Notification) {
         guard !changing else { return }
         updateStatus(); scheduleSelectionHighlight()
+        guard !restoringLocation, !restoringWorkspace, notification.object as? NSTextView === displayedTextView,
+              let tab = active else { return }
+        let offset = min(displayedTextView.selectedRange().location, displayedTextView.string.utf16.count)
+        tab.sourceAnchor = reading ? (tab.rendered?.sourceRange(forDisplayOffset: offset).location ?? offset) : offset
+        updateReadingListProgress()
+        scheduleRecovery()
     }
     @objc private func scrolled() {
         ruler.needsDisplay = true
-        if !restoringLocation && liveResizeAnchor == nil { active?.sourceAnchor = currentSourceOffset() }
-        if reading { updateStatus(); highlightOutline(); updateReadingListProgress() }
-        if !restoringLocation && liveResizeAnchor == nil { scheduleRecovery() }
+        guard !changing, !restoringLocation, !restoringWorkspace, liveResizeAnchor == nil else { return }
+        active?.sourceAnchor = currentSourceOffset()
+        if reading { updateStatus(); highlightOutline() }
+        updateReadingListProgress(); scheduleRecovery()
+    }
+    private func sourceLine(at offset: Int) -> Int {
+        var low = 0, high = ruler.starts.count
+        while low < high {
+            let middle = (low + high) / 2
+            if ruler.starts[middle] <= offset { low = middle + 1 } else { high = middle }
+        }
+        return max(1, low)
+    }
+    private func recordReadingPosition(explicitSelection: Bool = false) throws {
+        guard !restoringWorkspace, !changing, let tab = active, let path = tab.file.url?.path else { return }
+        if explicitSelection { suppressedReadingPaths.remove(path) }
+        guard !suppressedReadingPaths.contains(path), explicitSelection || readingListStore.item(for: path) != nil else { return }
+        let anchor = min(max(0, tab.sourceAnchor), tab.file.text.utf16.count)
+        let progress = min(1, max(0, Double(anchor) / Double(max(1, tab.file.text.utf16.count))))
+        let line = sourceLine(at: anchor)
+        if !explicitSelection, let previous = readingListStore.item(for: path),
+           previous.sourceAnchor == anchor, previous.lastLine == line,
+           previous.progress == (previous.completed ? 1 : progress) { return }
+        _ = try readingListStore.upsert(path: path, progress: progress, sourceAnchor: anchor,
+                                       lastLine: line, lastOpenedAt: explicitSelection ? Date() : nil)
     }
     private func updateReadingListProgress() {
-        guard let path = active?.file.url?.path, readingListStore.item(for: path) != nil else { return }
-        let length = max(1, active?.file.text.utf16.count ?? 1)
-        let progress = min(1, max(0, Double(currentSourceOffset()) / Double(length)))
-        do { _ = try readingListStore.upsert(path: path, progress: progress, sourceAnchor: currentSourceOffset()) } catch { return }
+        guard !restoringWorkspace, !changing, !restoringLocation else { return }
+        do { try recordReadingPosition() } catch { updateStatus("阅读清单更新失败 · \(error.localizedDescription)"); return }
         readingListSaveTask?.cancel()
         let task = DispatchWorkItem { [weak self] in
-            do { try self?.readingListStore.save() } catch { self?.updateStatus("阅读清单写入失败 · \(error.localizedDescription)") }
+            guard let self else { return }
+            do { try self.readingListStore.save(); self.onHomeStateChange?() }
+            catch { self.updateStatus("阅读清单写入失败 · \(error.localizedDescription)") }
         }
-        readingListSaveTask = task; DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: task)
+        readingListSaveTask = task; DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: task)
     }
     private func cancelFind() { if searchVisible { hideFind() } else if focused { toggleFocus(nil) } }
     func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
@@ -1325,7 +1420,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         } else { statusRight.stringValue = "行 \(line)，列 \(column)" }
         statusLeft.stringValue = message ?? "\(file.isDirty ? "未保存" : "已保存") · \(file.url?.path ?? "新建本机文本")"
         statusLeft.toolTip = file.url?.path
-        formatButton.isEnabled = active != nil && !restoringWorkspace
+        formatButton.isEnabled = active != nil && !restoringWorkspace && !reading
     }
     private func scheduleHighlight() {
         highlightTask?.cancel(); generation += 1
@@ -1341,6 +1436,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
                 self.updateStatus("大文本模式 · 已暂停高亮与实时检查")
             }
             self.editor.typingAttributes = [.font: self.editorFont(), .foregroundColor: self.theme.text]
+            self.applyEditorTabLayout()
             self.changing = false
             self.paintSearchMatches()
         }
@@ -1383,6 +1479,8 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         updateMarkdownWritingState()
         returnPositionButton.isEnabled = active?.navigation.isEmpty == false
         formatButton.title = kind == .plain ? "整理 TXT" : "格式化"
+        formatButton.isHidden = reading
+        formatButton.isEnabled = active != nil && !restoringWorkspace && !reading
         presentationHint.stringValue = md ? (reading ? "Markdown 预览 · 需要修改时点击编辑原文" : active?.splitPreview == true ? "左侧编辑 · 右侧预览" : "Markdown 原文 · 可开启分屏编辑") : ""
         kindPopup.isHidden = false; codecPopup.isHidden = false; endingPopup.isHidden = false; statusLeft.isHidden = false
         replaceBar.isHidden = !replacementVisible
@@ -1426,7 +1524,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     private func changeFont(_ delta: CGFloat) {
         active?.sourceAnchor = currentSourceOffset()
         fontSize = min(30, max(10, fontSize + delta)); preferenceDefaults.set(Double(fontSize), forKey: "fontSize")
-        editor.font = editorFont(); scheduleHighlight(); if reading || active?.splitPreview == true { renderReading() }
+        editor.font = editorFont(); applyEditorTabLayout(); scheduleHighlight(); if reading || active?.splitPreview == true { renderReading() }
     }
     @objc func increaseFont(_ sender: Any?) { changeFont(1) }
     @objc func decreaseFont(_ sender: Any?) { changeFont(-1) }
@@ -1521,7 +1619,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     private func exportReadingBrief(asHTML: Bool) {
         guard let tab = active else { return }
         repairAnnotations(tab)
-        let rendered = tab.rendered ?? ReadingDocument.build(text: tab.file.text, kind: tab.kind, palette: theme.palette, fontSize: fontSize + 1, readingFontName: readingFontName, lineSpacing: readingLineSpacing, paragraphSpacing: readingParagraphSpacing)
+        let rendered = tab.rendered ?? ReadingDocument.build(text: tab.file.text, kind: tab.kind, palette: theme.palette, fontSize: tab.kind == .plain ? fontSize : fontSize + 1, readingFontName: readingFontName, lineSpacing: readingLineSpacing, paragraphSpacing: readingParagraphSpacing)
         let headings = rendered.headings.map { ReadingBriefHeading(title: $0.title, sourceStart: $0.sourceRange.location) }
         let annotations = annotationStore.forDocument(documentID: tab.file.id, path: tab.file.url?.path)
         let length = max(1, tab.file.text.utf16.count)
@@ -1582,7 +1680,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         rulerWidth.constant = reading || !showLineNumbers ? 0 : 48
         wrapButton.title = wrapping ? "自动换行 ✓" : "自动换行"
         window?.contentView?.layoutSubtreeIfNeeded()
-        editor.font = editorFont()
+        editor.font = editorFont(); applyEditorTabLayout()
         updateWrap()
         applyTheme()
         if reading || active?.splitPreview == true {
@@ -1607,10 +1705,11 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         guard let tab = active else { return }
         let anchor = currentSourceOffset()
         pendingFind = nil
+        formattingGeneration += 1
         stashCurrent(); reading.toggle(); tab.isReading = reading; tab.sourceAnchor = anchor
         updateModeControls()
         if reading || active?.splitPreview == true { renderReading() }
-        else { tab.releasePresentation(); installedPresentation = nil; preview.textStorage?.setAttributedString(NSAttributedString(string: "")); editor.font = editorFont(); updateWrap(); scheduleHighlight() }
+        else { tab.releasePresentation(); installedPresentation = nil; preview.textStorage?.setAttributedString(NSAttributedString(string: "")); editor.font = editorFont(); applyEditorTabLayout(); updateWrap(); scheduleHighlight() }
         scrollToSource(anchor); scheduleSearch(); scheduleSelectionHighlight()
         window?.makeFirstResponder(reading ? preview : editor); updateStatus()
     }
@@ -1665,9 +1764,11 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     private func updateReadingWidth() {
         guard reading || active?.splitPreview == true else { return }
         let available = max(100, previewScroll.contentSize.width)
-        let width = min(max(100, available - 48), readingWidth)
-        let margin = max(24, (available - width) / 2)
-        preview.textContainerInset = NSSize(width: margin, height: 26)
+        let literal = active?.kind == .plain
+        let width = literal ? max(100, available - editor.textContainerInset.width * 2)
+            : min(max(100, available - 48), readingWidth)
+        let margin = literal ? editor.textContainerInset.width : max(24, (available - width) / 2)
+        preview.textContainerInset = NSSize(width: margin, height: literal ? editor.textContainerInset.height : 26)
         preview.setFrameSize(NSSize(width: available, height: max(previewScroll.contentSize.height, preview.frame.height)))
         preview.textContainer?.widthTracksTextView = false
         preview.textContainer?.containerSize = NSSize(width: width, height: CGFloat.greatestFiniteMagnitude)
@@ -1705,7 +1806,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         let key = "\(tab.kind.rawValue)|\(fontSize)|\(readingFontName)|\(readingLineSpacing)|\(readingParagraphSpacing)|\(themeID.rawValue)|\(dark)|\(tab.file.url?.path ?? "")"
         if tab.renderKey != key || tab.rendered == nil {
             tab.mediaGeneration += 1; tab.mediaTask?.cancel(); tab.mediaTask = nil; tab.mediaNotices = []
-            tab.rendered = ReadingDocument.build(text: tab.file.text, kind: tab.kind, palette: theme.palette, fontSize: fontSize + 1, readingFontName: readingFontName, lineSpacing: readingLineSpacing, paragraphSpacing: readingParagraphSpacing)
+            tab.rendered = ReadingDocument.build(text: tab.file.text, kind: tab.kind, palette: theme.palette, fontSize: tab.kind == .plain ? fontSize : fontSize + 1, readingFontName: readingFontName, lineSpacing: readingLineSpacing, paragraphSpacing: readingParagraphSpacing)
             tab.renderKey = key
             if tab.kind == .markdown, let document = tab.rendered {
                 let diagrams = addSequenceDiagrams(document.attributedText, source: tab.file.text)
@@ -1715,9 +1816,11 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         guard let document = tab.rendered else { return }
         let presentationChanged = installedPresentation !== document.attributedText
         if presentationChanged {
+            let wasChanging = changing; changing = true
             preview.textStorage?.setAttributedString(document.attributedText); installedPresentation = document.attributedText
             updateReadingWidth()
             if reading { scrollToSource(anchor) }
+            changing = wasChanging
         } else { updateReadingWidth() }
         if tab.kind == .markdown, tab.mediaTask == nil {
             tab.mediaGeneration += 1; let mediaGeneration = tab.mediaGeneration
@@ -1727,9 +1830,11 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
                 tab.rendered = document.replacingPresentation(text)
                 if self.active === tab, tab.renderKey == key {
                     let position = self.currentSourceOffset()
+                    let wasChanging = self.changing; self.changing = true
                     self.preview.textStorage?.setAttributedString(text); self.updateReadingWidth()
                     self.installedPresentation = tab.rendered?.attributedText
-                    if self.reading { self.scrollToSource(position) }; self.scheduleSearch()
+                    if self.reading { self.scrollToSource(position) }
+                    self.changing = wasChanging; self.scheduleSearch()
                     if !tab.mediaNotices.isEmpty { self.updateStatus(tab.mediaNotices.joined(separator: "；")) }
                 }
             }
@@ -1745,6 +1850,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     }
     @objc private func kindChanged() {
         guard let tab = active else { return }
+        formattingGeneration += 1
         let index = kindPopup.indexOfSelectedItem
         tab.automaticKind = index == 0
         if index > 0 { tab.kind = TextKind.allCases[index - 1] }
@@ -2068,7 +2174,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     }
     @objc func showOutline(_ sender: Any?) {
         guard let tab = active else { return }
-        if tab.rendered == nil { tab.rendered = ReadingDocument.build(text: tab.file.text, kind: tab.kind, palette: theme.palette, fontSize: fontSize + 1, readingFontName: readingFontName, lineSpacing: readingLineSpacing, paragraphSpacing: readingParagraphSpacing) }
+        if tab.rendered == nil { tab.rendered = ReadingDocument.build(text: tab.file.text, kind: tab.kind, palette: theme.palette, fontSize: tab.kind == .plain ? fontSize : fontSize + 1, readingFontName: readingFontName, lineSpacing: readingLineSpacing, paragraphSpacing: readingParagraphSpacing) }
         let headings = tab.rendered?.headings ?? []
         guard !headings.isEmpty else { updateStatus("当前文档没有可识别的目录标题"); return }
         let menu = NSMenu()
@@ -2181,26 +2287,69 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     }
     private func restoreWorkspace() {
         restoringWorkspace = true; editor.isEditable = false; updateStatus("正在恢复上次会话…")
-        workspace.load { [weak self] result in
+        workspace.load(invalidatedPaths: readingListStore.invalidatedPaths) { [weak self] result in
             guard let self = self else { return }
             let loaded = result.entries.filter { self.restoreSessionEnabled || $0.file.isDirty }
             if !loaded.isEmpty {
                 self.tabs = loaded.map { loaded in
                     let tab = ReaderTab(loaded.file), entry = loaded.entry
+                    if let path = tab.file.url?.path { _ = try? self.readingListStore.reconcileIdentity(path: path) }
                     tab.isReading = entry.isReading; tab.sourceAnchor = max(0, min(entry.sourceAnchor, tab.file.text.utf16.count)); tab.hasWorkspacePosition = true
                     tab.selection = NSRange(location: max(0, entry.selectionLocation), length: max(0, entry.selectionLength))
+                    // The list is committed before the session at lifecycle
+                    // boundaries. In particular, a persisted replacement reset
+                    // must survive an interrupted/failed later Session write.
+                    if let path = tab.file.url?.path, let item = self.readingListStore.item(for: path) {
+                        tab.sourceAnchor = min(max(0, item.sourceAnchor), tab.file.text.utf16.count)
+                        if tab.selection.location != tab.sourceAnchor { tab.selection = NSRange(location: tab.sourceAnchor, length: 0) }
+                    }
+                    if let path = tab.file.url?.path, self.readingListStore.invalidatedPaths.contains(path) {
+                        tab.sourceAnchor = 0; tab.selection = NSRange(location: 0, length: 0)
+                    }
                     tab.automaticKind = entry.automaticKind
                     if !entry.automaticKind { tab.kind = TextKind(rawValue: entry.kindRaw) ?? tab.kind }
                     tab.recoverDraft = entry.recoverDraft && !(tab.file.url.map { self.excludedDraftPaths.contains($0.path) } ?? false)
                     return tab
                 }
-                self.current = loaded.firstIndex(where: { $0.entry.id == result.activeID }) ?? 0
+                if let index = loaded.firstIndex(where: { $0.entry.id == result.activeID }) { self.current = index }
+                else {
+                    let recent = self.readingListStore.items.sorted { ($0.lastOpenedAt ?? $0.updatedAt) > ($1.lastOpenedAt ?? $1.updatedAt) }
+                    self.current = recent.compactMap { item in self.tabs.firstIndex { $0.file.url?.path == item.path } }.first ?? 0
+                }
             }
             self.restoringWorkspace = false; self.editor.isEditable = true
             if self.tabs.isEmpty {
                 if self.createsInitialDocument { self.newDocument(nil) }
             } else { self.selectTab(min(self.current, self.tabs.count - 1), stash: false) }
-            self.restoreNotices = result.warnings
+            self.restoreNotices.append(contentsOf: result.warnings)
+            if self.restoreSessionEnabled, result.activeWasInvalidated, self.deferredOpenURLs.isEmpty {
+                for item in self.readingListStore.items.sorted(by: { ($0.lastOpenedAt ?? $0.updatedAt) > ($1.lastOpenedAt ?? $1.updatedAt) }) {
+                    guard FileManager.default.isReadableFile(atPath: item.path) else { continue }
+                    if let index = self.tabs.firstIndex(where: { $0.file.url?.path == item.path }) {
+                        self.selectTab(index, stash: false); break
+                    }
+                    do {
+                        let file = try TextFile.open(URL(fileURLWithPath: item.path))
+                        let tab = ReaderTab(file); self.restorePosition(tab); self.tabs.append(tab)
+                        self.selectTab(self.tabs.count - 1, stash: false); break
+                    } catch {
+                        self.unavailableReadingPaths.insert(item.path)
+                        self.restoreNotices.append("未能重新打开 \(URL(fileURLWithPath: item.path).lastPathComponent)：\(error.localizedDescription)")
+                    }
+                }
+            }
+            do { try self.homeRecordCurrentReading() }
+            catch { self.restoreNotices.append("阅读清单保存失败：\(error.localizedDescription)") }
+            // Every restored tab now owns a reset or validated source position.
+            // Reject queued legacy jumps before releasing its invalidation token.
+            var positions = self.preferenceDefaults.dictionary(forKey: "positions") as? [String: [Double]] ?? [:]
+            for tab in self.tabs {
+                guard let path = tab.file.url?.path, self.readingListStore.invalidatedPaths.contains(path) else { continue }
+                positions.removeValue(forKey: path)
+                if self.pendingFileOffsets[path] != nil { self.pendingFileOffsets[path] = 0 }
+                self.readingListStore.acknowledgeInvalidation(path: path)
+            }
+            self.preferenceDefaults.set(positions, forKey: "positions")
             if !result.warnings.isEmpty { self.updateStatus("部分会话未能恢复 · 文件菜单可查看详情") }
             else if !loaded.isEmpty { self.updateStatus("已恢复 \(loaded.count) 个标签") }
             let urls = self.deferredOpenURLs; self.deferredOpenURLs = []
@@ -2300,8 +2449,10 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         catch { showError(error) }
     }
     @objc func formatDocument(_ sender: Any?) {
-        guard let tab = active else { return }
+        guard !reading, !restoringWorkspace, !shuttingDown, modalDepth == 0, let tab = active else { return }
         stashCurrent()
+        formattingGeneration += 1
+        let token = formattingGeneration
         let source = tab.file.text, kind = tab.kind.rawValue, id = tab.file.id
         if source.utf16.count > 500_000 { updateStatus("格式化上限50万文本单元，请分段处理"); return }
         operation?.cancelOperation(); let progress = ReaderOperation(title: "格式化 / 整理文本", parent: window); operation = progress
@@ -2311,7 +2462,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             DispatchQueue.main.async {
                 guard let self = self else { progress.finish(); return }
                 progress.finish()
-                guard !progress.cancelled, self.active?.file.id == id, self.active?.file.text == source else { return }
+                guard !progress.cancelled, self.canApplyFormatting(id: id, source: source, kind: kind, token: token) else { return }
                 switch result {
                 case .failure(let error): self.showError(error)
                 case .success(let text):
@@ -2324,13 +2475,20 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
                         a.addButton(withTitle: "应用"); a.addButton(withTitle: "取消")
                         guard self.runDocumentModal({ a.runModal() }) == .alertFirstButtonReturn else { return }
                     }
-                    if self.reading { self.toggleReading(nil) }
+                    guard self.canApplyFormatting(id: id, source: source, kind: kind, token: token) else { return }
                     let range = NSRange(location: 0, length: self.editor.string.utf16.count)
                     self.editor.breakUndoCoalescing()
                     if self.editor.shouldChangeText(in: range, replacementString: text) { self.editor.replaceCharacters(in: range, with: text); self.editor.didChangeText(); self.editor.breakUndoCoalescing() }
                 }
             }
         }
+    }
+    private func canApplyFormatting(id: UUID, source: String, kind: String, token: Int) -> Bool {
+        guard !reading, !restoringWorkspace, !shuttingDown, modalDepth == 0,
+              formattingGeneration == token, let tab = active, tab.file.id == id, tab.kind.rawValue == kind,
+              !editor.hasMarkedText(), tab.file.text.utf8.elementsEqual(source.utf8),
+              editor.string.utf8.elementsEqual(source.utf8) else { return false }
+        return true
     }
     private func checkExternalFile(_ tab: ReaderTab) {
         guard !externalCheckRunning, !restoringWorkspace, modalDepth == 0, let url = tab.file.url else { return }
@@ -2358,14 +2516,17 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
                         }
                         self.stashCurrent()
                         let replacement = ReaderTab(updated); replacement.isReading = tab.isReading; replacement.splitPreview = tab.splitPreview
-                        replacement.sourceAnchor = TextAnchorMapper.map(oldText: oldText, newText: updated.text, oldAnchor: tab.sourceAnchor)
+                        let identityChanged = (try? self.readingListStore.reconcileIdentity(path: url.path)) ?? false
+                        replacement.sourceAnchor = identityChanged ? 0 : TextAnchorMapper.map(oldText: oldText, newText: updated.text, oldAnchor: tab.sourceAnchor)
                         let selectionStart = TextAnchorMapper.map(oldText: oldText, newText: updated.text, oldAnchor: tab.selection.location)
                         let selectionEnd = TextAnchorMapper.map(oldText: oldText, newText: updated.text,
                                                                  oldAnchor: tab.selection.location + tab.selection.length)
-                        replacement.selection = NSRange(location: selectionStart, length: max(0, selectionEnd - selectionStart))
+                        replacement.selection = identityChanged ? NSRange(location: 0, length: 0) : NSRange(location: selectionStart, length: max(0, selectionEnd - selectionStart))
                         replacement.hasWorkspacePosition = true; replacement.recoverDraft = tab.recoverDraft
                         replacement.automaticKind = tab.automaticKind; if !tab.automaticKind { replacement.kind = tab.kind }
-                        self.tabs[self.current] = replacement; self.selectTab(self.current, stash: false); self.updateStatus("已读取磁盘最新内容")
+                        self.tabs[self.current] = replacement; self.selectTab(self.current, stash: false)
+                        self.readingListStore.acknowledgeInvalidation(path: url.path)
+                        self.updateReadingListProgress(); self.updateStatus("已读取磁盘最新内容")
                     case .failure: self.updateStatus("磁盘文件暂不可读 · 窗口正文已保留，可重试")
                     }
                 }
@@ -2537,6 +2698,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
 extension ReaderWindow {
     var homeTheme: ReaderTheme { theme }
     var homeReadings: [ReadingListItem] { readingListStore.items }
+    var homeUnavailablePaths: Set<String> { unavailableReadingPaths }
     var homeHasPendingMetadata: Bool { readingListStore.hasUnsavedChanges || annotationStore.hasUnsavedChanges || relocationNeedsSave }
     var homeAnnotations: [DocumentAnnotation] { annotationStore.items }
     var homeOpenDocumentText: [String: String] {
@@ -2560,8 +2722,8 @@ extension ReaderWindow {
         if id.hasPrefix("tab:"), let index = tabs.firstIndex(where: { $0.file.id.uuidString == String(id.dropFirst(4)) }) {
             if isHomePresented?() == true, tabs[index].file.url != nil {
                 stashCurrent(); prepareHomeOpening(tabs[index])
-                selectTab(index, stash: false)
-            } else { selectTab(index) }
+                selectTab(index, stash: false, userInitiated: true)
+            } else { selectTab(index, userInitiated: true) }
             onDocumentActivated?()
         } else if id.hasPrefix("path:") { openURLs([URL(fileURLWithPath: String(id.dropFirst(5)))]) }
     }
@@ -2574,14 +2736,12 @@ extension ReaderWindow {
     func homeRecordCurrentReading() throws {
         guard !restoringWorkspace else { return }
         stashCurrent()
-        if let tab = active, let path = tab.file.url?.path {
-            let progress = min(1, max(0, Double(tab.sourceAnchor) / Double(max(1, tab.file.text.utf16.count))))
-            _ = try readingListStore.upsert(path: path, progress: progress, sourceAnchor: tab.sourceAnchor)
-        }
+        try recordReadingPosition()
         readingListSaveTask?.cancel()
         try readingListStore.save()
     }
     func homeRemoveReading(_ item: ReadingListItem) throws {
+        suppressedReadingPaths.insert(item.path)
         _ = readingListStore.remove(path: item.path)
         try readingListStore.save()
     }
@@ -2633,6 +2793,7 @@ extension ReaderWindow {
         stashCurrent()
         try sourceTabs.first?.file.relocate(to: url)
         try readingListStore.relocate(path: old, to: new)
+        for tab in sourceTabs { tab.sourceAnchor = 0; tab.selection = NSRange(location: 0, length: 0); tab.scroll = .zero; tab.readingScroll = .zero; tab.hasWorkspacePosition = true }
         let documentID = sourceTabs.first?.file.id
             ?? annotationStore.items.first(where: { $0.path == old })?.documentID
             ?? bookmarkStore.items.first(where: { $0.path == old })?.documentID ?? UUID()
@@ -2644,12 +2805,12 @@ extension ReaderWindow {
         var positions = preferenceDefaults.dictionary(forKey: "positions") as? [String: [Double]] ?? [:]
         let position = sourcePath.flatMap { positions[$0] } ?? positions[old]
         for path in oldPaths { positions.removeValue(forKey: path) }
-        if let position { positions[new] = position }
+        if position != nil { positions[new] = [0, 0, 0, 0, 0, 1, 0] }
         preferenceDefaults.set(positions, forKey: "positions")
         var excluded = excludedDraftPaths
         if !excluded.isDisjoint(with: oldPaths) { excluded.subtract(oldPaths); excluded.insert(new) }; excludedDraftPaths = excluded
         for path in oldPaths {
-            if let offset = pendingFileOffsets.removeValue(forKey: path) { pendingFileOffsets[new] = offset }
+            if pendingFileOffsets.removeValue(forKey: path) != nil { pendingFileOffsets[new] = 0 }
             if pendingHomePaths.remove(path) != nil { pendingHomePaths.insert(new) }
         }
         let invalidatedPaths = Set(oldPaths.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().standardizedFileURL.path })
@@ -2661,19 +2822,25 @@ extension ReaderWindow {
             installedPresentation = nil
             selectTab(current, stash: false)
         }
+        readingListStore.acknowledgeInvalidation(path: new)
         refreshTabs(); refreshRecent(); refreshRecentMenu()
         relocationNeedsSave = true
         try homeRetrySave()
     }
     func homeRetrySave() throws {
         var errors: [String] = []
-        do { try readingListStore.save() } catch { errors.append(error.localizedDescription) }
         errors += annotationStore.save().errors
-        if relocationNeedsSave {
+        let wasRelocating = relocationNeedsSave
+        if wasRelocating {
             do { try bookmarkStore.save() } catch { errors.append(error.localizedDescription) }
+            // Capturing the workspace stashes the current position. Commit the
+            // list only after that capture, so a successful retry leaves no
+            // newly dirtied reading metadata behind.
             errors += persistRecoveryAndWait().errors
-            relocationNeedsSave = !errors.isEmpty
         }
+        readingListSaveTask?.cancel()
+        do { try readingListStore.save() } catch { errors.append(error.localizedDescription) }
+        if wasRelocating { relocationNeedsSave = !errors.isEmpty }
         if !errors.isEmpty { throw NSError(domain: "Qingyue.Home", code: 3, userInfo: [NSLocalizedDescriptionKey: errors.joined(separator: "；")]) }
     }
     func homePresentPreferences(relativeTo parent: NSWindow?) {
@@ -2695,7 +2862,7 @@ extension ReaderWindow {
             guard let self else { return }
             if let path = annotation.path { self.homeOpenLocation(path: path, sourceAnchor: annotation.sourceStart) }
             else if let index = self.tabs.firstIndex(where: { $0.file.id == annotation.documentID }) {
-                self.selectTab(index); self.scrollToSource(annotation.sourceStart); self.onDocumentActivated?()
+                self.selectTab(index, userInitiated: true); self.scrollToSource(annotation.sourceStart); self.onDocumentActivated?()
             }
         }
         controller.onChange = { [weak self] in self?.onHomeStateChange?() }

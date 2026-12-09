@@ -88,7 +88,7 @@ struct MarkdownBreakTests {
         root.addSubview(view)
         if let bitmap = root.bitmapImageRepForCachingDisplay(in: root.bounds) {
             root.cacheDisplay(in: root.bounds, to: bitmap)
-            try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "/private/tmp/qingyue-br-table-preview.png"))
+            try bitmap.representation(using: .png, properties: [:])?.write(to: FileManager.default.temporaryDirectory.appendingPathComponent("qingyue-br-table-preview.png"))
         }
     }
     private static func expect(_ condition: @autoclosure () throws -> Bool, _ message: String) rethrows {

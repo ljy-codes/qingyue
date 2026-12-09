@@ -42,6 +42,12 @@ struct RichReadingTests {
         expect(html.contains("data:image/png;base64,") && !html.contains("src=\"file:"), "Export is self-contained and never refers to local paths")
         expect(html.contains("&lt;测试&gt;"), "HTML title is escaped")
         expect(html.contains("末尾内容"), "Trailing content survives rich export")
+        let tabCode = NSAttributedString(string: "a\tb", attributes: [NSAttributedString.Key("qingyue.blockKind"): "code"])
+        let tabHTML = String(data: try ReadingShare.exportHTML(tabCode), encoding: .utf8)!
+        expect(tabHTML.contains("tab-size:2"), "HTML export uses the application two-column Tab display policy")
+        expect(tabHTML.contains("a\tb"), "HTML export retains literal Tabs rather than silently rewriting content")
+        expect(ReadingShare.plainText(tabCode) == "a\tb", "Plain copy retains source Tab characters")
+
         expect(ReadingShare.plainText(loaded).contains("〔图片：中文图片〕"), "Plain text uses attachment alternate text")
         let tiny = loaded.attributedSubstring(from: NSRange(location: 0, length: 2))
         let tinyHTML = String(data: try ReadingShare.exportHTML(tiny), encoding: .utf8)!

@@ -25,7 +25,7 @@ struct CurrentSyncWorkflowTests {
         expect(preview.string.contains("正文 😀") && reader.retainedPresentationCountForTests == 1, "返回标签按需重建预览")
         if let view = window.contentView, let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
             view.cacheDisplay(in: view.bounds, to: bitmap)
-            try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "/private/tmp/qingyue-build8-layout.png"))
+            try bitmap.representation(using: .png, properties: [:])?.write(to: root.appendingPathComponent("qingyue-build8-layout.png"))
         }
         reader.toggleReading(nil)
         expect(reader.retainedPresentationCountForTests == 0 && preview.string.isEmpty, "离开预览释放模型与文本存储")
@@ -44,7 +44,7 @@ struct CurrentSyncWorkflowTests {
         expect(editor.string == text, "表格插行单次撤销恢复精确源码")
         reader.addCurrentToReadingList(nil)
         let list = ReadingListStore(root: root.appendingPathComponent("Support")); _ = list.load()
-        expect(list.items.count == 1 && list.items[0].pinned, "真实菜单动作把当前文件加入持久阅读清单")
+        expect(list.items.count == 4 && list.item(for: window.representedURL!.path)?.pinned == true && list.items.filter { $0.pinned }.count == 1, "打开记录自动保留，真实菜单动作只固定当前文件")
         reader.toggleBookmark(nil)
         let bookmarks = BookmarkStore(root: root.appendingPathComponent("Support")); _ = bookmarks.load()
         expect(bookmarks.items.count == 1, "真实书签动作保存当前位置")

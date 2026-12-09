@@ -372,18 +372,22 @@ struct ReadingHomeStateTests {
 
     private static func rhythmRestoration(_ base: URL, rhythm: ReadingRhythm) throws {
         let fixture = try Self.fixture(base, "rhythm-" + rhythm.rawValue, rhythm: rhythm)
+        // Prose typography belongs to Markdown. Literal TXT keeps source-editor
+        // geometry even while the homepage uses the paper reading rhythm.
+        let prose = fixture.root.appendingPathComponent("自有阅读节奏.md")
+        try Data("Reading rhythm fixture.\n\n这里验证 Markdown 的阅读字体、行距、段距与版心。\n".utf8).write(to: prose)
         try expect(fixture.coordinator.home.rhythm == rhythm.rawValue, "complete coordinator restores the selected homepage rhythm")
-        try open(fixture, fixture.old)
+        try open(fixture, prose, anchor: 0)
         try typography(fixture.reader, expected: rhythm.typography(in: fixture.defaults))
         let baseBefore = ReadingTypography.base(in: fixture.defaults)
         fixture.coordinator.showHome()
         fixture.coordinator.home.setRhythm("ink")
-        try open(fixture, fixture.old)
+        try open(fixture, prose, anchor: 0)
         try typography(fixture.reader, expected: ReadingRhythm.ink.typography(in: fixture.defaults))
         for mode in [ReadingRhythm.still, .loom] {
             fixture.coordinator.showHome()
             fixture.coordinator.home.setRhythm(mode.rawValue)
-            try open(fixture, fixture.old)
+            try open(fixture, prose, anchor: 0)
             try typography(fixture.reader, expected: baseBefore)
             try expect(ReadingTypography.base(in: fixture.defaults) == baseBefore, "switching away from paper preserves the user's base typography")
         }

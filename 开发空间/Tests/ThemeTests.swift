@@ -9,6 +9,11 @@ struct ThemeTests {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         try expect(ReaderThemeID.allCases.count == 7, "seven color themes")
+        let classicDark = ReaderThemeCatalog.definition(for: .classic, dark: true)
+        try expect(classicDark.editor == 0x3C3C3C && classicDark.window == 0x2B2D31 && classicDark.panel == 0x34363B,
+                   "classic uses the confirmed neutral gray reading, window, and panel colors")
+        try expect(classicDark.panel2 == 0x383B40 && classicDark.main == 0x33353A && classicDark.hover == 0x3F4146,
+                   "classic secondary surfaces share the brighter gray hierarchy")
         for id in ReaderThemeID.allCases {
             for dark in [false, true] {
                 let theme = ReaderTheme(id: id, dark: dark)

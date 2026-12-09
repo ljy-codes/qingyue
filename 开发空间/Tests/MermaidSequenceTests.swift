@@ -85,7 +85,7 @@ struct MermaidSequenceTests {
         check(light.size.width > 200 && light.size.height > 200, "image natural geometry")
         let lightPNG = try rasterize(light), darkPNG = try rasterize(dark)
         check(lightPNG != darkPNG, "theme changes rendered pixels")
-        let output = URL(fileURLWithPath: "/private/tmp/qingyue-sequence-test.png")
+        let output = FileManager.default.temporaryDirectory.appendingPathComponent("qingyue-sequence-test.png")
         try lightPNG.write(to: output)
         check(NSBitmapImageRep(data: lightPNG) != nil && NSBitmapImageRep(data: darkPNG) != nil, "generated PNGs decode")
         print("MermaidSequenceTests: \(checks) checks passed")

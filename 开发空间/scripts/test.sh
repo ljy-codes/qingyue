@@ -2,6 +2,8 @@
 set -euo pipefail
 reader_test_root="$(cd "$(dirname "$0")/.." && pwd)"
 reader_test_build="$reader_test_root/build/tests"
+export TMPDIR="$reader_test_root/build/tmp"
+mkdir -p "$TMPDIR"
 mkdir -p "$reader_test_build/ModuleCache"
 xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "$reader_test_root/Sources/TextFile.swift" "$reader_test_root/Tests/FileCoreTests.swift" -o "$reader_test_build/FileCoreTests"
 "$reader_test_build/FileCoreTests"
@@ -42,6 +44,8 @@ xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "$reader_test_r
 xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "$reader_test_root/Sources/TextEditing.swift" "$reader_test_root/Tests/TextEditingTests.swift" -o "$reader_test_build/TextEditingTests"
 "$reader_test_build/TextEditingTests"
 xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "$reader_test_root/Sources/TextFile.swift" "$reader_test_root/Sources/WorkspaceStore.swift" "$reader_test_root/Tests/WorkspaceStoreTests.swift" -o "$reader_test_build/WorkspaceStoreTests"
+xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "$reader_test_root/Sources/ReadingListStore.swift" "$reader_test_root/Tests/ReadingListStoreTests.swift" -o "$reader_test_build/ReadingListStoreTests"
+"$reader_test_build/ReadingListStoreTests"
 "$reader_test_build/WorkspaceStoreTests"
 xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "$reader_test_root/Sources/ReaderDefaults.swift" "$reader_test_root/Tests/ReaderDefaultsTests.swift" -o "$reader_test_build/ReaderDefaultsTests"
 "$reader_test_build/ReaderDefaultsTests"
@@ -93,3 +97,6 @@ xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "${reader_ui_so
 "$reader_test_build/ReadingHomeStateTests"
 xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "${reader_ui_sources[@]}" "$reader_test_root/Tests/ReaderPresentationWorkflowTests.swift" -o "$reader_test_build/ReaderPresentationWorkflowTests"
 "$reader_test_build/ReaderPresentationWorkflowTests"
+
+xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "${reader_ui_sources[@]}" "$reader_test_root/Tests/ResumePositionWorkflowTests.swift" -o "$reader_test_build/ResumePositionWorkflowTests"
+"$reader_test_build/ResumePositionWorkflowTests"

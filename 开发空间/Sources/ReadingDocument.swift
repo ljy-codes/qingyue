@@ -88,11 +88,16 @@ struct ReadingDocument {
         }
 
         let structured = kind != .plain && kind != .markdown
-        let font = structured ? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        let plain = kind == .plain
+        let font = plain || structured ? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
             : bodyFont(readingFontName, size: size)
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = structured ? min(spacing, 4) : spacing
-        paragraph.paragraphSpacing = structured ? 0 : min(48, max(0, paragraphSpacing.isFinite ? paragraphSpacing : 13))
+        let paragraph = plain || structured ? ReaderTabLayout.paragraphStyle(font: font) : NSMutableParagraphStyle()
+        // TXT is a literal page like the source editor: spaces, tabs, and empty
+        // lines already express its layout. A reading paragraph gap after every
+        // LF would multiply those intentional blank lines. Keep the native
+        // editor's two-column tab stops and zero additional line/paragraph spacing.
+        paragraph.lineSpacing = plain ? 0 : structured ? min(spacing, 4) : spacing
+        paragraph.paragraphSpacing = plain || structured ? 0 : min(48, max(0, paragraphSpacing.isFinite ? paragraphSpacing : 13))
         let rendered = NSTextStorage(string: text, attributes: [.font: font, .foregroundColor: palette.foreground, .paragraphStyle: paragraph])
         if rich && structured { TextFeatures.highlight(rendered, kind: kind, palette: palette, font: font) }
         let all = NSRange(location: 0, length: source.length)
@@ -154,6 +159,17 @@ struct ReadingDocument {
                 text.addAttribute(.paragraphStyle, value: changed, range: range)
             }
         }
+        // Only literal Markdown code blocks use editor tab geometry. Ordinary
+        // paragraphs, list indentation and native table column stops retain
+        // the renderer's semantic layout, including inline-code paragraphs.
+        var codeStyles: [(NSRange, NSParagraphStyle)] = []
+        text.enumerateAttributes(in: all) { attributes, range, _ in
+            guard attributes[NSAttributedString.Key("qingyue.blockKind")] as? String == "code",
+                  let font = attributes[.font] as? NSFont,
+                  let paragraph = attributes[.paragraphStyle] as? NSParagraphStyle else { return }
+            codeStyles.append((range, ReaderTabLayout.paragraphStyle(font: font, copying: paragraph)))
+        }
+        for (range, paragraph) in codeStyles { text.addAttribute(.paragraphStyle, value: paragraph, range: range) }
     }
 
     private static func literalHeadings(_ text: String, kind: TextKind) -> [(title: String, range: NSRange)] {

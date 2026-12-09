@@ -348,7 +348,7 @@ enum MarkdownTableEditing {
         for scalar in source.unicodeScalars {
             if scalar == "\n" || scalar == "\r" { return nil }
             if scalar.value < 32 && scalar != "\t" { return nil }
-            if scalar == "\t" { result += "    "; continue }
+            if scalar == "\t" { result += "  "; continue }
             if !literal && "\\|`![]*_~".unicodeScalars.contains(scalar) { result += "\\" }
             result.unicodeScalars.append(scalar)
         }

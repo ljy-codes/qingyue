@@ -11,8 +11,12 @@ struct FileCoreTests {
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: directory) }
 
-        try test("New files can be saved repeatedly through /tmp and /private/tmp") {
-            for parent in [URL(fileURLWithPath: "/tmp"), URL(fileURLWithPath: "/private/tmp"), directory] {
+        try test("New files can be saved repeatedly through project-local real and aliased paths") {
+            let alias = directory.appendingPathComponent("alias")
+            try fm.createSymbolicLink(at: alias, withDestinationURL: directory)
+            let child = directory.appendingPathComponent("child")
+            try fm.createDirectory(at: child, withIntermediateDirectories: true)
+            for parent in [directory, alias, child.appendingPathComponent("..")] {
                 let url = parent.appendingPathComponent("lightreader-new-\(UUID().uuidString).txt")
                 defer { try? fm.removeItem(at: url) }
                 let file = TextFile(text: "新建文件\n")

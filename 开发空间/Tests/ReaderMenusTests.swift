@@ -141,11 +141,62 @@ struct ReaderMenusTests {
         reader.clearRecent(nil)
         try expect(recentMenu.items.filter { $0.representedObject is String }.isEmpty, "clearing history refreshes the same submenu")
         try expect(Data(contentsOf: jsonURL) == Data("{\"value\":1,\"标题\":\"原文 😀\"}\n".utf8), "menu and layout tests do not rewrite source files")
+        try verifyPreviewReadOnlyMenus(reader, editMenu: editMenu, directory: temporary)
 
         // Flush only clean test state. No user support directory or preferences
         // domain is used by this executable.
         try expect(reader.confirmQuit(), "clean test documents can persist their isolated session")
         print("ReaderMenusTests: \(checks) checks passed")
+    }
+
+    private static func verifyPreviewReadOnlyMenus(_ reader: ReaderWindow, editMenu: NSMenu, directory: URL) throws {
+        let markdownActions: Set<Selector> = [
+            #selector(ReaderWindow.insertMarkdownTableRow(_:)), #selector(ReaderWindow.deleteMarkdownTableRow(_:)),
+            #selector(ReaderWindow.insertMarkdownTableColumn(_:)), #selector(ReaderWindow.deleteMarkdownTableColumn(_:)),
+            #selector(ReaderWindow.alignMarkdownTableLeft(_:)), #selector(ReaderWindow.alignMarkdownTableCenter(_:)),
+            #selector(ReaderWindow.alignMarkdownTableRight(_:)), #selector(ReaderWindow.toggleMarkdownTask(_:)),
+            #selector(ReaderWindow.pasteMarkdownTable(_:)), #selector(ReaderWindow.insertMarkdownImage(_:))
+        ]
+        let mutatingActions = markdownActions.union([#selector(ReaderWindow.formatDocument(_:)), #selector(ReaderWindow.formatJSON(_:))])
+        let mutators = recursiveItems(editMenu).filter { $0.action.map(mutatingActions.contains) == true }
+        try expect(mutators.count == 12, "the real edit menu exposes both formatting actions and all Markdown source mutators")
+        let generic = try menuItem(editMenu, action: #selector(ReaderWindow.formatDocument(_:)))
+        let fixtures = [
+            ("自有只读菜单.txt", "alpha 中文 😀\n\tTabbed 行  \n    Spaced 行\n\n\n尾行  \n"),
+            ("自有只读菜单.json", "{\"title\":\"中文 😀\",\"value\":1}\n"),
+            ("自有只读菜单.md", "#   自有标题 😀\n\n- [ ] 未完成任务\n\n正文。\n")
+        ]
+        let window = try require(reader.window, "read-only menu checks have an actual window")
+        for (name, source) in fixtures {
+            let url = directory.appendingPathComponent(name)
+            try Data(source.utf8).write(to: url)
+            reader.openURLs([url])
+            try wait("open " + name) { window.representedURL == url }
+            let readingView = try require(allViews(in: window).compactMap { $0 as? ReadingTextView }.first, "reader has an actual preview view")
+            if readingView.isHiddenOrHasHiddenAncestor { reader.toggleReading(nil) }
+            try expect(!readingView.isHiddenOrHasHiddenAncestor && !readingView.isEditable, "preview remains read-only for " + name)
+            reader.validateDocument(nil)
+            editMenu.update()
+            for item in mutators {
+                item.menu?.update()
+                try expect(!reader.validateMenuItem(item) && !item.isEnabled, "native edit menu disables \(item.title) in preview: " + name)
+            }
+            let before = readingView.string, anchor = reader.sourceAnchorForTests
+            reader.formatDocument(nil); reader.formatJSON(nil)
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.15))
+            try expect(!readingView.isHiddenOrHasHiddenAncestor && readingView.string == before, "direct format selectors cannot leave or mutate the preview: " + name)
+            try expect(reader.homeOpenDocumentText[url.path] == source && reader.sourceAnchorForTests == anchor && !window.isDocumentEdited, "preview actions preserve source, anchor and clean state: " + name)
+            try expect(try Data(contentsOf: url) == Data(source.utf8), "preview menu boundaries preserve original bytes: " + name)
+            reader.toggleReading(nil)
+            editMenu.update()
+            try expect(reader.validateMenuItem(generic) && generic.isEnabled, "generic formatting becomes available again only after entering editing: " + name)
+            if name.hasSuffix(".md") {
+                for item in mutators where item.action.map(markdownActions.contains) == true {
+                    item.menu?.update()
+                    try expect(reader.validateMenuItem(item) && item.isEnabled, "Markdown editing restores its native source commands: " + item.title)
+                }
+            }
+        }
     }
 
     private static func recursiveItems(_ menu: NSMenu) -> [NSMenuItem] {

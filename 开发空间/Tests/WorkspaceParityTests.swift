@@ -137,7 +137,10 @@ struct WorkspaceParityTests {
         let corrected = migrated.item(for: path)!
         expect(corrected.completed && corrected.progress == 1 && corrected.id == legacy.id && corrected.sourceAnchor == legacy.sourceAnchor && corrected.pinned,
                "旧已读条目恢复100%，不改变身份、固定与源文锚点")
-        expect(migrated.item(for: anotherPath) == pendingUnread, "旧未读条目不被已读规范化影响")
+        var migratedUnread = pendingUnread
+        migratedUnread.lastOpenedAt = pendingUnread.updatedAt
+        migratedUnread.fileIdentity = try LocalFileIdentity.read(path: anotherPath)
+        expect(migrated.item(for: anotherPath) == migratedUnread, "旧未读条目仅补历史选择时间与文件身份，不改变阅读状态")
         try migrated.save()
         let persisted = ReadingListStore(root: legacySupport)
         expect(persisted.load().isEmpty && !persisted.hasUnsavedChanges && persisted.item(for: path)?.progress == 1,

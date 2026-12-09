@@ -43,7 +43,7 @@ enum TextFormatting {
             previousBlank = line.isEmpty
             var columns = 0, position = line.startIndex
             while position < line.endIndex && (line[position] == " " || line[position] == "\t") {
-                columns += line[position] == "\t" ? 4 - columns % 4 : 1
+                columns += line[position] == "\t" ? ReaderTabLayout.columns - columns % ReaderTabLayout.columns : 1
                 position = line.index(after: position)
             }
             output.append(String(repeating: " ", count: columns) + line[position...])

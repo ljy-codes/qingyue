@@ -9,6 +9,7 @@ final class ReadingHomeCoordinator {
     private let supportDirectory: URL
     private let contextQueue = DispatchQueue(label: "qingyue.home.context", qos: .userInitiated)
     private var documents: [String: ReadingHomeDocument] = [:]
+    private var contextUnavailablePaths = Set<String>()
     private var contextGeneration = 0
     private var picker: QuickOpenController?
     private var transientWarnings: [String] = []
@@ -46,13 +47,17 @@ final class ReadingHomeCoordinator {
             self.home.reportStatus("文件未能打开：\(error.localizedDescription)")
             return true
         }
+        reader.onReadingSelection = { [weak self] in
+            self?.home.followLatestReading()
+            self?.refreshHome()
+        }
         reader.onHomeStateChange = { [weak self] in self?.refreshHome() }
         refreshHome()
     }
 
     func snapshot() -> ReadingHomeSnapshot {
         ReadingHomeSnapshot(items: reader.homeReadings, annotations: reader.homeAnnotations, documents: documents,
-                            theme: reader.homeTheme, warnings: reader.homeWarnings + transientWarnings)
+                            theme: reader.homeTheme, warnings: reader.homeWarnings + transientWarnings, unavailablePaths: reader.homeUnavailablePaths.union(contextUnavailablePaths))
     }
 
     func showHome() {
@@ -165,7 +170,7 @@ final class ReadingHomeCoordinator {
         else {
             let panel = NSOpenPanel()
             panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
-            panel.prompt = "重新定位"; panel.message = "为“\(URL(fileURLWithPath: item.path).lastPathComponent)”选择移动后的原文件，保留阅读位置与批注。"
+            panel.prompt = "重新定位"; panel.message = "为“\(URL(fileURLWithPath: item.path).lastPathComponent)”选择移动后的原文件，阅读从第 1 行开始，批注保留。"
             guard panel.runModal() == .OK, let url = panel.url else { return }
             destination = url
         }
@@ -185,6 +190,7 @@ final class ReadingHomeCoordinator {
     }
 
     private func documentActivated() {
+        home.followLatestReading()
         home.window?.orderOut(nil)
         reader.showWindow(nil)
         do { try reader.homeRecordCurrentReading() } catch { reportSaveFailure(error) }
@@ -203,18 +209,22 @@ final class ReadingHomeCoordinator {
         home.apply(snapshot: snapshot())
         contextGeneration += 1
         let generation = contextGeneration
-        let items = reader.homeReadings.sorted { $0.updatedAt > $1.updatedAt }
+        let items = reader.homeReadings.sorted { ($0.lastOpenedAt ?? $0.updatedAt) > ($1.lastOpenedAt ?? $1.updatedAt) }
         let paths = Array(items.prefix(8).map(\.path))
         let openText = reader.homeOpenDocumentText
         contextQueue.async { [weak self] in
             var values: [String: ReadingHomeDocument] = [:]
+            var unavailablePaths = Set<String>()
             for path in paths {
                 let text: String
                 if let current = openText[path], current.utf16.count <= 500_000 { text = current }
                 else {
-                    guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
-                          (attributes[.size] as? NSNumber)?.intValue ?? Int.max <= 2 * 1024 * 1024,
-                          let file = try? TextFile.open(URL(fileURLWithPath: path)), file.text.utf16.count <= 500_000 else { continue }
+                    guard let attributes = try? FileManager.default.attributesOfItem(atPath: path) else { unavailablePaths.insert(path); continue }
+                    // The homepage context budget is smaller than the reader's
+                    // file budget. Skipping an expensive excerpt is not a read failure.
+                    guard (attributes[.size] as? NSNumber)?.intValue ?? Int.max <= 2 * 1024 * 1024 else { continue }
+                    guard let file = try? TextFile.open(URL(fileURLWithPath: path)) else { unavailablePaths.insert(path); continue }
+                    guard file.text.utf16.count <= 500_000 else { continue }
                     text = file.text
                 }
                 let source = text as NSString
@@ -226,6 +236,7 @@ final class ReadingHomeCoordinator {
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.contextGeneration == generation else { return }
                 self.documents = values
+                self.contextUnavailablePaths = unavailablePaths
                 self.home.apply(snapshot: self.snapshot())
             }
         }

@@ -19,6 +19,8 @@ struct ReadingHomeWindowTests {
         }
         try verifyRhythmRestoration(directory: directory)
         try verifyPresentation(directory: directory, defaults: defaults)
+        try verifyReadingSelection(directory: directory, defaults: defaults)
+        try verifyHeroAppearanceMatrix(directory: directory, defaults: defaults)
         try verifyRecoveryWarnings(directory: directory, defaults: defaults)
         try verifyMetadataRetry(directory: directory, defaults: defaults)
         print("ReadingHomeWindowTests: \(checks) checks passed")
@@ -156,7 +158,7 @@ struct ReadingHomeWindowTests {
         home.reload()
         root.layoutSubtreeIfNeeded()
         let hero = try region("HomeHero", root)
-        let stage = ReaderTheme(id: .coffee, dark: true)
+        let stage = ReaderTheme(id: .coffee, dark: false)
         for field in descendants(hero).compactMap({ $0 as? NSTextField }).filter({ !$0.isHiddenOrHasHiddenAncestor && !$0.stringValue.isEmpty }) {
             guard let color = field.textColor else { throw failure("hero text has an explicit theme color") }
             try expect(color.readerContrastRatio(with: stage.editor) >= 4.5, "hero text remains legible after switching to the light theme")
@@ -176,6 +178,9 @@ struct ReadingHomeWindowTests {
         snapshot = ReadingHomeSnapshot(items: [missing], annotations: [], documents: [:], theme: ReaderTheme(id: .classic, dark: false), warnings: [])
         home.reload()
         root.layoutSubtreeIfNeeded()
+        try expect(text(try region("HomeHero", root)).contains("从一份好文字开始"), "unreadable records are not selected automatically")
+        try expect(!visibleButtons(root).contains { $0.title == "重新定位" || $0.title == "移除记录" }, "startup silently skips missing records without presenting recovery actions")
+        try require(try region("HomeRecent-" + missing.id.uuidString, root) as? NSButton, "missing record remains in recent reading").performClick(nil)
         try expect(text(root).contains("不存在") || text(root).contains("已移动"), "missing source gets an explicit visible explanation")
         var relocated: ReadingListItem?, removed: ReadingListItem?
         home.onRelocateItem = { relocated = $0 }; home.onRemoveItem = { removed = $0 }
@@ -189,6 +194,215 @@ struct ReadingHomeWindowTests {
         try expect(text(root).contains("还没有") || text(root).contains("打开"), "empty homepage explains the next step")
         try expect(visibleButtons(root).contains { $0.title == "打开文件" || $0.title == "选择工作区" }, "empty homepage retains an actionable file or workspace entry")
         try expect(try Data(contentsOf: documentURL) == Data(source.utf8), "homepage actions never rewrite original documents")
+    }
+
+    private static func verifyReadingSelection(directory: URL, defaults: UserDefaults) throws {
+        let oldURL = directory.appendingPathComponent("固定旧文档.txt")
+        let recentURL = directory.appendingPathComponent("最后选择.txt")
+        let missingURL = directory.appendingPathComponent("更新但已删除.txt")
+        try Data("旧文档\n".utf8).write(to: oldURL)
+        try Data("最近阅读\n".utf8).write(to: recentURL)
+        var old = ReadingListItem(id: UUID(), path: oldURL.path, pinned: true, completed: false, progress: 0.2, sourceAnchor: 0, updatedAt: Date(timeIntervalSince1970: 900))
+        old.lastOpenedAt = Date(timeIntervalSince1970: 100)
+        var recent = ReadingListItem(id: UUID(), path: recentURL.path, pinned: false, completed: false, progress: 0.42, sourceAnchor: 10, updatedAt: Date(timeIntervalSince1970: 10))
+        recent.lastOpenedAt = Date(timeIntervalSince1970: 200); recent.lastLine = 18
+        var missing = ReadingListItem(id: UUID(), path: missingURL.path, pinned: false, completed: false, progress: 0.8, sourceAnchor: 30, updatedAt: Date(timeIntervalSince1970: 300))
+        missing.lastOpenedAt = Date(timeIntervalSince1970: 300)
+        var snapshot = ReadingHomeSnapshot(items: [old])
+        let home = ReadingHomeWindow(supportDirectory: directory.appendingPathComponent("SelectionSupport"), defaults: defaults, snapshotProvider: { snapshot })
+        home.showWindow(nil)
+        let root = try require(home.window?.contentView, "selection regression has native home content")
+        defer { home.window?.orderOut(nil) }
+        try expect(text(try region("HomeHero", root)).contains("固定旧文档"), "initial automatic selection can be provisional before restore finishes")
+
+        snapshot.items = [old, recent, missing]
+        home.reload()
+        let hero = try region("HomeHero", root)
+        try expect(text(hero).contains("最后选择") && !text(hero).contains("固定旧文档"), "restored recent selection replaces the earlier automatic choice and ignores pinning")
+        try expect(text(hero).contains("上次读到第 18 行"), "home exposes the stored source line without inferring a display line")
+        try expect(!text(hero).contains("不存在"), "a newer missing record is skipped by automatic selection")
+        let recentRows = descendants(root).compactMap { $0 as? NSButton }.filter { $0.identifier?.rawValue.hasPrefix("HomeRecent-") == true }
+        try expect(recentRows.map(\.title) == [missingURL.lastPathComponent, recentURL.lastPathComponent, oldURL.lastPathComponent], "recent reading follows selection time while missing records remain accessible")
+
+        var opened: [UUID] = []
+        home.onOpenItem = { opened.append($0.id) }
+        try require(try region("HomeRecent-" + old.id.uuidString, root) as? NSButton, "old recent row exists").performClick(nil)
+        try expect(opened == [old.id], "a deliberate valid recent selection opens the selected document")
+        recent.lastOpenedAt = Date(timeIntervalSince1970: 400)
+        snapshot.items = [old, recent, missing]
+        home.reload()
+        try expect(text(hero).contains("固定旧文档"), "background restore refresh cannot override a deliberate home choice")
+        home.followLatestReading()
+        try expect(text(hero).contains("最后选择"), "a later reader activation releases an earlier home selection")
+
+        try require(try region("HomeRecent-" + missing.id.uuidString, root) as? NSButton, "missing recent row exists").performClick(nil)
+        home.reload()
+        try expect(text(hero).contains("更新但已删除") && text(hero).contains("不存在"), "a deliberate missing selection survives refresh with its recovery explanation")
+        try expect(opened == [old.id], "a deliberate missing selection never invokes the document opener")
+        try expect(visibleButtons(root).contains { $0.title == "重新定位" }, "a deliberate missing selection offers relocation")
+        try expect(!(try button("继续阅读", root)).isEnabled, "a missing selection cannot continue reading")
+
+        snapshot.items = [old, recent]
+        home.reload()
+        try expect(text(hero).contains("最后选择"), "removing the deliberate record returns home to the latest readable document")
+        snapshot.items = [missing]
+        home.reload()
+        try expect(text(hero).contains("从一份好文字开始") && !text(hero).contains("不存在"), "all unreadable records produce the silent initial home state")
+        try expect(!(try button("继续阅读", root)).isEnabled, "the initial state has no phantom continuation target")
+
+        snapshot.items = [old, recent]
+        snapshot.unavailablePaths = [recent.path]
+        home.reload()
+        try expect(text(hero).contains("固定旧文档"), "a physically readable source rejected by decoding is excluded from automatic continuation")
+        try require(try region("HomeRecent-" + recent.id.uuidString, root) as? NSButton, "unavailable recent row remains accessible").performClick(nil)
+        try expect(text(hero).contains("最后选择") && text(hero).contains("无法读取"), "a deliberate unavailable record exposes its recovery explanation")
+        try expect(visibleButtons(root).contains { $0.title == "重新定位" }, "a deliberate unavailable record retains relocation and removal")
+        snapshot.unavailablePaths = []
+        home.reload()
+        try expect(text(hero).contains("最后选择") && (try button("继续阅读", root)).isEnabled, "a source becoming available again restores continuation without losing the deliberate selection")
+
+        // An active home choice can become unavailable while its record stays.
+        snapshot.items = [old, recent]
+        home.reload()
+        try require(try region("HomeRecent-" + old.id.uuidString, root) as? NSButton, "old recent row remains").performClick(nil)
+        try FileManager.default.removeItem(at: oldURL)
+        home.reload()
+        try expect(text(hero).contains("固定旧文档") && visibleButtons(root).contains { $0.title == "重新定位" }, "a selected file disappearing exposes recovery rather than silently opening a different file")
+        home.followLatestReading()
+        try expect(text(hero).contains("最后选择"), "automatic mode skips a formerly selected file after it disappears")
+    }
+
+    private static func verifyHeroAppearanceMatrix(directory: URL, defaults: UserDefaults) throws {
+        let documentURL = directory.appendingPathComponent("自有主题验收夹具.txt")
+        let source = "主题测试专用正文。\n\n浅色和深色应使用当前主题的阅读底与文字。\n"
+        try Data(source.utf8).write(to: documentURL)
+        var item = ReadingListItem(id: UUID(), path: documentURL.path, pinned: false, completed: false, progress: 0.42, sourceAnchor: 0, updatedAt: Date(timeIntervalSince1970: 100))
+        item.lastLine = 1
+        let document = ReadingHomeDocument(path: documentURL.path, excerpt: source, chapters: [], sourceLength: source.utf16.count)
+        var snapshot = ReadingHomeSnapshot(items: [item], documents: [item.path: document])
+        let home = ReadingHomeWindow(supportDirectory: directory.appendingPathComponent("AppearanceSupport"), defaults: defaults, snapshotProvider: { snapshot })
+        home.showWindow(nil)
+        let window = try require(home.window, "appearance matrix has an actual home window")
+        let root = try require(window.contentView, "appearance matrix has native content")
+        defer { window.orderOut(nil) }
+        window.setContentSize(NSSize(width: 1180, height: 760))
+        let appearance = try require(try region("HomeAppearance", root) as? NSButton, "home appearance toggle is a native control")
+        let output = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL.deletingLastPathComponent().appendingPathComponent("appearance-screenshots", isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+
+        // Each theme/rhythm checks both populated and empty homes, including
+        // the real button's dark -> light -> dark path in the same window.
+        for populated in [true, false] {
+            snapshot.items = populated ? [item] : []
+            snapshot.documents = populated ? [item.path: document] : [:]
+            for id in ReaderThemeID.allCases {
+                for rhythm in ReadingRhythm.allCases {
+                    snapshot.theme = ReaderTheme(id: id, dark: true)
+                    home.apply(snapshot: snapshot)
+                    home.setRhythm(rhythm.rawValue, persist: false)
+                    for (step, dark) in [true, false, true].enumerated() {
+                        if step > 0 { appearance.performClick(nil) }
+                        let theme = ReaderTheme(id: id, dark: dark)
+                        let context = "\(id.rawValue) / \(dark ? "dark" : "light") / \(rhythm.rawValue) / \(populated ? "populated" : "empty") / toggle \(step)"
+                        root.layoutSubtreeIfNeeded()
+                        try verifyHeroColors(root, theme: theme, populated: populated, context: context)
+                        if id == .classic && rhythm == .still {
+                            let name = "classic-\(populated ? "populated" : "empty")-\(step)-\(dark ? "dark" : "light").png"
+                            let bitmap = try rendered(root, context: context)
+                            try require(bitmap.representation(using: .png, properties: [:]), "screenshot has PNG data").write(to: output.appendingPathComponent(name))
+                        }
+                    }
+                }
+            }
+        }
+        try expect(try Data(contentsOf: documentURL) == Data(source.utf8), "theme switching only uses the generated fixture and preserves its bytes")
+        print("Home appearance screenshots: \(output.path)")
+    }
+
+    private static func verifyHeroColors(_ root: NSView, theme: ReaderTheme, populated: Bool, context: String) throws {
+        let hero = try region("HomeHero", root)
+        let background = try require(hero.layer?.backgroundColor.flatMap(NSColor.init(cgColor:)), "hero has a painted layer: " + context)
+        try expect(sameColor(background, theme.editor), "actual hero surface follows the current theme editor token: " + context)
+        let surfaceBitmap = try rendered(hero, context: context)
+        let surfacePixel = try bitmapColor(surfaceBitmap, view: hero, point: NSPoint(x: hero.bounds.midX, y: 12), over: theme.editor)
+        let expectedSurfacePixel = try referencePixel(theme.editor, in: root, context: context)
+        try expect(sameColor(surfacePixel, expectedSurfacePixel, tolerance: 2.0 / 255), "rendered hero matches an independent current-theme swatch in the same display color space: " + context)
+        try expect(theme.dark ? surfacePixel.readerRelativeLuminance < 0.25 : surfacePixel.readerRelativeLuminance > 0.5, "actual bitmap changes between a dark and a light hero surface: " + context)
+        for field in descendants(hero).compactMap({ $0 as? NSTextField }).filter({ !$0.isHiddenOrHasHiddenAncestor && !$0.stringValue.isEmpty }) {
+            let color = try require(field.textColor, "hero text has an explicit foreground: " + context)
+            try expect(sameColor(color, theme.text), "hero text follows the current theme foreground: " + context)
+            try expect(color.readerContrastRatio(with: background) >= 4.5, "actual hero text meets body contrast on its actual surface: " + context)
+            var foregroundColors: [NSColor] = []
+            let attributed = field.attributedStringValue
+            attributed.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: attributed.length)) { value, _, _ in
+                if let color = value as? NSColor { foregroundColors.append(color) }
+            }
+            for foreground in foregroundColors {
+                try expect(sameColor(foreground, theme.text), "attributed hero text also refreshes through the real appearance toggle: " + context)
+            }
+        }
+        let primary = try require(try region("HomeContinue", hero) as? ActionButton, "hero has a styled continue button: " + context)
+        let open = try require(try region("HomeOpenFile", hero) as? ActionButton, "hero has a styled open-file button: " + context)
+        let primaryHover = try require(primary.hoverFill, "primary button has a themed hover surface: " + context)
+        let openHover = try require(open.hoverFill, "secondary button has a themed hover surface: " + context)
+        try expect(primary.isEnabled == populated, "empty home disables continuation while retaining its theme: " + context)
+        try expect(sameColor(primary.fill, theme.accent) && sameColor(primary.ink, theme.accentForeground), "primary button uses the current accent and foreground: " + context)
+        try expect(!sameColor(primaryHover, primary.fill), "primary hover remains visibly distinct from its themed resting color: " + context)
+        try expect(primary.ink.readerContrastRatio(with: primary.fill) >= 4.5 && primary.ink.readerContrastRatio(with: primaryHover) >= 4.5, "primary button text remains readable at rest and on hover: " + context)
+        try expect(primary.fill.readerContrastRatio(with: background) >= 3, "primary button remains distinguishable from the current reading surface: " + context)
+        try expect(sameColor(open.fill, theme.button) && sameColor(open.ink, theme.text) && sameColor(openHover, theme.hover) && sameColor(open.borderColor, theme.border), "secondary button surface, text, hover and border all refresh: " + context)
+        try expect(open.ink.readerContrastRatio(with: open.fill) >= 4.5 && open.ink.readerContrastRatio(with: openHover) >= 4.5, "secondary button text is readable on its actual surfaces: " + context)
+
+        let progress = try region("HomeProgress", hero)
+        // These are the actual private view's drawing colors. Pixel checks
+        // below also ensure the draw result uses those colors.
+        let drawing = Dictionary(uniqueKeysWithValues: Mirror(reflecting: progress).children.compactMap { child -> (String, NSColor)? in
+            guard let name = child.label, let value = child.value as? NSColor else { return nil }
+            return (name, value)
+        })
+        let ink = try require(drawing["ink"], "real progress view exposes a drawing foreground: " + context)
+        let accent = try require(drawing["accent"], "real progress view exposes a drawing accent: " + context)
+        let track = try require(drawing["track"], "real progress view exposes a drawing track: " + context)
+        let expectedTrack = theme.panel.readerMixed(with: theme.text, fraction: 0.14)
+        try expect(sameColor(ink, theme.text) && sameColor(accent, theme.accent) && sameColor(track, expectedTrack), "progress text, arc and track use current theme tokens: " + context)
+        try expect(ink.readerContrastRatio(with: background) >= 4.5 && accent.readerContrastRatio(with: background) >= 3, "progress text and active arc contrast with the actual hero surface: " + context)
+        let bitmap = try rendered(progress, context: context)
+        let right = try bitmapColor(bitmap, view: progress, point: NSPoint(x: progress.bounds.maxX - 7, y: progress.bounds.midY), over: background)
+        let left = try bitmapColor(bitmap, view: progress, point: NSPoint(x: 7, y: progress.bounds.midY), over: background)
+        let expectedArcPixel = try referencePixel(populated ? theme.accent : expectedTrack, in: root, context: context)
+        let expectedTrackPixel = try referencePixel(expectedTrack, in: root, context: context)
+        try expect(sameColor(right, expectedArcPixel, tolerance: 3.0 / 255), "rendered progress arc follows the current theme, including zero progress in empty state: " + context)
+        try expect(sameColor(left, expectedTrackPixel, tolerance: 3.0 / 255), "rendered progress track updates after appearance switches: " + context)
+    }
+
+    private static func referencePixel(_ color: NSColor, in root: NSView, context: String) throws -> NSColor {
+        // AppKit cacheDisplay bitmaps may be tagged Generic RGB. Draw an
+        // independent swatch through that same native window/pixel pipeline;
+        // compare converted colors to converted colors, not to raw sRGB tokens.
+        let swatch = HomeTestColorSwatch(frame: NSRect(x: 0, y: 0, width: 8, height: 8))
+        swatch.color = color
+        root.addSubview(swatch)
+        defer { swatch.removeFromSuperview() }
+        return try bitmapColor(try rendered(swatch, context: context), view: swatch, point: NSPoint(x: 4, y: 4), over: color)
+    }
+
+    private static func rendered(_ view: NSView, context: String) throws -> NSBitmapImageRep {
+        view.layoutSubtreeIfNeeded()
+        let bitmap = try require(view.bitmapImageRepForCachingDisplay(in: view.bounds), "native view can render a bitmap: " + context)
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        return bitmap
+    }
+    private static func bitmapColor(_ bitmap: NSBitmapImageRep, view: NSView, point: NSPoint, over background: NSColor) throws -> NSColor {
+        let x = min(bitmap.pixelsWide - 1, max(0, Int((point.x - view.bounds.minX) * CGFloat(bitmap.pixelsWide) / view.bounds.width)))
+        let y = min(bitmap.pixelsHigh - 1, max(0, Int((view.bounds.maxY - point.y) * CGFloat(bitmap.pixelsHigh) / view.bounds.height)))
+        let foreground = try require(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), "rendered pixel has an sRGB color")
+        let base = try require(background.usingColorSpace(.sRGB), "pixel background has an sRGB color")
+        let alpha = foreground.alphaComponent
+        return NSColor(srgbRed: foreground.redComponent * alpha + base.redComponent * (1 - alpha), green: foreground.greenComponent * alpha + base.greenComponent * (1 - alpha), blue: foreground.blueComponent * alpha + base.blueComponent * (1 - alpha), alpha: 1)
+    }
+    private static func sameColor(_ first: NSColor, _ second: NSColor, tolerance: CGFloat = 0.0001) -> Bool {
+        guard let a = first.usingColorSpace(.sRGB), let b = second.usingColorSpace(.sRGB) else { return false }
+        return abs(a.redComponent - b.redComponent) <= tolerance && abs(a.greenComponent - b.greenComponent) <= tolerance && abs(a.blueComponent - b.blueComponent) <= tolerance && abs(a.alphaComponent - b.alphaComponent) <= tolerance
     }
 
     private static func verifyRecoveryWarnings(directory: URL, defaults: UserDefaults) throws {
@@ -221,6 +435,7 @@ struct ReadingHomeWindowTests {
         // fails deterministically even under a privileged test account.
         try FileManager.default.moveItem(at: listURL, to: preserved)
         try FileManager.default.createDirectory(at: listURL, withIntermediateDirectories: false)
+        try button("缺失但有阅读记录.md", root).performClick(nil)
         try button("移除记录", root).performClick(nil)
         try expect(text(root).contains("保存失败") && text(root).contains("保留"), "failed metadata save explains that pending changes are retained")
         try expect(try button("重试保存", root).isEnabled, "metadata save failure exposes an enabled retry action")
@@ -252,4 +467,9 @@ private final class HomeRhythmTestDefaults: UserDefaults {
         writes += 1
         super.set(value, forKey: defaultName)
     }
+}
+
+private final class HomeTestColorSwatch: NSView {
+    var color = NSColor.clear
+    override func draw(_ dirtyRect: NSRect) { color.setFill(); bounds.fill() }
 }

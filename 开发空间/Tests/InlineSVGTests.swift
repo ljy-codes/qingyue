@@ -131,7 +131,7 @@ struct InlineSVGTests {
             try expect(!actualImages.isEmpty, "the optional actual Markdown contains a rendered inline SVG")
             for (index, value) in actualImages.enumerated() {
                 if let image = value.value.image {
-                    let output = URL(fileURLWithPath: "/tmp/qingyue-inline-svg-\(index + 1).png")
+                    let output = FileManager.default.temporaryDirectory.appendingPathComponent("qingyue-inline-svg-\(index + 1).png")
                     try pngData(image).write(to: output)
                     print("Visual artifact: \(output.path)")
                 }
