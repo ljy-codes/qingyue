@@ -30,7 +30,7 @@ public static class AppIconTheme
     public static AppIconThemeKind Parse(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return Default;
-        if (Enum.TryParse<AppIconThemeKind>(value, ignoreCase: true, out var kind)
+        if (Enum.TryParse<AppIconThemeKind>(value.Trim(), ignoreCase: true, out var kind)
             && Options.Any(item => item.Kind == kind))
             return kind;
         var option = Options.FirstOrDefault(item =>

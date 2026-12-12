@@ -42,7 +42,7 @@ public static class ReaderTheme
         new Dictionary<(ReaderThemeKind Kind, bool Dark), ThemePalette>
         {
             [(ReaderThemeKind.Classic, false)] = new(ReaderThemeKind.Classic, false, "classic", "经典", "#F6F4EF", "#EFEAE2", "#E6F0FA", "#F8FAFC", "#F8FAFC", "#EFEAE2", "#262A2F", "#6B6A66", "#D8D1C5", "#2F6FDB", "#175BB5", "#D7E5FA", "#F3EDE4", "#EFEAE2", "#EFEAE2", "#175BB5", "#A64A0A", "#087563", "#5C6D59", "#19764E", "#A95A00", "#80F2C14D", "#D5E1A128", "#A9661F", "#3974B4", "#2E805D", "#B55461", "#7359A9"),
-            [(ReaderThemeKind.Classic, true)] = new(ReaderThemeKind.Classic, true, "classic", "经典", "#191B1F", "#23262B", "#24354A", "#30343A", "#30343A", "#23262B", "#E8E2D8", "#BEB8AE", "#4B4D52", "#4F86F7", "#8DC5FF", "#355A91", "#34383F", "#23262B", "#23262B", "#8DC5FF", "#FFD39A", "#82DFC9", "#C3C9BF", "#7BDEB3", "#FFC078", "#80F2C14D", "#D5E1A128", "#B8792E", "#4F8CC9", "#4C9B73", "#C56B78", "#8870C2"),
+            [(ReaderThemeKind.Classic, true)] = new(ReaderThemeKind.Classic, true, "classic", "经典", "#2B2D31", "#34363B", "#33353A", "#3C3C3C", "#3C3C3C", "#34363B", "#E8E2D8", "#BEB8AE", "#4B4D52", "#4F86F7", "#8DC5FF", "#355A91", "#3F4146", "#34363B", "#34363B", "#8DC5FF", "#FFD39A", "#82DFC9", "#C3C9BF", "#7BDEB3", "#FFC078", "#80F2C14D", "#D5E1A128", "#B8792E", "#4F8CC9", "#4C9B73", "#C56B78", "#8870C2"),
             [(ReaderThemeKind.Coffee, false)] = new(ReaderThemeKind.Coffee, false, "coffee", "咖色暖读", "#EDE3D1", "#E5D6C0", "#E7EEF0", "#FFF8E9", "#FFF8E9", "#E5D6C0", "#3C3026", "#6A5C4D", "#CDB99C", "#A75832", "#A75832", "#E8D2B6", "#F1E4D1", "#E5D6C0", "#E5D6C0", "#A75832", "#A64A0A", "#087563", "#5C6D59", "#19764E", "#A95A00", "#80F2C14D", "#D5E1A128", "#A86524", "#4A7EA5", "#4E8860", "#B65C67", "#7860A5"),
             [(ReaderThemeKind.Coffee, true)] = new(ReaderThemeKind.Coffee, true, "coffee", "咖色暖读", "#1A1310", "#241A15", "#2A1F18", "#1E1612", "#1E1612", "#241A15", "#EFDFD2", "#A58F7E", "#3A2B23", "#E17A84", "#F0A0AA", "#4A2D31", "#2F231B", "#241A15", "#241A15", "#85B9EF", "#9FCB9B", "#D9A05B", "#8C7667", "#7BDEB3", "#FFC078", "#80F2C14D", "#D5E1A128", "#B8792E", "#4F8CC9", "#4C9B73", "#C56B78", "#8870C2"),
             [(ReaderThemeKind.Celadon, false)] = new(ReaderThemeKind.Celadon, false, "celadon", "青瓷古色", "#EDF1E9", "#F6F8F4", "#F8F9F6", "#FBFCFB", "#FBFCFB", "#F6F8F4", "#2E3427", "#647267", "#DDE3D8", "#719847", "#5C7B3D", "#DFE8D7", "#EAECE8", "#F6F8F4", "#F6F8F4", "#3E7C86", "#5B8C43", "#A96A1E", "#8A968B", "#19764E", "#A95A00", "#80F2C14D", "#D5E1A128", "#A9661F", "#3974B4", "#2E805D", "#B55461", "#7359A9"),
@@ -94,11 +94,32 @@ public static class ReaderTheme
         };
         foreach (var (key, value) in values)
             resources[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(value));
+        var accentBrush = (Brush)resources["AccentBrush"];
+        resources["AccentForegroundBrush"] = AccentForeground(accentBrush);
+        resources["AccentHoverBrush"] = AccentHover(accentBrush);
         resources[SystemColors.MenuBrushKey] = resources["PanelBrush"];
         resources[SystemColors.MenuTextBrushKey] = resources["TextBrush"];
         resources[SystemColors.WindowBrushKey] = resources["PanelBrush"];
         resources[SystemColors.WindowTextBrushKey] = resources["TextBrush"];
         return palette;
+    }
+
+    public static SolidColorBrush AccentForeground(Brush background)
+    {
+        var color = background is SolidColorBrush solid ? solid.Color : Colors.Black;
+        static double Linear(byte value) => value / 255d <= .04045 ? value / 255d / 12.92 : Math.Pow((value / 255d + .055) / 1.055, 2.4);
+        double luminance = .2126 * Linear(color.R) + .7152 * Linear(color.G) + .0722 * Linear(color.B);
+        return (luminance + .05) / .05 >= 1.05 / (luminance + .05) ? Brushes.Black : Brushes.White;
+    }
+
+    public static SolidColorBrush AccentHover(Brush background)
+    {
+        var color = background is SolidColorBrush solid ? solid.Color : Colors.Black;
+        bool whiteText = AccentForeground(background).Color == Colors.White;
+        byte Shift(byte channel) => (byte)Math.Round(channel + ((whiteText ? 0 : 255) - channel) * .12);
+        var hover = new SolidColorBrush(Color.FromRgb(Shift(color.R), Shift(color.G), Shift(color.B)));
+        hover.Freeze();
+        return hover;
     }
 
     public static ReaderThemeKind Parse(string? value, bool darkFallback = true) =>

@@ -37,6 +37,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("本地工作区扫描忽略规则与过滤", WorkspaceScanning),
     ("全局搜索上下文与替换预览", GlobalSearching),
     ("阅读清单持久化与状态恢复", ReadingListPersistence),
+    ("续读排序、文件身份与串行位置持久化", ResumeChecks.Run),
 };
 int failures = 0;
 foreach (var (name, run) in tests)

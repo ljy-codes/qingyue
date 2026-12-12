@@ -118,6 +118,7 @@ public partial class MainWindow
 
     private void FormatCurrentDocument(EditorTab tab)
     {
+        if (tab.IsReading || tab.Editor.IsReadOnly) return;
         string original = tab.File.Text;
         bool formatSupported = LanguageCatalog.CanFormat(tab.Kind);
         string formatted = formatSupported ? TextServices.Format(original, tab.Kind)
@@ -128,7 +129,7 @@ public partial class MainWindow
             return;
         }
         if (!formatSupported && Modal(() => Dialogs.PreviewTextChanges(this, original, formatted)) != true) return;
-        if (tab.IsReading) ToggleReading();
+        if (tab.IsReading || tab.Editor.IsReadOnly || tab.File.Text != original || !tabs.Contains(tab)) return;
         structureTab = null; structureView = null; structureText = null;
         int caret = tab.Editor.CaretIndex;
         tab.Editor.BeginChange();

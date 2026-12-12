@@ -14,20 +14,9 @@ public partial class MainWindow
     private Grid? homeOverlay;
     private bool homeVisible;
     private bool homeFocused;
-    private string? homeSelectedPath;
 
     public bool HomeVisible => homeVisible;
 
-    private static readonly SolidColorBrush MintBrush = Frozen(0x61, 0xC7, 0xB5);
-    private static readonly SolidColorBrush MintInkBrush = Frozen(0x09, 0x20, 0x1D);
-    private static readonly SolidColorBrush AccentInkBrush = Frozen(0x11, 0x14, 0x1A);
-
-    private static SolidColorBrush Frozen(byte r, byte g, byte b)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-        brush.Freeze();
-        return brush;
-    }
 
     private Brush Res(string key) => TryFindResource(key) as Brush ?? Brushes.Transparent;
 
@@ -36,9 +25,14 @@ public partial class MainWindow
     public void ShowHome()
     {
         if (Content is not Grid root) return;
+        if (initialized)
+        {
+            CaptureResumePosition();
+            _ = PersistWorkspaceAsync();
+        }
         if (homeOverlay is null || !root.Children.Contains(homeOverlay))
         {
-            homeOverlay = new Grid { Background = Res("WindowBrush"), Visibility = Visibility.Collapsed };
+            homeOverlay = new Grid { Name = "HomeSurface", Background = Res("WindowBrush"), Visibility = Visibility.Collapsed };
             Grid.SetRowSpan(homeOverlay, Math.Max(1, root.RowDefinitions.Count));
             Grid.SetColumnSpan(homeOverlay, Math.Max(1, root.ColumnDefinitions.Count));
             root.Children.Add(homeOverlay);
@@ -149,12 +143,8 @@ public partial class MainWindow
         welcome.Children.Add(new TextBlock { Text = "继续上次阅读，或打开一份本机文档。", FontSize = 12, Foreground = Res("MutedBrush"), Margin = new Thickness(0, 8, 0, 0) });
         content.Children.Add(welcome);
 
-        var items = readingList.Items
-            .OrderByDescending(i => i.IsPinned)
-            .ThenByDescending(i => i.LastOpenedAt)
-            .ToArray();
-        var top = items.FirstOrDefault(i => string.Equals(i.Path, homeSelectedPath, StringComparison.OrdinalIgnoreCase))
-                  ?? items.FirstOrDefault();
+        var items = readingList.ResumeItems.ToArray();
+        var top = items.FirstOrDefault();
 
         var dashboard = new Grid { Margin = new Thickness(0, 18, 0, 0) };
         dashboard.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -265,7 +255,7 @@ public partial class MainWindow
     private FrameworkElement BuildRail()
     {
         var stack = new StackPanel();
-        stack.Children.Add(RailButton("\uE80F", "书房", active: true, () => { homeSelectedPath = null; RebuildHome(); }));
+        stack.Children.Add(RailButton("\uE80F", "书房", active: true, RebuildHome));
         stack.Children.Add(RailButton("\uE8B7", "打开文件", false, () => { HideHome(); _ = ChooseOpenAsync(); }));
         stack.Children.Add(RailButton("\uE90A", "摘录", false, ShowAnnotationsFromHome));
         stack.Children.Add(RailButton("\uE718", "阅读清单", false, ShowReadingListFromHome));
@@ -304,7 +294,7 @@ public partial class MainWindow
         };
         var button = new Button
         {
-            Style = (Style)FindResource("HomeIconButton"),
+            Style = (Style)FindResource(active ? "HomeActiveIconButton" : "HomeIconButton"),
             Content = label,
             ToolTip = tip,
             Margin = new Thickness(0, 0, 0, 10),
@@ -314,7 +304,7 @@ public partial class MainWindow
         if (active)
         {
             button.Background = Res("AccentBrush");
-            label.Foreground = AccentInkBrush;
+            label.Foreground = ReaderTheme.AccentForeground(button.Background);
         }
         else
         {
@@ -334,7 +324,8 @@ public partial class MainWindow
             BorderThickness = new Thickness(1),
             Background = Res(hero ? "EditorBrush" : "PanelBrush"),
             BorderBrush = Res("BorderBrush"),
-            Child = content
+            Child = content,
+            Name = hero ? "HomeContinueCard" : ""
         };
     }
 
@@ -520,7 +511,7 @@ public partial class MainWindow
                     ToolTip = path,
                     HorizontalContentAlignment = HorizontalAlignment.Center
                 };
-                button.Click += (_, _) => { homeSelectedPath = path; OpenFromHome(path); };
+                button.Click += (_, _) => { OpenFromHome(path); };
                 list.Children.Add(button);
             }
         }
@@ -532,7 +523,7 @@ public partial class MainWindow
     {
         const double size = 108, thickness = 9, inset = 7;
         double p = Math.Clamp(percent, 0, 100);
-        var grid = new Grid { Width = size, Height = size };
+        var grid = new Grid { Width = size, Height = size, Name = "HomeProgressRing" };
 
         var trackColor = MixColor(((SolidColorBrush)Res("PanelBrush")).Color, ((SolidColorBrush)Res("TextBrush")).Color, 0.14);
         var track = new SolidColorBrush(trackColor);
@@ -547,6 +538,12 @@ public partial class MainWindow
 
         if (p > 0.05)
         {
+            if (p >= 99.99)
+            {
+                grid.Children.Add(new Ellipse { Width = diameter, Height = diameter, Stroke = Res("AccentBrush"), StrokeThickness = thickness, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+            }
+            else
+            {
             double radius = diameter / 2, cx = size / 2, cy = size / 2;
             double start = -Math.PI / 2, end = start + p / 100 * 2 * Math.PI;
             var geometry = new StreamGeometry();
@@ -559,9 +556,10 @@ public partial class MainWindow
             geometry.Freeze();
             grid.Children.Add(new System.Windows.Shapes.Path
             {
-                Data = geometry, Stroke = MintBrush, StrokeThickness = thickness,
+                Data = geometry, Stroke = Res("AccentBrush"), StrokeThickness = thickness,
                 StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round
             });
+            }
         }
 
         var center = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -588,8 +586,9 @@ public partial class MainWindow
         };
         if (primary)
         {
-            button.Background = MintBrush;
-            button.Foreground = MintInkBrush;
+            button.Name = "HomeContinueButton";
+            button.Background = Res("AccentBrush");
+            button.Foreground = ReaderTheme.AccentForeground(button.Background);
             button.BorderThickness = new Thickness(0);
         }
         if (margin is { } m) button.Margin = m;

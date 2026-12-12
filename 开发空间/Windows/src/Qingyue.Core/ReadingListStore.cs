@@ -17,6 +17,83 @@ public sealed class ReadingListStore
     private readonly string path;
     private readonly object gate = new();
     private List<ReadingListEntry> items = [];
+    private readonly SemaphoreSlim saveGate = new(1, 1);
+    private readonly HashSet<string> invalidatedPaths = new(StringComparer.OrdinalIgnoreCase);
+    private long revision, savedRevision;
+    public bool HasUnsavedChanges { get { lock (gate) return revision != savedRevision; } }
+
+    // The home page follows the last explicit choice. Pinning only orders the library.
+    public IReadOnlyList<ReadingListEntry> ResumeItems
+    {
+        get
+        {
+            lock (gate)
+            {
+                return items.Where(item => File.Exists(item.Path))
+                    .OrderByDescending(item => item.LastOpenedAt).ToArray();
+            }
+        }
+    }
+
+    public bool ReconcileIdentity(string path)
+    {
+        string normalized = NormalizePath(path);
+        lock (gate)
+        {
+            int index = items.FindIndex(item => string.Equals(item.Path, normalized, StringComparison.OrdinalIgnoreCase));
+            if (index < 0) return false;
+            var item = items[index];
+            try
+            {
+                var identity = LocalFileIdentity.Read(normalized);
+                if (identity is not null)
+                {
+                    if (item.FileIdentity is not null && item.FileIdentity != identity)
+                    {
+                        item = item with { SourceAnchor = 0, PositionGeneration = checked(item.PositionGeneration + 1) };
+                        invalidatedPaths.Add(normalized);
+                    }
+                    if (item.FileIdentity != identity)
+                    {
+                        items[index] = item with { FileIdentity = identity };
+                        revision++;
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                if (item.FileIdentity is not null)
+                {
+                    if (invalidatedPaths.Add(normalized))
+                    {
+                        items[index] = item with { SourceAnchor = 0, PositionGeneration = checked(item.PositionGeneration + 1) };
+                        revision++;
+                    }
+                }
+            }
+            // Permission/sharing errors are not evidence that the file was replaced.
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            return invalidatedPaths.Contains(normalized);
+        }
+    }
+
+    public void AcknowledgeInvalidation(string path)
+    { lock (gate) invalidatedPaths.Remove(NormalizePath(path)); }
+
+    public void RefreshIdentityAfterSave(string path)
+    {
+        string normalized = NormalizePath(path);
+        LocalFileIdentity? identity;
+        try { identity = LocalFileIdentity.Read(normalized); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }
+        lock (gate) Update(normalized, item => item with { FileIdentity = identity });
+    }
+
+    public void MarkOpened(string path)
+    {
+        string normalized = NormalizePath(path);
+        lock (gate) Update(normalized, item => item with { LastOpenedAt = DateTimeOffset.UtcNow });
+    }
 
     public ReadingListStore(string root)
     {
@@ -46,6 +123,8 @@ public sealed class ReadingListStore
         lock (gate)
         {
             items = loaded.Items;
+            revision = savedRevision = 0;
+            invalidatedPaths.Clear();
             LastWarning = loaded.Warning;
         }
     }
@@ -57,7 +136,7 @@ public sealed class ReadingListStore
             string.Equals(item.Path, normalized, StringComparison.OrdinalIgnoreCase));
     }
 
-    public ReadingListEntry Upsert(string path, int progressPercent, int sourceAnchor, bool? isRead = null)
+    public ReadingListEntry Upsert(string path, int progressPercent, int sourceAnchor, bool? isRead = null, bool explicitSelection = true)
     {
         string normalized = NormalizePath(path);
         lock (gate)
@@ -68,7 +147,11 @@ public sealed class ReadingListStore
             if (index < 0)
             {
                 var created = new ReadingListEntry(Guid.NewGuid(), normalized, false,
-                    isRead ?? false, Math.Clamp(progressPercent, 0, 100), Math.Max(0, sourceAnchor), now, now);
+                    isRead ?? false, Math.Clamp(progressPercent, 0, 100), Math.Max(0, sourceAnchor), now, now)
+                {
+                    FileIdentity = TryReadIdentity(normalized)
+                };
+                revision++;
                 items.Insert(0, created);
                 Trim();
                 return created;
@@ -79,10 +162,11 @@ public sealed class ReadingListStore
                 IsRead = isRead ?? current.IsRead,
                 ProgressPercent = Math.Clamp(progressPercent, 0, 100),
                 SourceAnchor = Math.Max(0, sourceAnchor),
-                LastOpenedAt = now,
+                LastOpenedAt = explicitSelection ? now : current.LastOpenedAt,
                 UpdatedAt = now
             };
             items[index] = updated;
+            revision++;
             return updated;
         }
     }
@@ -122,15 +206,27 @@ public sealed class ReadingListStore
     public bool Remove(string path)
     {
         string normalized = NormalizePath(path);
-        lock (gate) return items.RemoveAll(item =>
-            string.Equals(item.Path, normalized, StringComparison.OrdinalIgnoreCase)) > 0;
+        lock (gate)
+        {
+            bool removed = items.RemoveAll(item => string.Equals(item.Path, normalized, StringComparison.OrdinalIgnoreCase)) > 0;
+            if (removed) { invalidatedPaths.Remove(normalized); revision++; }
+            return removed;
+        }
     }
 
-    public Task<ReadingListSaveResult> SaveAsync()
+    public async Task<ReadingListSaveResult> SaveAsync()
     {
-        ReadingListEntry[] snapshot;
-        lock (gate) snapshot = items.ToArray();
-        return Task.Run(() => Save(snapshot));
+        await saveGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            ReadingListEntry[] snapshot;
+            long snapshotRevision;
+            lock (gate) { snapshot = items.ToArray(); snapshotRevision = revision; }
+            var result = await Task.Run(() => Save(snapshot)).ConfigureAwait(false);
+            if (result.Errors.Count == 0) lock (gate) savedRevision = snapshotRevision;
+            return result;
+        }
+        finally { saveGate.Release(); }
     }
 
     private ReadingListSaveResult Save(ReadingListEntry[] snapshot)
@@ -194,7 +290,10 @@ public sealed class ReadingListStore
         int index = items.FindIndex(item =>
             string.Equals(item.Path, normalized, StringComparison.OrdinalIgnoreCase));
         if (index < 0) return false;
-        items[index] = transform(items[index]);
+        var updated = transform(items[index]);
+        if (items[index] == updated) return false;
+        items[index] = updated;
+        revision++;
         return true;
     }
 
@@ -211,8 +310,14 @@ public sealed class ReadingListStore
     {
         if (item.Id == Guid.Empty || string.IsNullOrWhiteSpace(item.Path) ||
             !Path.IsPathFullyQualified(item.Path) || item.ProgressPercent is < 0 or > 100 ||
-            item.SourceAnchor < 0)
+            item.SourceAnchor < 0 || item.PositionGeneration < 0 || item.PositionGeneration == long.MaxValue)
             throw new InvalidDataException("阅读清单字段无效。");
+    }
+
+    private static LocalFileIdentity? TryReadIdentity(string path)
+    {
+        try { return LocalFileIdentity.Read(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     private static string NormalizePath(string path)

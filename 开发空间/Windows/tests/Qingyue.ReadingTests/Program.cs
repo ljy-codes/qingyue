@@ -35,6 +35,7 @@ internal static class Program
             MainWindow? window = null;
             try
             {
+                await PlainParityChecks.Run(Check, root);
                 string body = "# 大文档\n\n" + new string('文', 490_000);
                 Check(ReadingModel.Build(body, TextKind.Markdown).Headings.Count == 1, "49万正文保留Markdown解析");
                 Check(PreviewLimits.CanRender(new string('x', 500_000), TextKind.Markdown), "50万字符边界可预览");

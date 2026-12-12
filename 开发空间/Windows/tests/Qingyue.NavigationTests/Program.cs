@@ -115,6 +115,7 @@ internal static class Program
                 var restored = window.Tabs.Single(t => t.File.Path == path);
                 Check(ReferenceEquals(window.CurrentTab, restored) && restored.IsReading, "重启恢复活动Markdown阅读标签");
                 Check(Math.Abs(before - restored.Preview.VerticalOffset) < 100, "重启恢复实际屏幕视口而非旧选区");
+                await ResumeUiChecks.Run(root, Check);
                 result = 0;
                 Console.WriteLine($"Navigation checks: {checks} passed");
             }

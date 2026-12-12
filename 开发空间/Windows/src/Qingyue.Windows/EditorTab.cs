@@ -45,6 +45,7 @@ public sealed class EditorTab : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     internal event Action<RichTextBox>? PreviewCreated;
     private bool updatingLines;
+    private bool composingText;
     private readonly Canvas changeMargin = new() { Width = 5, HorizontalAlignment = HorizontalAlignment.Right };
     private LineChangeTracker changeTracker;
     private readonly DispatcherTimer changeTimer = new() { Interval = TimeSpan.FromMilliseconds(120) };
@@ -74,6 +75,16 @@ public sealed class EditorTab : INotifyPropertyChanged
         Editor.IsUndoEnabled = false;
         Editor.IsUndoEnabled = true;
         MarkdownWriter = new MarkdownEditor(this);
+        TextCompositionManager.AddPreviewTextInputStartHandler(Editor, (_, _) => composingText = true);
+        TextCompositionManager.AddPreviewTextInputHandler(Editor, (_, _) => composingText = false);
+        Editor.LostKeyboardFocus += (_, _) => composingText = false;
+        Editor.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Handled || composingText || e.Key != Key.Tab || IsReading || Editor.IsReadOnly) return;
+            var modifiers = Keyboard.Modifiers;
+            if (modifiers is ModifierKeys.None or ModifierKeys.Shift)
+                e.Handled = IndentOrdinary(modifiers == ModifierKeys.Shift);
+        };
         System.Windows.Automation.AutomationProperties.SetName(Editor, "文档编辑器");
         Editor.SetResourceReference(TextBox.SelectionBrushProperty, "AccentBrush");
         EditorSurface = new Grid();
@@ -137,6 +148,57 @@ public sealed class EditorTab : INotifyPropertyChanged
                 if (ReferenceEquals(changeCancellation, cancellation)) changeCancellation = null;
             }
         };
+    }
+
+    internal bool IndentOrdinary(bool remove)
+    {
+        if (IsReading || Editor.IsReadOnly || composingText) return false;
+        int start = Editor.SelectionStart, end = start + Editor.SelectionLength;
+        string text = Editor.Text;
+        if (!remove && start == end)
+        {
+            Editor.BeginChange();
+            try { Editor.SelectedText = "  "; Editor.Select(start + 2, 0); }
+            finally { Editor.EndChange(); }
+            return true;
+        }
+        int first = start == 0 ? 0 : text.LastIndexOf('\n', start - 1) + 1;
+        int final = end > start ? end - 1 : end;
+        var edits = new List<(int Start, int Removed, string Inserted)>();
+        for (int line = first; line <= final;)
+        {
+            int count = 0;
+            if (remove && line < text.Length)
+            {
+                if (text[line] == '\t') count = 1;
+                else while (count < 2 && line + count < text.Length && text[line + count] == ' ') count++;
+            }
+            if (!remove || count > 0) edits.Add((line, count, remove ? "" : "  "));
+            int next = text.IndexOf('\n', line);
+            if (next < 0) break;
+            line = next + 1;
+        }
+        int Map(int offset)
+        {
+            int result = offset;
+            foreach (var edit in edits)
+                if (offset > edit.Start) result += edit.Inserted.Length - Math.Min(edit.Removed, offset - edit.Start);
+            return result;
+        }
+        if (edits.Count == 0) return true;
+        Editor.BeginChange();
+        try
+        {
+            foreach (var edit in edits.AsEnumerable().Reverse())
+            {
+                Editor.Select(edit.Start, edit.Removed);
+                Editor.SelectedText = edit.Inserted;
+            }
+            int mapped = Math.Clamp(Map(start), 0, Editor.Text.Length);
+            Editor.Select(mapped, Math.Clamp(Map(end) - mapped, 0, Editor.Text.Length - mapped));
+        }
+        finally { Editor.EndChange(); }
+        return true;
     }
 
     internal RichTextBox EnsurePreview(double fontSize = 16)

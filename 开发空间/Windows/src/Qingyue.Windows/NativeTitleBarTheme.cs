@@ -1,10 +1,11 @@
 using System.Runtime.InteropServices;
+using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 
 namespace Qingyue.Windows;
 
-public partial class MainWindow
+internal static class NativeTitleBarTheme
 {
     private const int DwmBorderColorAttribute = 34;
     private const int DwmCaptionColorAttribute = 35;
@@ -12,17 +13,17 @@ public partial class MainWindow
     private const int DwmUseImmersiveDarkModeAttribute = 20;
     private const int DwmUseImmersiveDarkModeLegacyAttribute = 19;
 
-    private void ApplyNativeTitleBarTheme(bool dark)
+    public static void Apply(Window window, bool dark)
     {
-        var handle = new WindowInteropHelper(this).Handle;
+        var handle = new WindowInteropHelper(window).Handle;
         if (handle == IntPtr.Zero) return;
 
         try
         {
-            int captionColor = ToColorRef((Color)ColorConverter.ConvertFromString(
-                dark ? "#23262B" : "#EFEAE2"));
-            int textColor = ToColorRef((Color)ColorConverter.ConvertFromString(
-                dark ? "#E8E2D8" : "#262A2F"));
+            int captionColor = ToColorRef((window.TryFindResource("PanelBrush") as SolidColorBrush)?.Color
+                ?? (dark ? Color.FromRgb(0x34, 0x36, 0x3B) : Color.FromRgb(0xEF, 0xEA, 0xE2)));
+            int textColor = ToColorRef((window.TryFindResource("TextBrush") as SolidColorBrush)?.Color
+                ?? (dark ? Color.FromRgb(0xE8, 0xE2, 0xD8) : Color.FromRgb(0x26, 0x2A, 0x2F)));
 
             int immersiveDarkMode = dark ? 1 : 0;
             SetDwmColor(handle, DwmUseImmersiveDarkModeAttribute, immersiveDarkMode);
@@ -55,4 +56,9 @@ public partial class MainWindow
         int attribute,
         ref int attributeValue,
         int attributeValueSize);
+}
+
+public partial class MainWindow
+{
+    private void ApplyNativeTitleBarTheme(bool dark) => NativeTitleBarTheme.Apply(this, dark);
 }

@@ -4,5 +4,6 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
   </PropertyGroup>
+  <ItemGroup><Content Include="../Qingyue.MarkdownTests/Fixtures/cf.md" Link="Fixtures/cf.md" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../../src/Qingyue.Windows/Qingyue.Windows.csproj" /></ItemGroup>
 </Project>

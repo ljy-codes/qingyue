@@ -252,8 +252,8 @@ public partial class MainWindow
     private void UpdateReadingListProgress(EditorTab tab)
     {
         if (!initialized || tab.File.Path is not { } path || readingList.Find(path) is not { } item) return;
-        int anchor = Math.Clamp(CurrentSourceAnchor(tab), 0, tab.File.Text.Length);
-        int progress = ProgressPercent(tab);
+        int anchor = ResumeSourceAnchor(tab);
+        int progress = tab.File.Text.Length == 0 ? 0 : Math.Clamp((int)Math.Round(anchor * 100d / tab.File.Text.Length), 0, 100);
         bool read = item.IsRead || progress >= 95;
         if (!readingList.UpdateProgress(path, progress, anchor, read)) return;
         readingListDirty = true;
@@ -262,7 +262,10 @@ public partial class MainWindow
 
     private async Task RestoreReadingListPositionAsync(EditorTab tab)
     {
-        if (tab.File.Path is not { } path || readingList.Find(path) is not { } item) return;
+        if (tab.File.Path is not { } path) return;
+        readingList.ReconcileIdentity(path);
+        if (readingList.Find(path) is not { } item) return;
+        ClearResumeClick(tab);
         int anchor = Math.Clamp(item.SourceAnchor, 0, tab.File.Text.Length);
         if (tab.Kind == TextKind.Markdown && !tab.IsReading)
         {
@@ -272,10 +275,12 @@ public partial class MainWindow
         {
             RestoreReadingViewport(tab, anchor, 0);
         }
-        else if (anchor > 0)
+        else
         {
             tab.Editor.CaretIndex = EditorOffset(tab, anchor);
             ScrollToCaret(tab);
         }
+        readingList.AcknowledgeInvalidation(path);
+        RecordExplicitReadingChoice(tab);
     }
 }

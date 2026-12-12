@@ -5,6 +5,7 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup>
+    <Content Include="Fixtures/cf.md" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Qingyue.Windows/MarkdownImageCache.cs" Link="MarkdownImageCache.cs" />
     <Compile Include="../../src/Qingyue.Windows/MarkdownImageScheduler.cs" Link="MarkdownImageScheduler.cs" />
     <Compile Include="../../src/Qingyue.Windows/ReadingRenderer.cs" Link="ReadingRenderer.cs" />

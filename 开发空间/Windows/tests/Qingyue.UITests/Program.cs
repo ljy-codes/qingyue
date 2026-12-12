@@ -42,6 +42,7 @@ internal static class Program
                 await window.InitializeAsync();
                 await window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 IconThemeChecks.Run(Check, window, root);
+                await ThemeParityChecks.Run(Check, window, root);
                 SvgChecks.Run(Check);
                 var topChrome = (FrameworkElement)window.FindName("TopChrome");
                 var mainMenu = (FrameworkElement)window.FindName("MainMenu");
@@ -202,8 +203,10 @@ internal static class Program
                 await window.InitializeAsync();
                 await window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 markdown = window.CurrentTab!;
-                Check(markdown.IsReading && markdown.Reading!.DisplayToSource(
-                    markdown.Rendered!.OffsetAt(markdown.Preview.Selection.Start)) == sourceAnchor, "重启恢复实际阅读位置");
+                int restoredSourceAnchor = markdown.IsReading && markdown.Reading is not null && markdown.Rendered is not null
+                    ? markdown.Reading.DisplayToSource(markdown.Rendered.OffsetAt(markdown.Preview.Selection.Start)) : -1;
+                Check(markdown.IsReading && restoredSourceAnchor == sourceAnchor,
+                    $"重启恢复实际阅读位置（expected={sourceAnchor}, restored={restoredSourceAnchor}, tabAnchor={markdown.SourceAnchor}, isReading={markdown.IsReading}）");
                 ((ComboBox)window.FindName("KindCombo")).SelectedItem = TextKind.Plain;
                 Check(markdown.IsReading && markdown.Rendered!.OffsetAt(markdown.Preview.Selection.Start) == sourceAnchor, "阅读中切类型保持源位置");
                 ((ComboBox)window.FindName("KindCombo")).SelectedItem = TextKind.Markdown;

@@ -42,26 +42,24 @@ public partial class MainWindow
 
     private async Task<ReadingListSaveResult> SaveReadingListAsync()
     {
-        if (!readingListDirty)
+        if (readingListSaveTask is not null) await readingListSaveTask;
+        if (!readingListDirty && !readingList.HasUnsavedChanges)
             return new ReadingListSaveResult(DateTimeOffset.UtcNow, []);
-        if (readingListSaveTask is not null)
-        {
-            await readingListSaveTask;
-            return new ReadingListSaveResult(DateTimeOffset.UtcNow, []);
-        }
         var save = readingList.SaveAsync();
         readingListSaveTask = save;
         try
         {
             var result = await save;
-            if (result.Errors.Count == 0) readingListDirty = false;
+            readingListDirty = readingList.HasUnsavedChanges || result.Errors.Count > 0;
+            if (result.Errors.Count > 0) StatusText.Text = result.Errors[0];
             return result;
         }
-        finally { readingListSaveTask = null; }
+        finally { if (ReferenceEquals(readingListSaveTask, save)) readingListSaveTask = null; }
     }
 
     public async Task<WorkspaceSaveResult> PersistWorkspaceAsync()
     {
+        CaptureResumePosition();
         try { await PrepareRecoveryAsync(); }
         catch (Exception ex)
         {
@@ -80,6 +78,9 @@ public partial class MainWindow
             .Select(t => t.File.CaptureSnapshot()).ToArray();
         var activeId = entries.Any(e => e.Id == CurrentTab?.File.Id) ? CurrentTab?.File.Id : entries.LastOrDefault()?.Id;
         var session = new WorkspaceSession(1, entries, activeId);
+        // Commit the source position before the session, so an interrupted session write
+        // cannot revive a stale anchor after a file replacement.
+        var readingListResult = await SaveReadingListAsync();
         var result = await workspace.SaveAsync(session, snapshots, openedRecoveryDocuments);
         try
         {
@@ -89,7 +90,6 @@ public partial class MainWindow
         catch (Exception ex) { result.Errors.Add("偏好保存失败：" + ex.Message); }
         var bookmarkResult = await SaveBookmarksAsync();
         result.Errors.AddRange(bookmarkResult.Errors);
-        var readingListResult = await SaveReadingListAsync();
         result.Errors.AddRange(readingListResult.Errors);
         var annotationResult = await SaveAnnotationsAsync();
         result.Errors.AddRange(annotationResult.Errors);

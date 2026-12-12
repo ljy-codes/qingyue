@@ -79,12 +79,15 @@ public partial class MainWindow
     private WorkspaceEntry CaptureWorkspaceEntry(EditorTab tab)
     {
         CaptureReadingViewport(tab);
+        UpdateReadingListProgress(tab);
+        bool clicked = resumePositions.GetOrCreateValue(tab).ClickAnchor.HasValue;
         return new WorkspaceEntry(tab.File.Id, tab.File.Path, tab.IsReading,
             CurrentSourceAnchor(tab), tab.Editor.SelectionStart, tab.Editor.SelectionLength,
             tab.RecoverDraft, tab.AutomaticKind, tab.Kind)
         {
-            ViewportAnchor = tab.ViewportAnchor,
-            ViewportDelta = tab.ViewportDelta
+            ViewportAnchor = clicked ? ResumeSourceAnchor(tab) : tab.ViewportAnchor,
+            ViewportDelta = clicked ? 0 : tab.ViewportDelta,
+            PositionGeneration = tab.File.Path is { } path ? readingList.Find(path)?.PositionGeneration ?? 0 : 0
         };
     }
 
@@ -93,6 +96,7 @@ public partial class MainWindow
         preview.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
         {
             if (!tab.IsReading || e.VerticalChange == 0 || CurrentTab != tab) return;
+            ClearResumeClick(tab);
             CaptureReadingViewport(tab);
             FollowReadingOutline(tab);
             RefreshReadingProgress(tab);
@@ -179,7 +183,7 @@ public partial class MainWindow
         if (ReferenceEquals(navigationTab, next)) return;
         if (navigationTab is { } previous)
         {
-            CaptureReadingViewport(previous);
+            CaptureResumePosition(previous);
             previous.ViewportGeneration++;
         }
         navigationTab = next;

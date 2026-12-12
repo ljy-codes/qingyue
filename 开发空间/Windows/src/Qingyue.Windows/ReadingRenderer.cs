@@ -24,9 +24,10 @@ public sealed partial class RenderedReading
     };
 
     public RenderedReading(ReadingModel model, bool renderMermaid = true, string? sourcePath = null,
-        string? sourceText = null, ReadingPresentation? presentation = null)
+        string? sourceText = null, ReadingPresentation? presentation = null, bool literal = false)
     {
         var normalized = (presentation ?? ReadingPresentation.Default).Normalize();
+        if (literal) Document.Tag = TextKind.Plain;
         Document.FontFamily = new FontFamily(normalized.FontFamily);
         Document.FontSize = normalized.FontSize;
         Document.LineHeight = normalized.FontSize * normalized.LineHeight;
@@ -41,6 +42,7 @@ public sealed partial class RenderedReading
             runs.Add((block.DisplayStart, run));
             var paragraph = new Paragraph(run) { Tag = block, Margin = new Thickness(0, 0, 0, 13) };
             StyleBlock(paragraph, block, normalized);
+            if (literal) paragraph.Margin = new Thickness(0);
             if (renderMermaid && MermaidBlock.IsMermaid(block))
             {
                 if (diagramBudget.TakeBlock(block))
@@ -279,8 +281,8 @@ public sealed partial class RenderedReading
         if (host.Padding != new Thickness(0)) host.Padding = new Thickness(0);
         // ViewportWidth can still refer to the previous arrange during resize.
         double available = Math.Max(0, host.ActualWidth - host.BorderThickness.Left - host.BorderThickness.Right);
-        double margin = Math.Max(24, (available - readingWidth) / 2);
-        var padding = new Thickness(margin, 28, margin, 60);
+        double margin = host.Document.Tag is TextKind.Plain ? 18 : Math.Max(24, (available - readingWidth) / 2);
+        var padding = host.Document.Tag is TextKind.Plain ? new Thickness(18, 20, 24, 24) : new Thickness(margin, 28, margin, 60);
         if (host.Document.PagePadding != padding) host.Document.PagePadding = padding;
     }
 

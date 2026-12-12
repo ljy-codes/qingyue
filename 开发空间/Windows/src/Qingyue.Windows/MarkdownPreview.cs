@@ -222,6 +222,7 @@ public sealed class MarkdownPreview : RichTextBox
         var (images, model, sourceBlocks) = prepared;
         string projected = images.Text;
         var diagramBudget = new MermaidBlock.Budget();
+        var svgBudget = new SvgDiagram.Budget();
         var lists = new List<DocumentList>();
         int displayStart = 0;
         for (int i = 0; i < model.Blocks.Count; i++)
@@ -239,11 +240,29 @@ public sealed class MarkdownPreview : RichTextBox
             string source = projected.Substring(parsedBlock.SourceStart, parsedBlock.SourceLength).TrimEnd('\r', '\n').ReplaceLineEndings("\n");
             BlockCollection container = document.Blocks;
             string? literalPrefix = null;
-            if (block.Kind == ReadingBlockKind.Paragraph && SvgDiagram.TryParse(source, out var svgDiagram))
+            bool svgBlock = block.Kind == ReadingBlockKind.Paragraph &&
+                (source.TrimStart().StartsWith("<svg", StringComparison.OrdinalIgnoreCase) ||
+                 source.TrimStart().StartsWith("<div", StringComparison.OrdinalIgnoreCase)) &&
+                source.Contains("</svg", StringComparison.OrdinalIgnoreCase);
+            if (svgBlock)
             {
-                var host = new BlockUIContainer(svgDiagram.Visual) { Margin = new Thickness(0, 10, 0, 10) };
-                System.Windows.Automation.AutomationProperties.SetName(host, svgDiagram.Alt);
-                container.Add(host);
+                if (SvgDiagram.TryParse(source, out var svgDiagram, svgBudget))
+                {
+                    var host = new BlockUIContainer(svgDiagram.Visual) { Tag = block, Margin = new Thickness(0, 10, 0, 10) };
+                    AutomationProperties.SetName(host, svgDiagram.Alt);
+                    container.Add(host);
+                }
+                else
+                {
+                    // A rejected or over-budget diagram keeps its original source.
+                    // Do not let the inline Markdown parser rewrite SVG syntax.
+                    container.Add(new Paragraph(new Run("〔SVG 图表不支持、损坏或超限；以下保留源码〕\n" + source))
+                    {
+                        Tag = block, FontFamily = new FontFamily("Consolas, Microsoft YaHei UI"),
+                        FontSize = Math.Max(11, FontSize * .9), Margin = new Thickness(0, 10, 0, 10)
+                    });
+                }
+                lists.Clear();
                 continue;
             }
             if (block.Kind == ReadingBlockKind.ListItem)

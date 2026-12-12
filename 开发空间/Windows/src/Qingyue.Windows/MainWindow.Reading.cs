@@ -48,18 +48,18 @@ public partial class MainWindow
         tab.SourceAnchor = Math.Clamp(sourceAnchor ?? CurrentSourceAnchor(tab), 0, tab.File.Text.Length);
         if (CanReuseReading(tab))
         {
-            if (snapToBlockStart) tab.SourceAnchor = SnapToReadingBlockStart(tab.Reading!, tab.SourceAnchor);
+            if (snapToBlockStart && tab.Kind == TextKind.Markdown) tab.SourceAnchor = SnapToReadingBlockStart(tab.Reading!, tab.SourceAnchor);
             PublishReading(tab, tab.Reading!, tab.Rendered, tab.File.Text, tab.File.Path, tab.Kind, tab.SourceAnchor, focus);
             return;
         }
         var model = ReadingModel.Build(tab.File.Text, tab.Kind);
-        if (snapToBlockStart) tab.SourceAnchor = SnapToReadingBlockStart(model, tab.SourceAnchor);
+        if (snapToBlockStart && tab.Kind == TextKind.Markdown) tab.SourceAnchor = SnapToReadingBlockStart(model, tab.SourceAnchor);
         var rendered = PreviewLimits.CanRender(tab.File.Text, tab.Kind)
             ? tab.Kind == TextKind.Markdown
                 ? RenderedReading.Markdown(model, tab.File.Text, tab.File.Path,
                     CurrentReadingPresentation(), settings.ReadingWidth)
                 : new RenderedReading(model, sourcePath: tab.File.Path,
-                    presentation: CurrentReadingPresentation())
+                    presentation: ReadingPresentationFor(tab), literal: tab.Kind == TextKind.Plain)
             : null;
         PublishReading(tab, model, rendered, tab.File.Text, tab.File.Path, tab.Kind, tab.SourceAnchor, focus);
     }
@@ -91,7 +91,7 @@ public partial class MainWindow
         tab.IsReading = true;
         if (rendered is not null)
         {
-            var preview = tab.EnsurePreview(settings.FontSize + 1);
+            var preview = tab.EnsurePreview(ReadingPresentationFor(tab).FontSize);
             tab.Editor.IsReadOnly = false;
             preview.Document = rendered.Document;
             UpdateReadingWidth(tab);
@@ -187,8 +187,13 @@ public partial class MainWindow
     private void UpdateReadingWidth(EditorTab tab)
     {
         if (tab.Rendered is null) return;
-        tab.Rendered.UpdatePresentation(tab.Preview, CurrentReadingPresentation(), settings.ReadingWidth);
+        tab.Rendered.UpdatePresentation(tab.Preview, ReadingPresentationFor(tab), settings.ReadingWidth);
     }
+
+    private ReadingPresentation ReadingPresentationFor(EditorTab tab) =>
+        tab.Kind == TextKind.Plain
+            ? new ReadingPresentation(tab.Editor.FontFamily.Source, settings.FontSize, Math.Clamp(tab.Editor.FontFamily.LineSpacing, 1.1, 3.2), 0)
+            : CurrentReadingPresentation();
 
     private ReadingPresentation CurrentReadingPresentation() =>
         settings.ToPresentation() with { FontSize = settings.FontSize + 1 };
@@ -234,6 +239,7 @@ public partial class MainWindow
         settings.Theme = ReaderTheme.NormalizeName(theme.ToString(), settings.Dark);
         ReaderTheme.Apply(Resources, theme, settings.Dark);
         ApplyNativeTitleBarTheme(settings.Dark);
+        RebuildHome();
         foreach (var tab in tabs) RefreshSyntax(tab);
         SchedulePersist();
     }

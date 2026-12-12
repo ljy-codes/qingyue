@@ -1,13 +1,8 @@
-# 轻阅旗舰版 Windows
+# 轻阅 Windows 开发与交付
 
-.NET 10 + WPF 原生 Windows 客户端。Core 不依赖第三方 NuGet 包，文件、文本、阅读模型和界面流程分别测试。
+当前 **0.6.7 / Windows 构建 2**，.NET 10 + WPF。Mac 参考版本为 0.6.7 / 构建 31。Core 不依赖第三方 NuGet 包。
 
-## 与 Mac 0.4.0 的源码对齐
-
-2026-11-24 已同步 Mac 的 Markdown 段内 `<br>` 行为：正文和表格预览换行、编辑器高亮、纯文本、RTF/XamlPackage、HTML 导出及源位置映射保持一致；反引号代码跨度保持字面内容。
-本次只覆盖 `<br>` 受控子集，不代表 Windows 已完整对齐 Mac 0.4.0；Windows 大文件搜索、独立设置窗口、7 套主题和 1024px 图标等差异仍在功能对照表中保留。
-当前版本为旗舰版 0.6.6 · Windows 构建 1；本轮已重新生成 ZIP 和 NSIS 安装包，并安装到本机 `D:\Program Files\Qingyue`。未创建新 Release，安装包未签名。
-`scripts/test.ps1` 全量回归已执行并以退出码 0 完成；这不替代 Word、Excel 和浏览器等目标软件中的人工粘贴验收。
+## 构建
 
 在仓库根目录用 PowerShell 7 执行：
 
@@ -18,67 +13,32 @@ pwsh -File 开发空间/Windows/scripts/publish.ps1
 pwsh -File 开发空间/Windows/scripts/build-installer.ps1 -SkipPublish
 ```
 
-开发需要 .NET 10 SDK 及 Windows Desktop targeting pack。首次自包含发布需要下载 win-x64 运行时包，
-有完整 NuGet 缓存时可以离线构建。构建脚本遇到失败会抛出异常并停止。
-安装器构建另需 NSIS 3.11、MSVC x86 Build Tools 和 Windows SDK；可通过 `-NsisPath` 指定编译器。
-这些构建命令生成产物，不自动安装或签名；本机上述安装由单独执行安装器完成。
+需要 .NET 10 SDK 与 Windows Desktop targeting pack；首次自包含发布需要对应的 win-x64 运行时包。安装器另需 NSIS、MSVC x86 Build Tools 和 Windows SDK，可用 `-NsisPath` 指定 NSIS。
 
-输出：`交付产品/轻阅-Windows-x64/Qingyue.exe`、
-`交付产品/轻阅-0.18.0-Windows构建1-x64.zip` 和
-`交付产品/轻阅-0.18.0-Windows构建1-x64-setup.exe`。
-采用自包含目录发布，整个目录必须一起保留。版本见 `Directory.Build.props` 与 Windows 项目 InformationalVersion。
+构建输出位于 `交付产品`：
 
-工程入口：
+- `轻阅-Windows-x64/`：完整自包含应用目录。
+- `轻阅-0.6.7-Windows构建2-x64.zip`：便携包。
+- `轻阅-0.6.7-Windows构建2-x64-setup.exe`：安装器。
 
-- `src/Qingyue.Core`：文件与会话安全、工作区扫描、全局搜索、阅读清单、格式和原生阅读模型。
-- `src/Qingyue.Windows`：每标签独立 WPF 编辑器、工作区、阅读清单、全局搜索、FlowDocument 阅读、菜单和恢复。
-- `tests/Qingyue.FileTests`：真实临时文件与 Windows 文件系统行为。
-- `tests/Qingyue.TextTests`：Unicode、搜索与文本转换。
-- `tests/Qingyue.UITests`：STA/WPF 真实控件流程与深浅主题截图。
-- `tests/Qingyue.EditingTests`：命名、选择、修改行、拖动排序、恢复、Markdown 结构命令、输入法与分屏定位。
-- `tests/Qingyue.MarkdownTests`：Markdown 分色、嵌套列表、预览与阅读映射兼容。
-- `tests/Qingyue.ClipboardTests`：`<br>` 在纯文本、RTF/XamlPackage 和 HTML 中的选区与导出行为。
-- `tests/Qingyue.SequenceTests`：有限 Mermaid 时序语法、错误与资源限制。
-- `tests/Qingyue.MermaidViewTests`：原生时序图几何范围、滚动、主题和文字布局。
-- `tests/Qingyue.ReadingTests`：默认全宽预览、富文本导航、自动查找与实际刷新钩子。
-- `tests/Qingyue.ImageTests`：本地与内嵌图片、路径、资源限制及实际样本（`--samples 文档目录`）。
-- `tests/Qingyue.ClipboardTests`：结构化富文本、UTF-8 剪贴板偏移、局部选区、内嵌图片和 `<br>` 导出；使用合成数据，不读取系统剪贴板。
-- `tests/Qingyue.InstanceTests`：真实多进程启动转发、激活和单实例通信。
-- `tests/Qingyue.ExternalChangesTests`：磁盘刷新、未保存保护、异步竞态和视图状态。
-- `tests/Qingyue.NavigationTests`：打开取消、真实视口、查找返回与目录跳转。
-- `tests/Qingyue.RecoveryTests`：未加载草稿保护、改名中断和退出冻结。
-- `tests/Qingyue.ReaderExperienceTests`：图片窗口、表格对齐、展开阅读及资源边界。
-- `tests/Qingyue.AnnotationTests`：批注存储、路径迁移、锚点修复与阅读简报安全。
-- `tests/Qingyue.ReadingOutcomeTests`：阅读外观、主题画刷、批注选区、高亮与简报导出。
+本次部署到 `D:\专用工具\轻阅\应用`，根目录保留上述安装器。构建脚本生成产物，不自动安装或签名；安装器第三方许可见 [installer/UPSTREAM.md](installer/UPSTREAM.md)。
 
-当前版本支持 `mermaid` 围栏中的离线 `sequenceDiagram` 和有限 `flowchart` / `graph` 流程图，不引入 WebView 或脚本运行时。
-语法边界及总量限制见 `操作指导/Windows使用说明.md`，示例为 `Samples/时序图.md`。
+## 本轮实现
 
-0.15.0 增加四套动漫风格应用图标：天空蓝、樱花紫、薄荷珊瑚和蜜桃紫。
-默认使用天空蓝，用户可在“视图 → 阅读外观”中切换，选择保存到本机 `Settings.json`，
-重启后继续使用；安装包、EXE 和资源管理器固定使用天空蓝。
-构建 2 在 WPF 启动阶段启用软件渲染，规避部分显卡驱动路径造成的异常 native render memory
-占用；本机完整窗口验证约 62–75 MB 私有内存，具体结果需在 Windows 环境重新验收；历史记录保留在 Git 历史。
-0.14.0 增加 Markdown 层次参考线、嵌套容器排版、表格编辑和截图插图。
-输入和保存仍使用原生 TextBox 与标准 Markdown，预览和复制使用真实嵌套列表。
-批注、书签、设置、阅读清单和恢复数据默认写入
-`%LOCALAPPDATA%\\Qingyue`；批注文件为 `Annotations.json`，原文仍需用户明确保存。
-本版本只支持本机数据，不提供账号、云同步或历史数据迁移。
+`ReadingModel.cs` 在代码围栏之外把完整 SVG 及可选 div 包装合并为一个块，保留空行与子元素缩进。`SvgDiagram.cs` 解析本地受限 SVG，绘制文字、形状、路径和静态箭头；图像按阅读宽度缩放，冻结 PNG 可进入既有复制/HTML 导出管线。`cf.md` 的逐字节副本作为专项夹具，覆盖完整预览与导出。
 
-测试产物在 `artifacts`，不纳入 Git。GUI 流程测试需要可用的 Windows 交互桌面。
-手工验收需在 Windows 环境单独执行，用户操作见 `操作指导/Windows使用说明.md`。
+`ReaderTheme.cs`、`MainWindow.Home.cs` 和 `ReadingAppearanceDialog.cs` 更新经典中性深灰、首页主题色及实时预览。四套图标资源与 Mac 1024px 原图核对；EXE、安装器和资源管理器使用默认天空蓝，窗口图标可按偏好切换。
 
-安装器使用自定义 NSIS 对话框和原生深色控件，提供可选路径、快捷方式、系统卸载入口。
-正式安装以管理员权限写入 `HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall`，
-这样 Windows 设置的“已安装的应用”可以稳定发现轻阅；隔离测试包仍使用 HKCU，不触发 UAC。
-默认卸载保留用户数据；彻底清理需明确选择和再次确认，仅作用于轻阅默认数据目录。
-程序文件按构建生成的清单删除，保留未知文件。静默卸载永远保留用户数据。
+`ReadingListStore.cs` 分离明确选择时间与位置更新；Windows 文件身份由卷序列号、文件索引和创建时间组成。位置保存串行执行，记录保存修订号；自身原子保存更新身份，同路径重建使旧位置失效。恢复优先采用阅读清单中已经提交的位置，避免旧会话文件重新带回失效锚点。
 
-`scripts/test-installer.ps1` 编译轻量测试包，使用独立产品身份、注册项、数据目录及快捷方式；
-会创建和卸载这些测试对象，需要当前用户目录及 HKCU 写权限。测试结束保留隔离安装供 GUI 选项验收。
-继续运行 `scripts/test-installer-purge.ps1`，可通过共用生产删除宏验证彻底清理并移除测试安装；
-运行 `scripts/build-wizard-preview.ps1` 生成卸载页面预览，预览不包含文件、注册、安装或删除动作。
-危险路径只通过不含安装操作的校验程序检查。最终安装/清理测试分别通过 25/10 项；
-正式本机安装验收需在 Windows 环境单独执行。原生图标可用
-`powershell.exe -NoProfile -STA -File 开发空间/Windows/scripts/build-brand-assets.ps1` 离线重建。
-安装器第三方来源和许可见 `installer/UPSTREAM.md`。
+TXT 使用字面阅读模型、编辑器等宽字体和同字号，不清理原文。预览中的格式化命令不改写文档。普通 Tab 输入两个空格，选区按整行缩进，Shift+Tab 回退；Markdown 列表/表格仍先由结构编辑器处理。**已有字面 Tab 的视觉宽度仍为 Windows 原生制表位，与 Mac 两列显示有差异。**
+
+## 测试与证据
+
+GUI/WPF 测试须在真实 Windows 登录桌面执行；SSH 的 Session 0 不能替代桌面验收。所有样本、草稿与设置使用隔离目录，禁止读取或更改用户真实数据。
+
+`scripts/test.ps1` 运行全量回归；本轮专项覆盖实际 `cf.md` 的形状/文字/箭头/配色、宽窄窗口布局、源码保留及 HTML 导出，7 套主题的明暗切换与设置预览，打包图标资源，以及 TXT、Tab、续读和文件身份。安装器另执行 `scripts/test-installer.ps1` 及适用的主题、目录和界面检查。
+
+本轮验收仍在执行，最终报告应记录源码版本、测试退出码、Windows 桌面证据和产物 SHA256；未执行项保留未核验状态。历史测试数量或通过结论不代表本轮通过。测试产物写入 `artifacts`，不纳入 Git。
+
+应用默认数据目录为 `%LOCALAPPDATA%\Qingyue`，可通过 `QINGYUE_SUPPORT_DIRECTORY` 指定隔离测试目录。用户操作、SVG/Mermaid 范围及保存规则见 [Windows 使用说明](../../操作指导/Windows使用说明.md)。

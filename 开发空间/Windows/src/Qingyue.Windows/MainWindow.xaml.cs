@@ -101,22 +101,48 @@ public partial class MainWindow : Window
                 var result = await workspace.LoadAsync();
                 foreach (var restored in result.Documents.Take(200))
                 {
+                    var entry = restored.Entry;
+                    if (restored.File.Path is { } restoredPath)
+                    {
+                        bool replaced = readingList.ReconcileIdentity(restoredPath);
+                        if (readingList.Find(restoredPath) is { } savedReading &&
+                            (replaced || entry.PositionGeneration != savedReading.PositionGeneration))
+                        {
+                            // A newer file identity invalidates old session anchors. For an unchanged
+                            // file keep the session's caret/selection independent of its viewport.
+                            int anchor = replaced ? 0 : Math.Clamp(savedReading.SourceAnchor, 0, restored.File.Text.Length);
+                            entry = entry with { SourceAnchor = anchor, ViewportAnchor = anchor,
+                                ViewportDelta = 0, SelectionStart = anchor, SelectionLength = 0,
+                                PositionGeneration = savedReading.PositionGeneration };
+                        }
+                        else if (replaced)
+                            entry = entry with { SourceAnchor = 0, SelectionStart = 0, SelectionLength = 0,
+                                ViewportAnchor = 0, ViewportDelta = 0 };
+                        else if (readingList.Find(restoredPath) is { } currentReading)
+                        {
+                            // The list is committed before Session. Its latest viewport can survive
+                            // an interrupted write without replacing a valid same-file caret.
+                            int viewport = Math.Clamp(currentReading.SourceAnchor, 0, restored.File.Text.Length);
+                            entry = entry with { ViewportAnchor = viewport,
+                                ViewportDelta = entry.ViewportAnchor == viewport ? entry.ViewportDelta : 0 };
+                        }
+                    }
                     var tab = AddDocument(restored.File);
-                    tab.RecoverDraft = restored.Entry.RecoverDraft;
-                    tab.AutomaticKind = restored.Entry.AutomaticKind;
-                    tab.Kind = tab.AutomaticKind ? TextServices.DetectKind(tab.File.Path ?? tab.File.SuggestedName, tab.File.Text) : restored.Entry.Kind;
-                    tab.SourceAnchor = Math.Clamp(restored.Entry.SourceAnchor, 0, tab.File.Text.Length);
-                    int selectionStart = EditorOffset(tab, restored.Entry.SelectionStart);
+                    tab.RecoverDraft = entry.RecoverDraft;
+                    tab.AutomaticKind = entry.AutomaticKind;
+                    tab.Kind = tab.AutomaticKind ? TextServices.DetectKind(tab.File.Path ?? tab.File.SuggestedName, tab.File.Text) : entry.Kind;
+                    tab.SourceAnchor = Math.Clamp(entry.SourceAnchor, 0, tab.File.Text.Length);
+                    int selectionStart = EditorOffset(tab, entry.SelectionStart);
                     int selectionEnd = EditorOffset(tab, (int)Math.Min(tab.File.Text.Length,
-                        (long)restored.Entry.SelectionStart + restored.Entry.SelectionLength));
+                        (long)entry.SelectionStart + entry.SelectionLength));
                     tab.Editor.Select(selectionStart, Math.Max(0, selectionEnd - selectionStart));
                     // Restore the expensive reading tree only for the tab that
                     // will actually be shown. Other restored tabs stay as source
                     // editors until the user explicitly enters reading mode.
-                    if (restored.Entry.IsReading && restored.File.Id == result.ActiveId)
+                    if (entry.IsReading && restored.File.Id == result.ActiveId)
                     {
-                        await EnterReadingAsync(tab, restored.Entry.SourceAnchor, focus: false);
-                        RestoreReadingViewport(tab, restored.Entry);
+                        await EnterReadingAsync(tab, entry.SourceAnchor, focus: false, snapToBlockStart: false);
+                        RestoreReadingViewport(tab, entry);
                     }
                 }
                 var active = tabs.FirstOrDefault(t => t.File.Id == result.ActiveId);
@@ -148,6 +174,7 @@ public partial class MainWindow : Window
         if (tabs.Count >= 200) throw new InvalidOperationException("最多同时打开 200 个标签，请先关闭部分文档。");
         var tab = new EditorTab(file);
         ConfigureEditor(tab);
+        AttachResumeTracking(tab);
         AttachSyntax(tab);
         AttachMarkdownAssets(tab);
         tab.Editor.TextChanged += (_, _) =>
@@ -206,7 +233,9 @@ public partial class MainWindow : Window
     public void SelectTab(EditorTab tab)
     {
         if (!tabs.Contains(tab)) return;
+        bool alreadySelected = ReferenceEquals(CurrentTab, tab);
         TabStrip.SelectedItem = tab;
+        if (alreadySelected) RecordExplicitReadingChoice(tab);
         RefreshCurrent();
         QueueExternalRefresh(tab);
     }
@@ -314,6 +343,7 @@ public partial class MainWindow : Window
         if (e.Source == TabStrip)
         {
             RefreshCurrent();
+            if (CurrentTab is { } tab) RecordExplicitReadingChoice(tab);
             QueueExternalRefresh(CurrentTab);
         }
     }
@@ -376,10 +406,12 @@ public partial class MainWindow : Window
                     var opened = AddDocument(file);
                     if (empty is not null) tabs.Remove(empty);
                     AddRecent(fullPath);
+                    readingList.ReconcileIdentity(fullPath);
                     var savedReading = readingList.Find(fullPath);
                     int savedAnchor = savedReading is null ? 0 : Math.Clamp(savedReading.SourceAnchor, 0, opened.File.Text.Length);
                     readingList.Upsert(fullPath, savedReading?.ProgressPercent ?? 0, savedAnchor);
                     readingListDirty = true;
+                    readingList.AcknowledgeInvalidation(fullPath);
                     RefreshReadingList();
                     // Only the final opened document can be visible when a batch
                     // open completes. Building every Markdown reading document
@@ -436,6 +468,7 @@ public partial class MainWindow : Window
         string? oldPath = tab.File.Path;
         tab.File.Text = Normalize(tab.Editor.Text);
         tab.File.Save(fullPath, allowOverwrite);
+        readingList.RefreshIdentityAfterSave(fullPath);
         bookmarks.MigratePath(tab.File.Id, oldPath, fullPath);
         bookmarksDirty = true;
         annotations.MigratePath(tab.File.Id, oldPath, fullPath);
@@ -446,7 +479,7 @@ public partial class MainWindow : Window
         AddRecent(fullPath);
         if (tab.IsReading)
         {
-            readingList.Upsert(fullPath, ProgressPercent(tab), CurrentSourceAnchor(tab));
+            readingList.Upsert(fullPath, ProgressPercent(tab), ResumeSourceAnchor(tab), explicitSelection: false);
             readingListDirty = true;
             RefreshReadingList();
         }

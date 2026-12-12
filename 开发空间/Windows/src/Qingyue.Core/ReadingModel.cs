@@ -184,6 +184,16 @@ public sealed class ReadingModel
                 };
                 continue;
             }
+            // SVG is one HTML block, including blank lines and indented children.
+            // Recognize it before indented-code parsing; fences above stay literal.
+            if (indent <= 3 && TrySvgBlock(lines, i, out int svgLast))
+            {
+                listParents.Clear();
+                Add(ReadingBlockKind.Paragraph,
+                    string.Join("\n", lines.Skip(i).Take(svgLast - i + 1).Select(l => l.Text)), i, svgLast);
+                i = svgLast + 1;
+                continue;
+            }
             var list = List.Match(line);
             if (list.Success && !IsSeparator(line) && (indent <= 3 || listParents.Count > 0))
             {
@@ -301,6 +311,41 @@ public sealed class ReadingModel
         return new(text, false, blocks, headings, references, listContainerLevels);
     }
 
+    private static readonly Regex SvgOpen = Pattern(@"^ {0,3}(?i:<svg\b)");
+    private static readonly Regex SvgWrapper = Pattern(@"(?i:^ {0,3}<div(?:[ \t]+class=(?:""[A-Za-z0-9_ -]*""|'[A-Za-z0-9_ -]*'))?[ \t]*>[ \t]*$)");
+    private static readonly Regex SvgClose = Pattern(@"(?i:</svg[ \t]*>)[ \t]*$");
+
+    private static bool IsSvgStart(string line) => SvgOpen.IsMatch(line) || SvgWrapper.IsMatch(line);
+
+    private static bool TrySvgBlock(List<Line> lines, int first, out int last)
+    {
+        last = first;
+        int start = first;
+        bool wrapped = SvgWrapper.IsMatch(lines[first].Text);
+        if (wrapped)
+        {
+            do { start++; } while (start < lines.Count && string.IsNullOrWhiteSpace(lines[start].Text));
+        }
+        if (start >= lines.Count || !SvgOpen.IsMatch(wrapped ? lines[start].Text.TrimStart(' ', '\t') : lines[start].Text)) return false;
+        int characters = 0;
+        for (int i = start; i < lines.Count && i - start < 2048; i++)
+        {
+            characters += lines[i].Text.Length + 1;
+            if (characters > 256_000) return false;
+            if (!SvgClose.IsMatch(lines[i].Text)) continue;
+            last = i;
+            if (wrapped)
+            {
+                int end = i + 1;
+                while (end < lines.Count && string.IsNullOrWhiteSpace(lines[end].Text)) end++;
+                if (end >= lines.Count || !lines[end].Text.Trim().Equals("</div>", StringComparison.OrdinalIgnoreCase)) return false;
+                last = end;
+            }
+            return true;
+        }
+        return false;
+    }
+
     private static bool IsIndentedCodeLine(string line) =>
         !string.IsNullOrWhiteSpace(line) && !List.IsMatch(line) &&
         (line.StartsWith("    ", StringComparison.Ordinal) || line[0] == '\t');
@@ -395,7 +440,7 @@ public sealed class ReadingModel
 
     private static bool IsSpecial(string line) =>
         Fence.IsMatch(line) || Atx.IsMatch(line) || List.IsMatch(line) || Quote.IsMatch(line) ||
-        IsSeparator(line) || TryReferenceDefinition(line, out _, out _);
+        IsSeparator(line) || TryReferenceDefinition(line, out _, out _) || IsSvgStart(line);
 
     private static bool ClosesFence(string line, string marker)
     {

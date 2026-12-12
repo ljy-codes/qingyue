@@ -21,6 +21,11 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Length == 3 && args[0] == "--svg-audit")
+        {
+            SvgRegressionChecks.Audit(args[1], args[2]);
+            return 0;
+        }
         if (args.Length == 2 && args[0] == "--list-marker-audit")
         {
             NestedListChecks.CompareMarkerRendering(args[1]);
@@ -83,6 +88,11 @@ internal static class Program
             ("Mermaid reader preserves search and source mapping", MermaidChecks.ReadingMapping),
             ("Mermaid has visible geometry and overflow scrolling", MermaidChecks.Layout),
             ("Mermaid document budget keeps all source", MermaidChecks.DocumentBudget),
+            ("cf.md multiline SVG renders through the real Markdown pipeline", SvgRegressionChecks.CfFixture),
+            ("SVG blank lines, wrappers and source mapping stay together", SvgRegressionChecks.BlocksAndMapping),
+            ("SVG fences and indented code remain literal", SvgRegressionChecks.LiteralCode),
+            ("SVG rejected input and resource limits preserve source", SvgRegressionChecks.LimitsAndFallback),
+            ("SVG image reflows on narrow and wide Windows panes", SvgRegressionChecks.ResponsiveLayout),
             ("data URI image after a table renders as an image block", ImageChecks.DataUriAfterTable),
             ("local file image renders with alt caption", ImageChecks.LocalFileImage),
             ("fenced image syntax stays literal", ImageChecks.FencedImageStaysLiteral)

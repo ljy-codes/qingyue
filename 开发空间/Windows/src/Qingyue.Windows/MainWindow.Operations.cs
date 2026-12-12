@@ -74,7 +74,7 @@ public partial class MainWindow
             var model = await Task.Run(() => ReadingModel.Build(request.Text, request.Kind), request.Token)
                 .WaitAsync(request.Token);
             request.Token.ThrowIfCancellationRequested();
-            if (snapToBlockStart) anchor = SnapToReadingBlockStart(model, anchor);
+            if (snapToBlockStart && request.Kind == TextKind.Markdown) anchor = SnapToReadingBlockStart(model, anchor);
             operation.Stage("正在排版阅读内容");
             // WPF objects are created on their owning dispatcher, in bounded batches.
             await Dispatcher.Yield(DispatcherPriority.Background);
@@ -84,7 +84,7 @@ public partial class MainWindow
                     ? await RenderedReading.MarkdownAsync(model, request.Text, request.SourcePath,
                         request.Presentation, request.ReadingWidth, request.Token)
                     : new RenderedReading(model, sourcePath: path,
-                        presentation: request.Presentation);
+                        presentation: request.Presentation, literal: request.Kind == TextKind.Plain);
             request.Token.ThrowIfCancellationRequested();
             if (!IsCurrentMarkdownRenderRequest(request, expected)) return false;
             PublishReading(tab, model, rendered, request.Text, request.SourcePath,
@@ -217,7 +217,7 @@ public partial class MainWindow
         return new MarkdownRenderRequest(tab, text, sourcePath, kind, settings.FontSize + 1,
             settings.ReadingWidth, ++markdownRenderGeneration, cancellation)
         {
-            Presentation = CurrentReadingPresentation()
+            Presentation = ReadingPresentationFor(tab)
         };
     }
 

@@ -27,6 +27,7 @@ public sealed record WorkspaceEntry(
     // Missing in older sessions: fall back to SourceAnchor.
     public int? ViewportAnchor { get; init; }
     public double ViewportDelta { get; init; }
+    public long PositionGeneration { get; init; }
 }
 
 public sealed record WorkspaceSession(int Version, List<WorkspaceEntry> Entries, Guid? ActiveId);
@@ -69,7 +70,12 @@ public sealed record GlobalSearchResult(
     int FilesScanned);
 public sealed record ReadingListEntry(
     Guid Id, string Path, bool IsPinned, bool IsRead, int ProgressPercent, int SourceAnchor,
-    DateTimeOffset LastOpenedAt, DateTimeOffset UpdatedAt);
+    DateTimeOffset LastOpenedAt, DateTimeOffset UpdatedAt)
+{
+    public LocalFileIdentity? FileIdentity { get; init; }
+    // Incremented when a different file occupies this path. Older sessions cannot revive its anchors.
+    public long PositionGeneration { get; init; }
+}
 public sealed record ReadingListSaveResult(DateTimeOffset SavedAt, List<string> Errors);
 public enum ReadingBlockKind { Paragraph, Heading, Code, Quote, ListItem, Separator, Table }
 public sealed record ReadingBlock(
