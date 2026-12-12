@@ -4,6 +4,7 @@
 
 - [Windows 使用说明](操作指导/Windows使用说明.md)
 - [构建、测试与安装器](开发空间/Windows/README.md)
+- [本轮实机验收与截图](docs/verification/Windows0.6.7构建2-2026-12-12.md)
 
 本次交付目录为 `D:\专用工具\轻阅`，应用放在 `应用\Qingyue.exe`，根目录保留 `轻阅-0.6.7-Windows构建2-x64-setup.exe`。应用采用自包含目录，运行时文件需一起保留。
 

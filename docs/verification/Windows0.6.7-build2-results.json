@@ -1,0 +1,197 @@
+{
+  "date": "2026-12-12",
+  "sourceCommit": "a5f1c46000d2b85b96decc7e8fe1993800f7d233",
+  "reference": "Mac 0.6.7 build 31",
+  "windowsVersion": "0.6.7.2",
+  "sourceTests": [
+    {
+      "name": "Qingyue.FileTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.TextTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.UITests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.EditingTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.MarkdownTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.SequenceTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.MermaidViewTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ReadingTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ImageTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ClipboardTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.InstanceTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ExternalChangesTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.NavigationTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.RecoveryTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ReaderExperienceTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.AnnotationTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ReadingOutcomeTests",
+      "exitCode": 0
+    },
+    {
+      "name": "TextPositionTests",
+      "exitCode": 0
+    },
+    {
+      "name": "WpfAudit",
+      "exitCode": 0
+    }
+  ],
+  "publishedPayloadTests": [
+    {
+      "name": "Qingyue.FileTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.TextTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.UITests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.EditingTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.MarkdownTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.SequenceTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.MermaidViewTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ReadingTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ImageTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ClipboardTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.InstanceTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ExternalChangesTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.NavigationTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.RecoveryTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ReaderExperienceTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.AnnotationTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ReadingOutcomeTests",
+      "exitCode": 0
+    },
+    {
+      "name": "TextPositionTests",
+      "exitCode": 0
+    },
+    {
+      "name": "WpfAudit",
+      "exitCode": 0
+    }
+  ],
+  "wpfUiChecks": 440,
+  "installedFilesVerified": 265,
+  "setupBytes": 44972869,
+  "setupSHA256": "7AA511969B6B4DE2ED50403F2D0C449AEE63D5BD6F85B6E51707FAF6D9AEEFB2",
+  "applicationSHA256": "ADCEA90FA61C2DD8A425470385B2FCF52A620C32FCB342F3519EA3775130B1F8",
+  "cfSHA256": "0178D5E5E4F7AC97747137C11F15AA04571A42D35A12D36E4AB86EF7F20BB3D4",
+  "installerChecks": {
+    "contract": 14,
+    "directory": 10,
+    "integration": 25,
+    "purgeLogic": 10,
+    "themeResources": true,
+    "firstPageGui": true
+  },
+  "knownDifferences": [
+    "Existing literal tabs retain WPF native visual width."
+  ],
+  "notRun": [
+    "Uninstaller GUI user-data checkbox full click flow."
+  ],
+  "signed": false,
+  "githubReleasePublished": false,
+  "installedGui": {
+    "version": "0.6.7.2",
+    "dpiScale": 2,
+    "wideWidthPixels": 2480,
+    "narrowWidthPixels": 1840,
+    "visibleDiagram": true
+  },
+  "rawEvidenceArchiveSHA256": "7e865e0a99c6aa73a7c9c0bbf442686db71a9c7bbb75b8d7feea2c41786f2c35",
+  "manualReview": {
+    "installedNarrowDiagramFullyVisible": true,
+    "themeSettingsScreenshotOpaqueAndComplete": true,
+    "rendererWideAndNarrowTestsPassed": true
+  }
+}
