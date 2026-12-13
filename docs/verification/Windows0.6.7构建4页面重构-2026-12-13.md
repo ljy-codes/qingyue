@@ -1,5 +1,7 @@
 # Windows 0.6.7 / 构建 4：页面重构
 
+发布和本地／远端清理的最终摘要见 [构建4发布整理](Windows0.6.7构建4发布整理-2026-12-13.json)。
+
 按已确认的 UI Atlas 方案实施，基础重构提交 `eefcdfa60b1169eaae00fd3991500cad48a3e258`，最终选择器修正提交 `bde817f6f65fcdc970fc34845367ba9894d523e0`。
 
 ## 实际改动
@@ -32,7 +34,7 @@
 
 安装包：`D:\专用工具\轻阅\轻阅-0.6.7-Windows构建4-x64-setup.exe`。构建 3 安装包转存至本机备份，根目录保留本次安装包。
 
-Windows 原始记录：`开发空间/Windows/artifacts/ui-build4`；本机原始记录：`开发空间/Windows/artifacts/ui-build4-local/final-evidence`。
+执行时 Windows 原始目录为 `开发空间/Windows/artifacts/ui-build4`。本机原始证据现已归档至[Windows 构建 4 本机验收目录](../../本机验收/Windows0.6.7-build4/)，不加入 Git；原 artifacts 路径不再用作长期证据位置。
 
 原有字面 Tab 仍由 WPF 原生制表位显示；新输入与原文件保留规则沿用现有契约。安装包未代码签名。本轮未发布 GitHub Release。大于 30 MB 的安装包仅在 Windows 本机生成、验证和保存。
 
@@ -49,3 +51,7 @@ Windows 原始记录：`开发空间/Windows/artifacts/ui-build4`；本机原始
 机器摘要：[Windows0.6.7-build4-results.json](Windows0.6.7-build4-results.json)。
 
 安装包 SHA256：`9F4A5A22C55CF5436D67406C71391C764B6C1E21FDB74B112B6FB2AFB05EE62F`。
+
+## 本机文件整理（2026-12-13）
+
+本轮移除旧构建 2／3 的本机原始 artifacts，保留 Git 跟踪的历史机器摘要与截图；当前构建 4 的 227 个原始证据文件（13,048,705 字节）完整移入上述本机验收目录，移动前后逐文件 SHA256 一致。本机原始数据中的旧执行路径保持原文。可重建缓存目录和已完成任务的临时辅助文件已清理，源码、文档、Windows 工作区本身和当前安装包保留；未读取或清理用户真实 AppData。详见[清理清单和逐文件哈希](../../本机验收/Windows0.6.7-build4/cleanup-local-windows.json)。本机验收链接仅在此工作区可用，不随公开源码上传。

@@ -6,3 +6,6 @@ build/
 TestResults/
 *.user
 *.suo
+
+# Private local verification evidence.
+/本机验收/

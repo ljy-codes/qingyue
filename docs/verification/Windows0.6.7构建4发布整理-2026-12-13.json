@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-13",
+  "version": "0.6.7",
+  "windowsBuild": 4,
+  "remoteRoot": "D:\\专用工具\\轻阅",
+  "removedBytes": 1618834718,
+  "removedCategories": [
+    "旧交付目录和便携包",
+    "可重建源码与测试缓存副本",
+    "旧版本安装器备份",
+    "重复文档和源码部署说明"
+  ],
+  "remainingRootEntries": [
+    "应用",
+    "cf.md",
+    "轻阅-0.6.7-Windows构建4-x64-setup.exe"
+  ],
+  "installedApplication": {
+    "filesCompared": 267,
+    "hashEqual": true,
+    "exeFileVersion": "0.6.7.4"
+  },
+  "installer": {
+    "name": "轻阅-0.6.7-Windows构建4-x64-setup.exe",
+    "bytes": 44983070,
+    "sha256": "9f4a5a22c55cf5436d67406c71391c764b6c1e21fdb74b112b6fb2afb05ee62f",
+    "hashEqualBeforeAfter": true
+  },
+  "userSample": {
+    "name": "cf.md",
+    "sha256": "0178d5e5e4f7ac97747137c11f15aa04571a42d35a12d36e4ab86ef7f20bb3d4",
+    "retainedUnchanged": true
+  },
+  "appDataMetadataUnchanged": true,
+  "testJunctionsRemovedWithoutTraversal": 13,
+  "retainedEvidence": {
+    "filesVerified": 227,
+    "bytesVerified": 13048705,
+    "originalRawContentsChanged": false
+  },
+  "localWindowsCleanup": {
+    "generatedBytesDeleted": 49341883,
+    "oldArtifactsBytesDeleted": 11473130,
+    "temporaryBytesDeleted": 37868753,
+    "rawEvidenceContentsChanged": false
+  },
+  "github": {
+    "releaseURL": "https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows",
+    "assetName": "qingyue-windows-0.6.7-build4-x64-setup.exe",
+    "assetBytes": 44983070,
+    "assetSHA256": "9f4a5a22c55cf5436d67406c71391c764b6c1e21fdb74b112b6fb2afb05ee62f",
+    "serverAssetDigestVerified": true,
+    "releaseAssetCount": 1
+  },
+  "evidenceArchive": "本机验收/发布整理-2026-12-13/Windows",
+  "notes": [
+    "远端只保留当前安装器、完整已安装应用和用户样本。",
+    "运行数据不在清理范围；仅比对其元数据，不读取正文或草稿内容。",
+    "超过30MB安装包仅在电脑之间经SCP传输，并与GitHub资产摘要比较，未向AI发送二进制文件。"
+  ]
+}

@@ -32,3 +32,5 @@ Windows 已安装至 `D:\专用工具\轻阅\应用`。当前程序文件版本�
 机器摘要：[Windows0.6.7-build3-results.json](Windows0.6.7-build3-results.json)。
 
 安装包 SHA256：`78DEF670AA256CDAB23EDA6C938E240D4A8093017BD6BC0BE1AE79233D7A6625`。
+
+本机整理注（2026-12-13）：上述旧构建 artifacts 原始目录已随本机冗余清理删除，Git 跟踪的本页机器摘要和截图继续保留。当前构建 4 的完整原始证据位于[本机验收归档](../../本机验收/Windows0.6.7-build4/)；该归档不作为旧构建的原始测试结果。
