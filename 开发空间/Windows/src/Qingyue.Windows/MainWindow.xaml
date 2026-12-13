@@ -389,7 +389,7 @@
       <Border x:Name="Sidebar" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0" Padding="12,12">
         <Grid>
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <ComboBox x:Name="SidebarSelector" ItemsSource="{Binding Items, ElementName=SidebarTabs}" DisplayMemberPath="Header" SelectedIndex="{Binding SelectedIndex, ElementName=SidebarTabs, Mode=TwoWay}" AutomationProperties.Name="侧栏内容"/>
+          <ComboBox x:Name="SidebarSelector" SelectedIndex="{Binding SelectedIndex, ElementName=SidebarTabs, Mode=TwoWay}" AutomationProperties.Name="侧栏内容"/>
           <TabControl x:Name="SidebarTabs" Grid.Row="1" Background="Transparent" BorderThickness="0">
             <TabControl.Template><ControlTemplate TargetType="TabControl"><ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/></ControlTemplate></TabControl.Template>
             <TabItem x:Name="WorkspaceTab" Header="工作区">

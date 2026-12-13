@@ -126,7 +126,7 @@ internal static class ShellLayoutChecks
                 // navigation-only assertions start from that new legitimate choice.
                 choices = History(window).Items.ToDictionary(item => item.Path, item => item.LastOpenedAt);
                 var selector = Named<ComboBox>(window, "SidebarSelector");
-                check(selector.IsVisible && selector.Items.Count >= 3, "阅读侧栏有单一可见上下文选择器");
+                check(selector.IsVisible && selector.Items.Count >= 3 && selector.Text == "文档目录", "阅读侧栏有单一可见上下文选择器");
                 var sidebarTabs = Named<TabControl>(window, "SidebarTabs");
                 var selectedContext = sidebarTabs.SelectedItem as TabItem;
                 var outline = Named<ListBox>(window, "OutlineList");

@@ -13,6 +13,7 @@ public partial class MainWindow
 {
     private void InitializeShell()
     {
+        SidebarSelector.ItemsSource = SidebarTabs.Items.OfType<TabItem>().Select(item => item.Header?.ToString() ?? "").ToArray();
         SidebarTabs.SelectedItem = OutlineTab;
         ConstrainShellToWorkArea();
         SourceInitialized += (_, _) => ConstrainShellToWorkArea();
