@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-13",
+  "publicationStatus": "published-verified",
+  "platforms": {
+    "macos": {
+      "version": "0.6.7",
+      "build": 32,
+      "implementationCommit": "bfb30eaa6c16e9da2b585d2f4f40b77d85abe12d",
+      "tag": "v0.6.7-macos-build32",
+      "releaseUrl": "https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-macos-build32",
+      "assetName": "qingyue-macos-universal-0.6.7-build32.zip",
+      "assetBytes": 4131217,
+      "assetSha256": "aa924d03c62db2f070db2a225c2e07cd86ecfddc957d45c21bde68b7b468e825",
+      "executableSha256": "1632d090b39b24f3411aa568c836b87060735cd9d8adc47249b53136165a86e3",
+      "runtimePlatform": "Intel / macOS 13.7.8",
+      "architectures": [
+        "x86_64",
+        "arm64"
+      ],
+      "arm64RuntimeStatus": "NOT_RUN",
+      "verification": {
+        "suiteCount": 46,
+        "checkCount": 14152,
+        "additionalFileCoreGroups": 38,
+        "actualDocumentChecks": 31,
+        "installedRestartCycles": 3
+      },
+      "releaseId": 480202785,
+      "assetId": 873676785,
+      "downloadUrl": "https://github.com/ljy-codes/qingyue/releases/download/v0.6.7-macos-build32/qingyue-macos-universal-0.6.7-build32.zip",
+      "serverDigest": "sha256:aa924d03c62db2f070db2a225c2e07cd86ecfddc957d45c21bde68b7b468e825",
+      "remoteAssetVerified": true,
+      "currentReleaseAssetCount": 1
+    },
+    "windows": {
+      "version": "0.6.7",
+      "build": 4,
+      "fileVersion": "0.6.7.4",
+      "implementationCommit": "4b8bbfdf1fe0828b30ee97383390b9bd414d0397",
+      "tag": "v0.6.7-windows",
+      "releaseUrl": "https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows",
+      "assetName": "qingyue-windows-0.6.7-build4-x64-setup.exe",
+      "assetBytes": 44983070,
+      "assetSha256": "9f4a5a22c55cf5436d67406c71391c764b6c1e21fdb74b112b6fb2afb05ee62f",
+      "applicationAssemblySha256": "fb56e4c199fe70820dd3a95b528096af5d81104708e3574a7d4edab00061146a",
+      "architectures": [
+        "x64"
+      ],
+      "codeSigned": false,
+      "verification": {
+        "sourceTestPrograms": 19,
+        "publishedPayloadTestPrograms": 19,
+        "uiChecks": 589,
+        "actualExecutableActions": 43,
+        "installedPayloadFiles": 265,
+        "actualScalePercent": 200,
+        "systemScalesNotRunPercent": [
+          100,
+          125,
+          150
+        ],
+        "secondPhysicalDisplayStatus": "NOT_RUN",
+        "literalTabParity": "Windows native visual width; Mac two-column display not implemented"
+      },
+      "releaseId": 480207657,
+      "assetId": 873677361,
+      "downloadUrl": "https://github.com/ljy-codes/qingyue/releases/download/v0.6.7-windows/qingyue-windows-0.6.7-build4-x64-setup.exe",
+      "serverDigest": "sha256:9f4a5a22c55cf5436d67406c71391c764b6c1e21fdb74b112b6fb2afb05ee62f",
+      "remoteAssetVerified": true,
+      "currentReleaseAssetCount": 1
+    }
+  },
+  "contractRegistration": {
+    "specRevision": "WIN-REWRITE-3",
+    "snapshotDate": "2026-12-09",
+    "macBuild": 31,
+    "macCommit": "1eda754a54ec3eb609269e55808fc375b2245629",
+    "caseCount": 97,
+    "caseStatus": "NOT_RUN",
+    "note": "Independent current-release results are recorded separately and do not automatically update the historical per-CASE registry."
+  },
+  "retention": {
+    "currentInstallerAssetsPerPlatform": 1,
+    "historicalSourceTags": "preserved",
+    "userDocumentsAndRuntimeData": "preserved",
+    "cleanupStatus": "old-assets-cleanup-pending"
+  }
+}

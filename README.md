@@ -1,27 +1,28 @@
 # 轻阅 Qingyue
 
-本地文本阅读与编辑工具。`mac` 负责 Mac 实现与验收，`main` 固定功能、技术、参考资源和验收合同，`windows` 负责 Windows 实现。
+本地文本阅读与编辑工具。Mac 使用 Swift/AppKit，Windows 使用 C#/.NET/WPF；`main` 保存公共合同、参考数据与发布索引。
 
-- Mac 当前参考：**0.6.7 / 构建 31**，提交 `1eda754a54ec3eb609269e55808fc375b2245629`。[发行合同](docs/releases/0.6.7-macos.md) · [Mac Release 目标入口](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-macos)。
-- Windows 已有实现：`2612b1dacb98aabc629a5c313ee86d0fd63701ed`，已有 [0.6.6 Release](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.6-windows)。本轮没有重建、替换或验收 Windows 发布物。
-- 当前合同修订：**WIN-REWRITE-3**。新增及受影响的 Windows 合同验证为 **NOT_RUN**，不得将 Mac 通过结果或既有 Windows Release 当作本修订已通过。
+| 平台 | 当前交付 | 下载入口 | 验收记录 |
+|---|---|---|---|
+| Mac | **0.6.7 / 构建 32**，macOS 13+，universal | [Mac 构建 32](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-macos-build32) | [Mac 页面重构验收](https://github.com/ljy-codes/qingyue/blob/bfb30eaa6c16e9da2b585d2f4f40b77d85abe12d/docs/Mac0.6.7构建32页面重构-2026-12-13.md) |
+| Windows | **0.6.7 / 构建 4**，x64 自包含安装器 | [Windows 构建 4](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows) | [Windows 页面重构验收](https://github.com/ljy-codes/qingyue/blob/4b8bbfdf1fe0828b30ee97383390b9bd414d0397/docs/verification/Windows0.6.7构建4页面重构-2026-12-13.md) |
 
-## 分支职责
+两个 Release 已正式公开，服务端附件大小与 SHA256 均与已验收安装包一致。两平台分别验证；下载文件、校验值、实际执行范围与限制见[当前交付记录](docs/releases/2026-12-13-current.md)及[机器索引](docs/releases/current.json)。两个当前 Release 各有一个安装包，旧附件清理的完成情况另行记录。
+
+## 本轮页面与续读
+
+共享导航连接书房、文件、批注、当前文档、设置与快速打开。书房使用紧凑续读卡和线性进度；文件页统一最近、固定和工作区；阅读工具栏收拢为目录、查找、Aa 与更多。设置按阅读排版、主题、图标分组，一个预览切换阅读/JSON，点击应用才保存，取消保留原设置。
+
+沿用 7 套主题及明暗外观、4 款原始图标。续读依据最后明确打开或切换的文件，位置保存、固定和自动恢复不抢占选择；原始 cf.md 的 SVG 图片经过实际平台验证。关闭、草稿和原文件保护继续沿用既有规则。
+
+## 分支与合同边界
 
 | 分支 | 内容 |
 |---|---|
-| main | 功能/技术合同、合成样本、固定参考数据、验收状态与发布记录 |
-| mac | Swift/AppKit 实现、测试、构建与 Mac 交付 |
-| windows | C#/.NET/WPF 实现、测试与 Windows 交付；与本修订的对齐需独立证据 |
+| main | 功能/技术合同、合成样本、固定参考数据、验收登记与发布索引 |
+| mac | Swift/AppKit 实现、测试与 Mac 交付 |
+| windows | C#/.NET/WPF 实现、测试与 Windows 交付 |
 
-[Windows 唯一执行合同](docs/windows/README.md) · [功能状态](docs/功能对照表.md) · [跨平台规则](docs/跨平台版本与功能对齐规则.md) · [历史清空记录](docs/windows/分支清空记录.md)
+[Windows 唯一执行合同](docs/windows/README.md) · [功能状态](docs/功能对照表.md) · [跨平台规则](docs/跨平台版本与功能对齐规则.md)
 
-## 当前冻结行为
-
-- 七套主题保持不变；经典深色正文 `#3C3C3C`、窗口 `#2B2D31`、侧栏 `#34363B`。首页、阅读和设置预览均随当前主题与深浅外观。
-- 首页按最后明确打开或切换的文档续读；固定只影响阅读清单排序。自动恢复、回退、位置保存、返回首页和退出不刷新最后选择时间。
-- TXT/编辑模式记录精确源文位置；Markdown 阅读按源码块起点。缺失文件静默跳过并清零，文件身份变化同时使旧阅读清单和会话位置失效。
-- TXT 预览保持与编辑区相同字号、等宽、零额外行/段距及全宽；预览不能执行格式化。普通 Tab 输入两空格，真实 Tab 按两列制表位显示，Markdown 解析语义及表格导航保留。
-- 所有小关闭入口对未命名有实际内容的脏文档统一确认“丢弃临时文档 / 取消”；取消保留全部状态并停止批量关闭。窗口关闭和退出同步保存允许恢复的草稿，正式文件不删除。
-
-技术栈继续固定 **C#14 / .NET10 / WPF**，其工具版本、模块、数据安全和发布门禁见执行合同。文档、代码存在、自动化通过、人工通过和发布通过分别记录，不能互相替代。
+`WIN-REWRITE-3` 与其 97 个 CASE 保留 2026-12-09 的冻结输入和逐项登记；本轮两平台的独立测试结果没有自动改写为全部 CASE 通过。该合同的 Mac 构建 31 基线与历史报告继续追溯，当前下载使用上表的新入口。Windows 字面 Tab 的可视宽度仍采用原生排版，与 Mac 两列制表位存在已知差异；其他 DPI 与第二显示器等未执行范围见平台报告。
