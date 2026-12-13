@@ -233,10 +233,13 @@ public partial class MainWindow : Window
     public void SelectTab(EditorTab tab)
     {
         if (!tabs.Contains(tab)) return;
-        bool alreadySelected = ReferenceEquals(CurrentTab, tab);
-        TabStrip.SelectedItem = tab;
-        if (alreadySelected) RecordExplicitReadingChoice(tab);
+        // This method is an explicit command. Suppress the routed event while assigning,
+        // then record exactly one choice after the new document has been presented.
+        automaticResumeSelectionDepth++;
+        try { TabStrip.SelectedItem = tab; }
+        finally { automaticResumeSelectionDepth--; }
         RefreshCurrent();
+        RecordExplicitReadingChoice(tab);
         QueueExternalRefresh(tab);
     }
 
@@ -477,12 +480,13 @@ public partial class MainWindow : Window
         bool kindChanged = RefreshAutomaticKind(tab);
         tab.NotifyChanged();
         AddRecent(fullPath);
-        if (tab.IsReading)
-        {
-            readingList.Upsert(fullPath, ProgressPercent(tab), ResumeSourceAnchor(tab), explicitSelection: false);
-            readingListDirty = true;
-            RefreshReadingList();
-        }
+        int savedAnchor = ResumeSourceAnchor(tab);
+        int savedProgress = tab.File.Text.Length == 0 ? 0 : Math.Clamp((int)Math.Round(savedAnchor * 100d / tab.File.Text.Length), 0, 100);
+        bool explicitSavedPath = CurrentTab == tab && !exitInProgress && automaticResumeSelectionDepth == 0 &&
+            (readingList.Find(fullPath) is null || !string.Equals(oldPath, fullPath, StringComparison.OrdinalIgnoreCase));
+        readingList.Upsert(fullPath, savedProgress, savedAnchor, explicitSelection: explicitSavedPath);
+        readingListDirty = true;
+        RefreshReadingList();
         if (kindChanged && CurrentTab == tab) RefreshCurrent(); else RefreshStatus();
         RefreshBookmarks();
         SchedulePersist();
@@ -570,24 +574,32 @@ public partial class MainWindow : Window
 
     private bool CloseTab(EditorTab tab, bool ensureDocument = true)
     {
-        if (!tab.IsEmpty && tab.File.IsDirty)
+        // Saving from a close prompt and the selector's fallback are lifecycle work,
+        // not an explicit request to make another document the home reading target.
+        automaticResumeSelectionDepth++;
+        try
         {
-            if (tab.File.Path is null && CanRecover(tab))
+            if (!tab.IsEmpty && tab.File.IsDirty)
             {
-                if (!Modal(() => Dialogs.DiscardTemporary(this, tab.File.Title))) return false;
+                if (tab.File.Path is null && CanRecover(tab))
+                {
+                    if (!Modal(() => Dialogs.DiscardTemporary(this, tab.File.Title))) return false;
+                }
+                else
+                {
+                    var choice = Modal(() => Dialogs.CloseChoice(this, tab.File.Title, false));
+                    if (choice == "cancel" || choice == "save" && !SaveDocument(tab)) return false;
+                }
             }
-            else
-            {
-                var choice = Modal(() => Dialogs.CloseChoice(this, tab.File.Title, false));
-                if (choice == "cancel" || choice == "save" && !SaveDocument(tab)) return false;
-            }
+            CaptureResumePosition(tab);
+            tab.ReleaseReadingResources();
+            tabs.Remove(tab);
+            if (tabs.Count == 0 && ensureDocument) NewDocument();
+            RefreshCurrent();
+            SchedulePersist();
+            return true;
         }
-        tab.ReleaseReadingResources();
-        tabs.Remove(tab);
-        if (tabs.Count == 0 && ensureDocument) NewDocument();
-        RefreshCurrent();
-        SchedulePersist();
-        return true;
+        finally { automaticResumeSelectionDepth--; }
     }
 
     private void CloseTabClick(object sender, RoutedEventArgs e)

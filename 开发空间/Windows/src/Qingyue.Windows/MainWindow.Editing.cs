@@ -61,7 +61,11 @@ public partial class MainWindow
         if (item?.DataContext is EditorTab tab)
         {
             // Keep the existing header's double-click rename route intact.
-            if (clickCount == 1) { tabDragCandidate = tab; tabDragOrigin = position; }
+            if (clickCount == 1)
+            {
+                SelectTab(tab); // Clicking the already-selected header still expresses a new choice.
+                tabDragCandidate = tab; tabDragOrigin = position;
+            }
             return false;
         }
         if (clickCount != 2 || tabs.Count >= 200) return false;

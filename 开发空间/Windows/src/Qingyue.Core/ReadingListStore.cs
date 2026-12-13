@@ -92,7 +92,29 @@ public sealed class ReadingListStore
     public void MarkOpened(string path)
     {
         string normalized = NormalizePath(path);
-        lock (gate) Update(normalized, item => item with { LastOpenedAt = DateTimeOffset.UtcNow });
+        lock (gate)
+        {
+            Update(normalized, item => item with { LastOpenedAt = NextExplicitChoiceTime(), UpdatedAt = DateTimeOffset.UtcNow });
+            MoveChosenToFront(normalized);
+        }
+    }
+
+    // Explicit choices must outrank even an old future-dated record after a clock correction.
+    // Automatic position/pin/save changes never call this method.
+    private DateTimeOffset NextExplicitChoiceTime()
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        DateTimeOffset latest = items.Count == 0 ? DateTimeOffset.MinValue : items.Max(item => item.LastOpenedAt).ToUniversalTime();
+        return now > latest ? now : latest == DateTimeOffset.MaxValue ? latest : latest.AddTicks(1);
+    }
+
+    private void MoveChosenToFront(string normalized)
+    {
+        int index = items.FindIndex(item => string.Equals(item.Path, normalized, StringComparison.OrdinalIgnoreCase));
+        if (index <= 0) return;
+        var item = items[index]; items.RemoveAt(index); items.Insert(0, item);
+        revision++;
+        // Also makes saturated/tied timestamps deterministic without changing any other record.
     }
 
     public ReadingListStore(string root)
@@ -144,10 +166,12 @@ public sealed class ReadingListStore
             int index = items.FindIndex(item =>
                 string.Equals(item.Path, normalized, StringComparison.OrdinalIgnoreCase));
             DateTimeOffset now = DateTimeOffset.UtcNow;
+            DateTimeOffset openedAt = explicitSelection ? NextExplicitChoiceTime() :
+                index >= 0 ? items[index].LastOpenedAt : DateTimeOffset.MinValue;
             if (index < 0)
             {
                 var created = new ReadingListEntry(Guid.NewGuid(), normalized, false,
-                    isRead ?? false, Math.Clamp(progressPercent, 0, 100), Math.Max(0, sourceAnchor), now, now)
+                    isRead ?? false, Math.Clamp(progressPercent, 0, 100), Math.Max(0, sourceAnchor), openedAt, now)
                 {
                     FileIdentity = TryReadIdentity(normalized)
                 };
@@ -162,10 +186,11 @@ public sealed class ReadingListStore
                 IsRead = isRead ?? current.IsRead,
                 ProgressPercent = Math.Clamp(progressPercent, 0, 100),
                 SourceAnchor = Math.Max(0, sourceAnchor),
-                LastOpenedAt = explicitSelection ? now : current.LastOpenedAt,
+                LastOpenedAt = openedAt,
                 UpdatedAt = now
             };
             items[index] = updated;
+            if (explicitSelection) MoveChosenToFront(normalized);
             revision++;
             return updated;
         }

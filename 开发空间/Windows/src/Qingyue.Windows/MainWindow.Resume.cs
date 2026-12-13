@@ -10,6 +10,7 @@ public partial class MainWindow
 {
     private sealed class ResumePosition { public int? ClickAnchor; }
     private readonly ConditionalWeakTable<EditorTab, ResumePosition> resumePositions = new();
+    private int automaticResumeSelectionDepth;
 
     private int ResumeSourceAnchor(EditorTab tab) => Math.Clamp(
         resumePositions.GetOrCreateValue(tab).ClickAnchor ??
@@ -29,9 +30,20 @@ public partial class MainWindow
 
     private void RecordExplicitReadingChoice(EditorTab tab)
     {
-        if (!initialized || approvedShutdown || exitInProgress || tab.File.Path is not { } path) return;
-        readingList.MarkOpened(path);
+        if (!initialized || approvedShutdown || exitInProgress || automaticResumeSelectionDepth > 0 ||
+            CurrentTab != tab || tab.File.Path is not { } path) return;
+        // Restored sessions can contain files that older versions never added to the list.
+        // An explicit visit must register them rather than silently ignoring the choice.
+        HideHome();
+        if (readingList.Find(path) is null)
+        {
+            int anchor = ResumeSourceAnchor(tab);
+            int progress = tab.File.Text.Length == 0 ? 0 : Math.Clamp((int)Math.Round(anchor * 100d / tab.File.Text.Length), 0, 100);
+            readingList.Upsert(path, progress, anchor);
+        }
+        else readingList.MarkOpened(path);
         readingListDirty |= readingList.HasUnsavedChanges;
+        RefreshReadingList();
         SchedulePersist();
     }
 

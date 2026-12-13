@@ -358,7 +358,7 @@ public partial class MainWindow
             : System.IO.Path.GetFileNameWithoutExtension(top.Path) is { Length: > 0 } name ? name : System.IO.Path.GetFileName(top.Path);
         titleStack.Children.Add(new TextBlock
         {
-            Text = title, FontFamily = SerifFamily, FontSize = 36, Foreground = Res("TextBrush"),
+            Name = "HomeContinueTitle", Text = title, FontFamily = SerifFamily, FontSize = 36, Foreground = Res("TextBrush"),
             TextWrapping = TextWrapping.Wrap, MaxHeight = 100, TextTrimming = TextTrimming.CharacterEllipsis
         });
         var meta = new TextBlock

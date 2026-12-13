@@ -281,6 +281,5 @@ public partial class MainWindow
             ScrollToCaret(tab);
         }
         readingList.AcknowledgeInvalidation(path);
-        RecordExplicitReadingChoice(tab);
     }
 }
