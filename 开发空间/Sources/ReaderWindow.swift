@@ -46,6 +46,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     var onDocumentOpenFailure: ((Error) -> Bool)?
     var onHomeStateChange: (() -> Void)?
     var onReturnHome: (() -> Void)?
+    var onOpenFiles: (() -> Void)?
     var isHomePresented: (() -> Bool)?
     var documentCountForTests: Int { tabs.count }
     var isRestoringForTests: Bool { restoringWorkspace }
@@ -76,7 +77,12 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     private var recent: [String] { get { preferenceDefaults.stringArray(forKey: "recent") ?? [] } set { preferenceDefaults.set(newValue, forKey: "recent") } }
     private var active: ReaderTab? { tabs.indices.contains(current) ? tabs[current] : nil }
     private let root = ColorView()
+    private let navigation = ReaderNavigationRail()
+    private var navigationWidth: NSLayoutConstraint!
+    private var saveButton: ActionButton!
+    private var sidebarSelector: WindowsPopupButton!
     private let sidebar = ColorView()
+    private let sidebarDivider = ReaderSidebarDivider()
     private let canvas = ColorView()
     private let header = NSView()
     private let menuRow = ColorView()
@@ -330,7 +336,19 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         identify(menuRow, "QingyueMenuRow"); identify(header, "QingyueHeader"); identify(tabRow, "QingyueTabRow")
         identify(searchContainer, "QingyueSearchPanel"); identify(workspaceBody, "QingyueBody"); identify(sidebar, "QingyueSidebar")
         identify(toolsContainer, "QingyueContextToolbar"); identify(footer, "QingyueFooter")
-        [menuRow, tabRow, searchContainer, workspaceBody, footer].forEach { add($0, to: root) }
+        [navigation, menuRow, tabRow, searchContainer, workspaceBody, footer].forEach { add($0, to: root) }
+        navigation.onAction = { [weak self] action in
+            guard let self else { return }
+            switch action {
+            case "home": self.onReturnHome?()
+            case "files": self.onOpenFiles?()
+            case "annotations": self.showAnnotations(nil)
+            case "settings": self.showPreferences(nil)
+            case "quick": self.quickOpen(nil)
+            default: self.window?.makeKeyAndOrderFront(nil)
+            }
+        }
+        navigationWidth = navigation.widthAnchor.constraint(equalToConstant: 148)
         add(header, to: menuRow)
         add(windowMenuBar, to: menuRow)
         windowMenuBar.prepareMenu = { [weak self] _ in self?.refreshRecentMenu() }
@@ -340,18 +358,19 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         sidebarToggleButton.widthAnchor.constraint(equalToConstant: 30).isActive = true
         add(sidebarToggleButton, to: header)
         titleLabel.font = .systemFont(ofSize: 18, weight: .semibold)
-        subtitle.stringValue = "旗舰版"; subtitle.font = .systemFont(ofSize: 10, weight: .medium)
+        subtitle.stringValue = "阅读与编辑"; subtitle.font = .systemFont(ofSize: 10, weight: .medium)
         branding = NSStackView(views: [titleLabel, subtitle]); branding.orientation = .vertical; branding.alignment = .leading; branding.spacing = 3; add(branding, to: header)
-        let open = button("打开文件") { [weak self] in self?.openDocument(nil) }
-        let save = button("保存") { [weak self] in _ = self?.saveCurrent() }
+        let open = button("打开", symbol: "folder") { [weak self] in self?.openDocument(nil) }
+        saveButton = button("保存", primary: true) { [weak self] in _ = self?.saveCurrent() }
+        saveButton.setAccessibilityIdentifier("ReaderSave")
         readButton = button("阅读模式", primary: true) { [weak self] in self?.toggleReading(nil) }
         focusButton = button("专注") { [weak self] in self?.toggleFocus(nil) }
         let settingsButton = button("设置", symbol: "gearshape") { [weak self] in self?.showPreferences(nil) }
         settingsButton.setAccessibilityLabel("阅读外观与编辑设置")
-        let homeButton = button("首页", symbol: "house") { [weak self] in self?.onReturnHome?() }
-        homeButton.setAccessibilityIdentifier("ReaderReturnHome")
+        let homeButton = button("", symbol: "house") { [weak self] in self?.onReturnHome?() }
+        homeButton.setAccessibilityIdentifier("ReaderReturnHome"); homeButton.setAccessibilityLabel("返回书房")
         add(homeButton, to: tabRow)
-        let headerActions = stack([open, save, readButton, focusButton, settingsButton], spacing: 8); add(headerActions, to: header)
+        let headerActions = stack([open, saveButton, readButton, focusButton], spacing: 8); add(headerActions, to: header)
         // Theme/settings remain in their menu locations, as in Windows.
         themeButton = button("切换明暗主题") { [weak self] in self?.toggleTheme(nil) }
         tabsStack.orientation = .horizontal; tabsStack.alignment = .centerY; tabsStack.spacing = 3; tabsStack.translatesAutoresizingMaskIntoConstraints = false
@@ -379,24 +398,43 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         searchContainer.isHidden = true; replaceBar.isHidden = true
 
         add(sidebar, to: workspaceBody); add(canvas, to: workspaceBody)
+        add(sidebarDivider, to: sidebar)
+        sidebarDivider.onResize = { [weak self] delta in
+            guard let self else { return }
+            let anchor = self.currentSourceOffset()
+            self.sidebarWidth.constant = min(max(180, self.sidebarWidth.constant + delta), min(340, max(180, self.root.bounds.width - self.navigationWidth.constant - 420)))
+            self.preferenceDefaults.set(Double(self.sidebarWidth.constant), forKey: "documentSidebarWidth")
+            self.root.layoutSubtreeIfNeeded(); self.updateContextToolbar(); self.layoutDocumentPanes()
+            if self.reading { self.updateReadingWidth(); self.scrollToSource(anchor) } else { self.updateWrap() }
+        }
         let sideTabs = NSStackView(); sideTabs.orientation = .horizontal; sideTabs.spacing = 0
+        sideTabs.identifier = NSUserInterfaceItemIdentifier("ReaderSidebarSelector")
         sidebarRecentButton = button("最近打开") { [weak self] in self?.setSidebarOutline(false) }
         sidebarOutlineButton = button("文档目录") { [weak self] in self?.setSidebarOutline(true) }
-        [sidebarRecentButton!, sidebarOutlineButton!].forEach { b in b.controlHeight = 34; b.cornerRadius = 0; b.horizontalPadding = 10; sideTabs.addArrangedSubview(b) }; add(sideTabs, to: sidebar)
+        sidebarSelector = WindowsPopupButton(frame: .zero, pullsDown: false)
+        sidebarSelector.addItems(withTitles: ["文档目录", "最近打开"])
+        sidebarSelector.selectItem(at: 1); sidebarSelector.target = self; sidebarSelector.action = #selector(sidebarSelectionChanged(_:))
+        sidebarSelector.setAccessibilityIdentifier("ReaderSidebarSelector"); sidebarSelector.setAccessibilityLabel("侧栏内容")
+        sideTabs.addArrangedSubview(sidebarSelector); add(sideTabs, to: sidebar)
         let recentScroll = NSScrollView(); recentScroll.contentView = FlippedClipView(); recentScroll.drawsBackground = false; recentScroll.hasVerticalScroller = true; recentScroll.autohidesScrollers = true
         recentStack.orientation = .vertical; recentStack.alignment = .leading; recentStack.spacing = 4; recentStack.translatesAutoresizingMaskIntoConstraints = false
+        recentScroll.identifier = NSUserInterfaceItemIdentifier("ReaderSidebarScroll"); recentScroll.setAccessibilityIdentifier("ReaderSidebarScroll")
         recentScroll.documentView = recentStack; add(recentScroll, to: sidebar)
         clearRecentButton = button("清除最近记录") { [weak self] in self?.clearRecent(nil) }; clearRecentButton.font = .systemFont(ofSize: 11); add(clearRecentButton, to: sidebar)
         sideNote.stringValue = "留一点空间给阅读。\n⌘O 打开 · ⌘R 阅读"; sideNote.font = .systemFont(ofSize: 11); add(sideNote, to: sidebar)
 
         add(toolsContainer, to: canvas); add(tools, to: toolsContainer)
-        formatButton = button("格式化", primary: true) { [weak self] in self?.formatDocument(nil) }
+        formatButton = button("格式化") { [weak self] in self?.formatDocument(nil) }
         structureButton = button("JSON 结构") { [weak self] in self?.showJSONStructure(nil) }
         splitButton = button("分屏编辑") { [weak self] in self?.toggleSplitPreview(nil) }
         toolbarCopyButton = button("复制全文（含图片）") { [weak self] in self?.copyReadingFull(nil) }
-        toolbarOptions = WindowsPopupButton(frame: .zero, pullsDown: true); toolbarOptions.font = .systemFont(ofSize: 12); toolbarOptions.setAccessibilityLabel("复制 / 导出")
+        toolbarOptions = WindowsPopupButton(frame: .zero, pullsDown: true); toolbarOptions.font = .systemFont(ofSize: 12); toolbarOptions.setAccessibilityLabel("更多阅读操作"); toolbarOptions.setAccessibilityIdentifier("ReaderMore")
         let options = NSMenu(); options.autoenablesItems = true
-        options.addItem(NSMenuItem(title: "复制 / 导出 ▾", action: nil, keyEquivalent: ""))
+        options.addItem(NSMenuItem(title: "更多 ▾", action: nil, keyEquivalent: ""))
+        for (title, action) in [("专注阅读", #selector(toggleFocus(_:))), ("返回跳转前位置", #selector(returnReadingPosition(_:))), ("添加 / 移除书签", #selector(toggleBookmark(_:))), ("查看批注…", #selector(showAnnotations(_:))), ("复制全文（含图片）", #selector(copyReadingFull(_:)))] {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: ""); item.target = self; options.addItem(item)
+        }
+        options.addItem(.separator())
         for (title, action) in [("复制全文纯文本", #selector(copyReadingPlain(_:))), ("复制 Markdown 源文", #selector(copyMarkdownSource(_:))), ("复制当前代码块", #selector(copyCodeBlock(_:))), ("复制当前表格", #selector(copyTableBlock(_:))), ("导出 HTML（含图片）…", #selector(exportReadingHTML(_:)))] { let i = NSMenuItem(title: title, action: action, keyEquivalent: ""); i.target = self; options.addItem(i) }
         toolbarOptions.menu = options
         markdownEditOptions = WindowsPopupButton(frame: .zero, pullsDown: true)
@@ -412,7 +450,15 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         markdownStateBadge.font = .systemFont(ofSize: 11); markdownStateBadge.setAccessibilityLabel("当前Markdown块状态")
         markdownStateBadge.isBezeled = false; markdownStateBadge.drawsBackground = true; markdownStateBadge.wantsLayer = true; markdownStateBadge.layer?.cornerRadius = 9
         markdownWritingHint.font = .systemFont(ofSize: 11); markdownWritingHint.setAccessibilityLabel("Markdown编辑提示"); markdownWritingHint.lineBreakMode = .byTruncatingTail
-        [formatButton!, structureButton!, splitButton!, toolbarCopyButton!, toolbarOptions!, markdownEditOptions!, returnPositionButton!, presentationHint, markdownStateBadge, markdownWritingHint].forEach { tools.addArrangedSubview($0) }
+        let directory = button("目录", symbol: "list.bullet") { [weak self] in
+            guard let self else { return }; self.setSidebarOutline(true)
+            if !self.showingSidebar { self.toggleSidebar(nil) }
+        }
+        directory.setAccessibilityIdentifier("ReaderDirectory")
+        let find = button("查找", symbol: "magnifyingglass") { [weak self] in self?.showFind(nil) }
+        find.setAccessibilityIdentifier("ReaderFind")
+        settingsButton.title = "Aa"; settingsButton.image = nil; settingsButton.setAccessibilityIdentifier("ReaderTypography")
+        [directory, find, settingsButton, toolbarOptions!, formatButton!, structureButton!, splitButton!, markdownEditOptions!, markdownStateBadge].forEach { tools.addArrangedSubview($0) }
         keepExternalButton = button("保留当前编辑") { [weak self] in self?.keepExternalEdits(nil) }
         acceptExternalButton = button("接纳磁盘版本") { [weak self] in self?.acceptExternalVersion(nil) }
         recheckExternalButton = button("重新检查") { [weak self] in self?.recheckExternalVersion(nil) }
@@ -422,7 +468,13 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         kindPopup.addItems(withTitles: ["自动识别"] + TextKind.allCases.map { $0.label }); kindPopup.target = self; kindPopup.action = #selector(kindChanged); kindPopup.font = .systemFont(ofSize: 11); kindPopup.setAccessibilityLabel("文档语言")
         codecPopup.addItems(withTitles: TextCodec.allCases.map { $0.label }); codecPopup.target = self; codecPopup.action = #selector(codecChanged); codecPopup.font = .systemFont(ofSize: 11); codecPopup.setAccessibilityLabel("保存编码")
         endingPopup.addItems(withTitles: ["LF · Unix / macOS", "CRLF · Windows", "CR · 旧版 Mac", "混合换行"]); endingPopup.target = self; endingPopup.action = #selector(endingChanged); endingPopup.font = .systemFont(ofSize: 11); endingPopup.setAccessibilityLabel("文件换行方式")
-        [statusLeft, statusRight, kindPopup, codecPopup, endingPopup].forEach { add($0, to: footer) }
+        let footerContent = NSStackView(views: [statusLeft, statusRight, kindPopup, codecPopup, endingPopup])
+        footerContent.orientation = .horizontal; footerContent.alignment = .centerY; footerContent.spacing = 12
+        add(footerContent, to: footer)
+        statusRight.lineBreakMode = .byTruncatingTail
+        statusRight.setContentCompressionResistancePriority(.required, for: .horizontal)
+        statusRight.setContentHuggingPriority(.required, for: .horizontal)
+        statusLeft.setContentHuggingPriority(.init(100), for: .horizontal)
         statusLeft.font = .systemFont(ofSize: 11); statusLeft.lineBreakMode = .byTruncatingMiddle; statusLeft.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         statusRight.font = .monospacedDigitSystemFont(ofSize: 10, weight: .regular)
 
@@ -451,33 +503,35 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         previewScroll.hasVerticalScroller = true; previewScroll.autohidesScrollers = true; previewScroll.documentView = preview; previewScroll.contentView.postsBoundsChangedNotifications = true
         preview.copyReading = { [weak self] in self?.copyReadingRange($0) }; preview.menuBuilder = { [weak self] in self?.readingContextMenu(offset: $0) ?? NSMenu() }; preview.openAttachment = { [weak self] in self?.showAttachment($0) }
         preview.isEditable = false; preview.isSelectable = true; preview.isRichText = true; preview.textContainerInset = NSSize(width: 32, height: 26); preview.autoresizingMask = [.width]; preview.isVerticallyResizable = true; preview.setAccessibilityLabel("阅读区"); preview.delegate = self; preview.textContainer?.widthTracksTextView = true
-        sidebarWidth = sidebar.widthAnchor.constraint(equalToConstant: 218); rulerWidth = ruler.widthAnchor.constraint(equalToConstant: showLineNumbers ? 48 : 0)
+        sidebarWidth = sidebar.widthAnchor.constraint(equalToConstant: min(340, max(180, preferenceDefaults.object(forKey: "documentSidebarWidth") as? Double ?? 196))); rulerWidth = ruler.widthAnchor.constraint(equalToConstant: showLineNumbers ? 48 : 0)
         searchHeight = searchContainer.heightAnchor.constraint(equalToConstant: 0); tabsHeight = tabRow.heightAnchor.constraint(equalToConstant: 34); toolsHeight = toolsContainer.heightAnchor.constraint(equalToConstant: 42); headerHeight = header.heightAnchor.constraint(equalToConstant: 40); menuRowHeight = menuRow.heightAnchor.constraint(equalToConstant: 40)
         menuBarWidth = windowMenuBar.widthAnchor.constraint(equalToConstant: 310)
-        headerMenuLeading = header.leadingAnchor.constraint(equalTo: windowMenuBar.trailingAnchor, constant: 8)
+        headerMenuLeading = header.leadingAnchor.constraint(equalTo: menuRow.leadingAnchor)
         headerFullLeading = header.leadingAnchor.constraint(equalTo: menuRow.leadingAnchor)
         canvasInsetLeading = canvas.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor); canvasFullLeading = canvas.leadingAnchor.constraint(equalTo: workspaceBody.leadingAnchor)
         // Legacy footer trailing constraints remain inactive; footer has one shared layout.
         statusNormalTrailing = statusRight.trailingAnchor.constraint(lessThanOrEqualTo: kindPopup.leadingAnchor, constant: -10)
         statusReadingTrailing = statusRight.trailingAnchor.constraint(lessThanOrEqualTo: kindPopup.leadingAnchor, constant: -10)
         NSLayoutConstraint.activate([
-            menuRow.topAnchor.constraint(equalTo: root.topAnchor), menuRow.leadingAnchor.constraint(equalTo: root.leadingAnchor), menuRow.trailingAnchor.constraint(equalTo: root.trailingAnchor), menuRowHeight,
+            navigation.leadingAnchor.constraint(equalTo: root.leadingAnchor), navigation.topAnchor.constraint(equalTo: root.topAnchor), navigation.bottomAnchor.constraint(equalTo: root.bottomAnchor), navigationWidth,
+            menuRow.topAnchor.constraint(equalTo: root.topAnchor), menuRow.leadingAnchor.constraint(equalTo: navigation.trailingAnchor), menuRow.trailingAnchor.constraint(equalTo: root.trailingAnchor), menuRowHeight,
             windowMenuBar.leadingAnchor.constraint(equalTo: menuRow.leadingAnchor, constant: 10), windowMenuBar.centerYAnchor.constraint(equalTo: menuRow.centerYAnchor), windowMenuBar.heightAnchor.constraint(equalToConstant: 28), menuBarWidth,
             header.topAnchor.constraint(equalTo: menuRow.topAnchor), headerMenuLeading, header.trailingAnchor.constraint(equalTo: menuRow.trailingAnchor), headerHeight,
             sidebarToggleButton.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 12), sidebarToggleButton.centerYAnchor.constraint(equalTo: header.centerYAnchor),
             branding.leadingAnchor.constraint(equalTo: sidebarToggleButton.trailingAnchor, constant: 8), branding.centerYAnchor.constraint(equalTo: header.centerYAnchor),
             headerActions.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -12), headerActions.centerYAnchor.constraint(equalTo: header.centerYAnchor), headerActions.leadingAnchor.constraint(greaterThanOrEqualTo: branding.trailingAnchor, constant: 12),
-            tabRow.topAnchor.constraint(equalTo: menuRow.bottomAnchor), tabRow.leadingAnchor.constraint(equalTo: root.leadingAnchor), tabRow.trailingAnchor.constraint(equalTo: root.trailingAnchor), tabsHeight,
-            homeButton.leadingAnchor.constraint(equalTo: tabRow.leadingAnchor, constant: 6), homeButton.centerYAnchor.constraint(equalTo: tabRow.centerYAnchor), homeButton.widthAnchor.constraint(equalToConstant: 66),
+            tabRow.topAnchor.constraint(equalTo: menuRow.bottomAnchor), tabRow.leadingAnchor.constraint(equalTo: navigation.trailingAnchor), tabRow.trailingAnchor.constraint(equalTo: root.trailingAnchor), tabsHeight,
+            homeButton.leadingAnchor.constraint(equalTo: tabRow.leadingAnchor, constant: 6), homeButton.centerYAnchor.constraint(equalTo: tabRow.centerYAnchor), homeButton.widthAnchor.constraint(equalToConstant: 30),
             tabScroll.leadingAnchor.constraint(equalTo: homeButton.trailingAnchor, constant: 6), tabScroll.topAnchor.constraint(equalTo: tabRow.topAnchor), tabScroll.bottomAnchor.constraint(equalTo: tabRow.bottomAnchor), tabScroll.trailingAnchor.constraint(equalTo: plus.leadingAnchor, constant: -5),
             plus.trailingAnchor.constraint(equalTo: tabRow.trailingAnchor, constant: -5), plus.centerYAnchor.constraint(equalTo: tabRow.centerYAnchor), plus.widthAnchor.constraint(equalToConstant: 40),
             tabsStack.leadingAnchor.constraint(equalTo: tabScroll.contentView.leadingAnchor), tabsStack.topAnchor.constraint(equalTo: tabScroll.contentView.topAnchor), tabsStack.heightAnchor.constraint(equalTo: tabScroll.contentView.heightAnchor),
-            searchContainer.topAnchor.constraint(equalTo: tabRow.bottomAnchor), searchContainer.leadingAnchor.constraint(equalTo: root.leadingAnchor), searchContainer.trailingAnchor.constraint(equalTo: root.trailingAnchor), searchHeight,
+            searchContainer.topAnchor.constraint(equalTo: tabRow.bottomAnchor), searchContainer.leadingAnchor.constraint(equalTo: navigation.trailingAnchor), searchContainer.trailingAnchor.constraint(equalTo: root.trailingAnchor), searchHeight,
             searchBar.leadingAnchor.constraint(equalTo: searchContainer.leadingAnchor, constant: 18), searchBar.trailingAnchor.constraint(equalTo: searchContainer.trailingAnchor, constant: -18), searchBar.topAnchor.constraint(equalTo: searchContainer.topAnchor, constant: 10), searchBar.heightAnchor.constraint(equalToConstant: 32),
             searchOptionsRow.topAnchor.constraint(equalTo: searchBar.bottomAnchor, constant: 5), searchOptionsRow.leadingAnchor.constraint(equalTo: searchBar.leadingAnchor), searchOptionsRow.heightAnchor.constraint(equalToConstant: 23), searchOptionsRow.trailingAnchor.constraint(lessThanOrEqualTo: searchBar.trailingAnchor),
             replaceBar.topAnchor.constraint(equalTo: searchOptionsRow.bottomAnchor, constant: 6), replaceBar.leadingAnchor.constraint(equalTo: searchBar.leadingAnchor), replaceBar.trailingAnchor.constraint(equalTo: searchBar.trailingAnchor), replaceBar.heightAnchor.constraint(equalToConstant: 32),
-            workspaceBody.topAnchor.constraint(equalTo: searchContainer.bottomAnchor), workspaceBody.leadingAnchor.constraint(equalTo: root.leadingAnchor), workspaceBody.trailingAnchor.constraint(equalTo: root.trailingAnchor), workspaceBody.bottomAnchor.constraint(equalTo: footer.topAnchor),
+            workspaceBody.topAnchor.constraint(equalTo: searchContainer.bottomAnchor), workspaceBody.leadingAnchor.constraint(equalTo: navigation.trailingAnchor), workspaceBody.trailingAnchor.constraint(equalTo: root.trailingAnchor), workspaceBody.bottomAnchor.constraint(equalTo: footer.topAnchor),
             sidebar.topAnchor.constraint(equalTo: workspaceBody.topAnchor), sidebar.bottomAnchor.constraint(equalTo: workspaceBody.bottomAnchor), sidebar.leadingAnchor.constraint(equalTo: workspaceBody.leadingAnchor), sidebarWidth,
+            sidebarDivider.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor), sidebarDivider.topAnchor.constraint(equalTo: sidebar.topAnchor), sidebarDivider.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor), sidebarDivider.widthAnchor.constraint(equalToConstant: 5),
             sideTabs.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 14), sideTabs.trailingAnchor.constraint(lessThanOrEqualTo: sidebar.trailingAnchor, constant: -14), sideTabs.topAnchor.constraint(equalTo: sidebar.topAnchor, constant: 18),
             recentScroll.topAnchor.constraint(equalTo: sideTabs.bottomAnchor, constant: 12), recentScroll.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 14), recentScroll.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -14), recentScroll.bottomAnchor.constraint(equalTo: clearRecentButton.topAnchor, constant: -10),
             recentStack.leadingAnchor.constraint(equalTo: recentScroll.contentView.leadingAnchor), recentStack.topAnchor.constraint(equalTo: recentScroll.contentView.topAnchor), recentStack.widthAnchor.constraint(equalTo: recentScroll.contentView.widthAnchor),
@@ -488,12 +542,9 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             tools.leadingAnchor.constraint(equalTo: toolsContainer.leadingAnchor, constant: 12), tools.trailingAnchor.constraint(equalTo: toolsContainer.trailingAnchor, constant: -12), tools.topAnchor.constraint(equalTo: toolsContainer.topAnchor, constant: 8), tools.bottomAnchor.constraint(equalTo: toolsContainer.bottomAnchor, constant: -8),
             ruler.leadingAnchor.constraint(equalTo: canvas.leadingAnchor), ruler.topAnchor.constraint(equalTo: documentSplit.topAnchor), ruler.bottomAnchor.constraint(equalTo: documentSplit.bottomAnchor), rulerWidth,
             documentSplit.topAnchor.constraint(equalTo: toolsContainer.bottomAnchor), documentSplit.leadingAnchor.constraint(equalTo: ruler.trailingAnchor), documentSplit.trailingAnchor.constraint(equalTo: canvas.trailingAnchor), documentSplit.bottomAnchor.constraint(equalTo: canvas.bottomAnchor),
-            footer.leadingAnchor.constraint(equalTo: root.leadingAnchor), footer.trailingAnchor.constraint(equalTo: root.trailingAnchor), footer.bottomAnchor.constraint(equalTo: root.bottomAnchor), footer.heightAnchor.constraint(equalToConstant: 50),
-            statusLeft.leadingAnchor.constraint(equalTo: footer.leadingAnchor, constant: 16), statusLeft.topAnchor.constraint(equalTo: footer.topAnchor, constant: 7), statusLeft.trailingAnchor.constraint(lessThanOrEqualTo: kindPopup.leadingAnchor, constant: -12),
-            statusRight.leadingAnchor.constraint(equalTo: statusLeft.leadingAnchor), statusRight.topAnchor.constraint(equalTo: statusLeft.bottomAnchor, constant: 3), statusRight.bottomAnchor.constraint(lessThanOrEqualTo: footer.bottomAnchor, constant: -7),
-            kindPopup.trailingAnchor.constraint(equalTo: codecPopup.leadingAnchor, constant: -14), kindPopup.widthAnchor.constraint(equalToConstant: 143), kindPopup.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
-            codecPopup.trailingAnchor.constraint(equalTo: endingPopup.leadingAnchor, constant: -14), codecPopup.widthAnchor.constraint(equalToConstant: 131), codecPopup.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
-            endingPopup.trailingAnchor.constraint(equalTo: footer.trailingAnchor, constant: -16), endingPopup.widthAnchor.constraint(equalToConstant: 171), endingPopup.centerYAnchor.constraint(equalTo: footer.centerYAnchor)
+            footer.leadingAnchor.constraint(equalTo: navigation.trailingAnchor), footer.trailingAnchor.constraint(equalTo: root.trailingAnchor), footer.bottomAnchor.constraint(equalTo: root.bottomAnchor), footer.heightAnchor.constraint(equalToConstant: 34),
+            footerContent.leadingAnchor.constraint(equalTo: footer.leadingAnchor, constant: 12), footerContent.trailingAnchor.constraint(equalTo: footer.trailingAnchor, constant: -12), footerContent.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
+            kindPopup.widthAnchor.constraint(equalToConstant: 108), codecPopup.widthAnchor.constraint(equalToConstant: 104), endingPopup.widthAnchor.constraint(equalToConstant: 142)
         ])
     }
 
@@ -527,7 +578,8 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         toolsContainer.color = theme.editor
         for view in [menuRow, header, tabRow, sidebar, toolsContainer, footer] { view.wantsLayer = true; view.layer?.borderColor = theme.border.cgColor; view.layer?.borderWidth = 0.5 }
         windowMenuBar.applyAppearance(foreground: theme.text, background: theme.panel, highlight: theme.hover)
-        for popup in [kindPopup, codecPopup, endingPopup, toolbarOptions!, markdownEditOptions!] { popup.applyTheme(theme) }
+        navigation.apply(theme: theme)
+        for popup in [kindPopup, codecPopup, endingPopup, toolbarOptions!, markdownEditOptions!, sidebarSelector!] { popup.applyTheme(theme) }
         for field in [searchField, replaceField] { field.backgroundColor = theme.editor; field.textColor = theme.text }
         presentationHint.textColor = theme.muted
         markdownStateBadge.textColor = theme.text; markdownStateBadge.backgroundColor = theme.selection
@@ -548,7 +600,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         onHomeStateChange?()
     }
     private func style(_ b: ActionButton) {
-        b.fill = b.isEmphasized ? theme.accent : theme.button; b.hoverFill = theme.hover; b.borderColor = theme.border
+        b.fill = b.isEmphasized ? theme.accent : theme.button; b.hoverFill = b.isEmphasized ? theme.accent : theme.hover; b.borderColor = theme.border
         b.ink = b.isEmphasized ? theme.accentForeground : theme.text
     }
     private func refreshTabs() {
@@ -562,7 +614,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
                     if let self = self, let i = self.tabs.firstIndex(where: { $0.file.id == id }) { self.selectTab(i, userInitiated: true) }
                 }
                 b.doubleClickHandler = { [weak self] in self?.renameDocument(id: id) }
-                b.tabID = id; b.controlHeight = 42; b.cornerRadius = 0; b.borderColor = .clear
+                b.tabID = id; b.controlHeight = 30; b.cornerRadius = 0; b.borderColor = .clear
                 b.widthAnchor.constraint(equalToConstant: 116).isActive = true
                 let context = NSMenu()
                 for (title, action) in [("重命名…", #selector(renameContextTab(_:))), ("关闭此标签", #selector(closeContextTab(_:))), ("关闭其他标签", #selector(closeOtherTabs(_:))), ("关闭全部标签", #selector(closeAllTabs(_:))), ("向左移动", #selector(moveContextLeft(_:))), ("向右移动", #selector(moveContextRight(_:))), ("切换此文件草稿恢复", #selector(toggleContextRecovery(_:))), ("复制路径", #selector(copyContextPath(_:))), ("在 Finder 中显示", #selector(revealContextFile(_:)))] {
@@ -1460,29 +1512,40 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         sidebar.isHidden = hideSidebar
         sidebarToggleButton.title = ""; sidebarToggleButton.setAccessibilityLabel(showingSidebar ? "收起侧栏" : "展开侧栏")
         sidebarToggleButton.toolTip = (showingSidebar ? "收起侧栏" : "展开侧栏") + " · ⌘B"
-        menuRow.isHidden = false; windowMenuBar.isHidden = focused; menuRowHeight.constant = 40
+        menuRow.isHidden = false; windowMenuBar.isHidden = true; menuRowHeight.constant = 40
         headerMenuLeading.isActive = !focused; headerFullLeading.isActive = focused
         canvasInsetLeading.isActive = !hideSidebar; canvasFullLeading.isActive = hideSidebar
         tabsHeight.constant = focused ? 0 : 34; tabRow.isHidden = focused
         headerHeight.constant = 40; branding.isHidden = false
+        navigation.isHidden = focused; navigationWidth.constant = focused ? 0 : (root.bounds.width < 1100 ? 60 : 148)
+        navigation.update(currentTitle: active?.file.title, selected: "document", compact: root.bounds.width < 1100)
+        focusButton.isHidden = !focused; saveButton.isHidden = reading
+        saveButton.isEmphasized = !reading; readButton.isEmphasized = reading; formatButton.isEmphasized = false
+        [saveButton!, readButton!, formatButton!].forEach { style($0) }
+        titleLabel.stringValue = active?.file.title ?? "轻阅"
+        titleLabel.lineBreakMode = .byTruncatingMiddle
+        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        subtitle.stringValue = reading ? "正在阅读" : "编辑原文"
         focusButton.title = focused ? "退出专注" : "专注"
+        toolbarOptions.menu?.items.first(where: { $0.action == #selector(toggleFocus(_:)) })?.title = focused ? "退出专注" : "专注阅读"
         readButton.title = reading ? "编辑原文" : "返回预览"
         let kind = active?.kind
         let md = kind == .markdown, json = kind == .json || kind == .jsonc
-        splitButton.isHidden = !md; splitButton.title = active?.splitPreview == true ? "关闭分屏" : "分屏编辑"
+        splitButton.isHidden = !md || reading; splitButton.title = active?.splitPreview == true ? "关闭分屏" : "分屏编辑"
         structureButton.isHidden = !json
-        toolbarCopyButton.isHidden = !md || (!reading && active?.splitPreview != true)
-        toolbarOptions.isHidden = !md
+        toolbarCopyButton.isHidden = true
+        toolbarOptions.isHidden = false
         markdownEditOptions.isHidden = !md || reading
-        presentationHint.isHidden = !md
-        markdownStateBadge.isHidden = !md || reading; markdownWritingHint.isHidden = !md || reading
+        presentationHint.isHidden = true
+        markdownStateBadge.isHidden = !md || reading; markdownWritingHint.isHidden = true
         updateMarkdownWritingState()
         returnPositionButton.isEnabled = active?.navigation.isEmpty == false
+        navigation.update(currentTitle: active?.file.title, selected: "document", compact: root.bounds.width < 1100)
         formatButton.title = kind == .plain ? "整理 TXT" : "格式化"
         formatButton.isHidden = reading
         formatButton.isEnabled = active != nil && !restoringWorkspace && !reading
         presentationHint.stringValue = md ? (reading ? "Markdown 预览 · 需要修改时点击编辑原文" : active?.splitPreview == true ? "左侧编辑 · 右侧预览" : "Markdown 原文 · 可开启分屏编辑") : ""
-        kindPopup.isHidden = false; codecPopup.isHidden = false; endingPopup.isHidden = false; statusLeft.isHidden = false
+        kindPopup.isHidden = reading; codecPopup.isHidden = reading; endingPopup.isHidden = reading; statusLeft.isHidden = false
         replaceBar.isHidden = !replacementVisible
         editorScroll.isHidden = reading; previewScroll.isHidden = !reading && active?.splitPreview != true
         ruler.isHidden = reading || !showLineNumbers; rulerWidth.constant = reading || !showLineNumbers ? 0 : 48
@@ -1504,12 +1567,14 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         if abs(toolsHeight.constant - (height + 16)) > 0.5 { toolsHeight.constant = height + 16 }
     }
     private func updateSidebarTabs() {
+        sidebarSelector.selectItem(at: outlineMode ? 0 : 1)
         clearRecentButton.isHidden = outlineMode
         for (button, selected) in [(sidebarRecentButton, !outlineMode), (sidebarOutlineButton, outlineMode)] {
             guard let button = button else { continue }; button.fill = selected ? theme.panel : theme.window; button.ink = selected ? theme.text : theme.muted
             button.borderColor = .clear; button.bottomAccent = selected ? theme.accent : .clear; button.hoverFill = theme.hover
         }
     }
+    @objc private func sidebarSelectionChanged(_ sender: NSPopUpButton) { setSidebarOutline(sender.indexOfSelectedItem == 0) }
     private func setSidebarOutline(_ value: Bool) { outlineMode = value; refreshRecent() }
     @objc func toggleWrap(_ sender: Any?) { wrapping.toggle(); preferenceDefaults.set(wrapping, forKey: "wrapping"); wrapButton.title = wrapping ? "自动换行 ✓" : "自动换行"; updateWrap() }
     private func updateWrap() {
@@ -1645,7 +1710,8 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
                                showLineNumbers: showLineNumbers, wrapping: wrapping, fontSize: fontSize,
                                readingFontName: base.fontName, readingLineSpacing: base.lineSpacing,
                                readingParagraphSpacing: base.paragraphSpacing, readingWidth: base.width,
-                               iconTheme: AppIconTheme.parse(preferenceDefaults.string(forKey: "iconTheme")))
+                               iconTheme: AppIconTheme.parse(preferenceDefaults.string(forKey: "iconTheme")),
+                               readingRhythm: ReadingRhythm.stored(in: preferenceDefaults))
     }
 
     private func applyPreferences(_ state: ReaderPreferencesState) {
@@ -1672,6 +1738,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         defaults.set(Double(readingLineSpacing), forKey: "lineSpacing")
         defaults.set(Double(readingParagraphSpacing), forKey: "paragraphSpacing")
         defaults.set(Double(readingWidth), forKey: "readingWidth")
+        state.readingRhythm.persist(in: defaults)
         let typography = ReadingRhythm.stored(in: defaults).typography(in: defaults)
         readingFontName = typography.fontName; readingLineSpacing = typography.lineSpacing
         readingParagraphSpacing = typography.paragraphSpacing; readingWidth = typography.width
@@ -1789,6 +1856,11 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     }
     func windowDidResize(_ notification: Notification) {
         saveIsolatedWindowFrame()
+        if navigationWidth != nil {
+            navigationWidth.constant = focused ? 0 : (root.bounds.width < 1100 ? 60 : 148)
+            navigation.update(currentTitle: active?.file.title, selected: "document", compact: root.bounds.width < 1100)
+        }
+        if sidebarWidth != nil { sidebarWidth.constant = min(sidebarWidth.constant, min(340, max(180, root.bounds.width - navigationWidth.constant - 420))) }
         if toolsHeight != nil { updateContextToolbar() }
         layoutDocumentPanes()
         guard reading, let anchor = liveResizeAnchor ?? active?.sourceAnchor else { updateWrap(); return }
@@ -2696,6 +2768,16 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
 // Home uses the reader's existing stores and settings. Auxiliary panels can be
 // presented relative to Home without showing or creating a document window.
 extension ReaderWindow {
+    var homeCurrentTitle: String? { active?.file.title }
+    func homeSetWorkspaceRoot(_ root: URL) {
+        let canonical = root.standardizedFileURL
+        workspaceRoot = canonical
+        preferenceDefaults.set(canonical.path, forKey: "workspaceRoot")
+    }
+    func homeSetPinned(_ item: ReadingListItem, pinned: Bool) throws {
+        try readingListStore.upsert(path: item.path, pinned: pinned)
+        try readingListStore.save(); onHomeStateChange?()
+    }
     var homeTheme: ReaderTheme { theme }
     var homeReadings: [ReadingListItem] { readingListStore.items }
     var homeUnavailablePaths: Set<String> { unavailableReadingPaths }
@@ -2893,4 +2975,28 @@ extension ReaderWindow {
         for tab in tabs { tab.releasePresentation() }
         if reading || active?.splitPreview == true { renderReading(); scrollToSource(anchor) }
     }
+}
+
+
+/// Native drag target for the optional document context sidebar.
+final class ReaderSidebarDivider: NSView {
+    var onResize: ((CGFloat) -> Void)?
+    private var lastX: CGFloat?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        identifier = NSUserInterfaceItemIdentifier("ReaderSidebarDivider")
+        setAccessibilityIdentifier("ReaderSidebarDivider")
+        setAccessibilityRole(.splitter)
+        setAccessibilityLabel("调整文档侧栏宽度")
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:)") }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
+    override func mouseDown(with event: NSEvent) { lastX = event.locationInWindow.x }
+    override func mouseDragged(with event: NSEvent) {
+        guard let previous = lastX else { return }
+        lastX = event.locationInWindow.x
+        onResize?(event.locationInWindow.x - previous)
+    }
+    override func mouseUp(with event: NSEvent) { lastX = nil }
 }

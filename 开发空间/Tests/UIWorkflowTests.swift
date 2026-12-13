@@ -178,11 +178,13 @@ struct UIWorkflowTests {
         // Focus layout is independent of the document's reading/source mode.
         numbered.tag = 1
         reader.selectNumberedTab(numbered)
-        reader.toggleFocus(nil)
-        try expect(buttons(in: window).contains { $0.title == "退出专注" }, "focus layout has an explicit exit action")
+        let more = try require(views(in: window).compactMap { $0 as? NSPopUpButton }.first { $0.accessibilityIdentifier() == "ReaderMore" }, "compact toolbar exposes its native More menu")
+        let focusItem = try require(more.menu?.items.first { $0.action == #selector(ReaderWindow.toggleFocus(_:)) }, "More contains the actual focus action")
+        try expect(NSApp.sendAction(focusItem.action!, to: focusItem.target, from: focusItem), "native More command enters focus")
+        try expect(buttons(in: window).contains { $0.title == "退出专注" && !$0.isHiddenOrHasHiddenAncestor }, "focus layout has an explicit visible exit action")
         let focusedPreview = try readingView(in: window)
         try expect(reader.textView(focusedPreview, doCommandBy: #selector(NSResponder.cancelOperation(_:))), "Esc exits focus when find is closed")
-        try expect(buttons(in: window).contains { $0.title == "专注" }, "focus exit restores normal layout")
+        try expect(!more.isHiddenOrHasHiddenAncestor && !buttons(in: window).contains { $0.title == "退出专注" && !$0.isHiddenOrHasHiddenAncestor }, "Esc restores normal compact actions after focus")
         _ = try readingView(in: window)
 
         reader.openURLs([eofURL])

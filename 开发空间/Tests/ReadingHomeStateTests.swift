@@ -378,20 +378,42 @@ struct ReadingHomeStateTests {
         try Data("Reading rhythm fixture.\n\n这里验证 Markdown 的阅读字体、行距、段距与版心。\n".utf8).write(to: prose)
         try expect(fixture.coordinator.home.rhythm == rhythm.rawValue, "complete coordinator restores the selected homepage rhythm")
         try open(fixture, prose, anchor: 0)
+        print("CHECK initial restored typography: " + rhythm.rawValue)
         try typography(fixture.reader, expected: rhythm.typography(in: fixture.defaults))
         let baseBefore = ReadingTypography.base(in: fixture.defaults)
         fixture.coordinator.showHome()
-        fixture.coordinator.home.setRhythm("ink")
+        try chooseRhythm(fixture, mode: .ink, commit: false)
+        try expect(ReadingRhythm.stored(in: fixture.defaults) == rhythm, "cancelled rhythm draft leaves the stored reading preference unchanged")
+        try chooseRhythm(fixture, mode: .ink, commit: true)
         try open(fixture, prose, anchor: 0)
+        print("CHECK applied paper typography")
         try typography(fixture.reader, expected: ReadingRhythm.ink.typography(in: fixture.defaults))
         for mode in [ReadingRhythm.still, .loom] {
             fixture.coordinator.showHome()
-            fixture.coordinator.home.setRhythm(mode.rawValue)
+            try chooseRhythm(fixture, mode: mode, commit: true)
             try open(fixture, prose, anchor: 0)
+            print("CHECK restored base typography: " + mode.rawValue)
             try typography(fixture.reader, expected: baseBefore)
             try expect(ReadingTypography.base(in: fixture.defaults) == baseBefore, "switching away from paper preserves the user's base typography")
         }
         try expect(fixture.coordinator.confirmQuit(), "rhythm restoration leaves a clean isolated session")
+    }
+
+    private static func chooseRhythm(_ fixture: Fixture, mode: ReadingRhythm, commit: Bool) throws {
+        let before = ReadingRhythm.stored(in: fixture.defaults)
+        fixture.coordinator.showPreferences()
+        let window = try require(NSApp.windows.first { $0.isVisible && $0.contentView?.accessibilityIdentifier() == "preferences-content" }, "coordinator presents the real settings window")
+        let root = try require(window.contentView, "rhythm settings has native controls")
+        let reading = try require(views(root).compactMap { $0 as? NSButton }.first { $0.accessibilityIdentifier() == "preferences-section-reading" }, "reading preferences have a native section")
+        reading.performClick(nil)
+        let popup = try require(views(root).compactMap { $0 as? NSPopUpButton }.first { $0.accessibilityIdentifier() == "preferences-rhythm" }, "rhythm moved to the real reading settings")
+        popup.selectItem(at: ReadingRhythm.allCases.firstIndex(of: mode)!)
+        if let action = popup.action { _ = NSApp.sendAction(action, to: popup.target, from: popup) }
+        try expect(ReadingRhythm.stored(in: fixture.defaults) == before, "editing the rhythm preview never persists before Apply")
+        let actionID = commit ? "preferences-apply" : "preferences-cancel"
+        let action = try require(views(root).compactMap { $0 as? NSButton }.first { $0.accessibilityIdentifier() == actionID }, "settings exposes the intended commit action")
+        action.performClick(nil)
+        try expect(ReadingRhythm.stored(in: fixture.defaults) == (commit ? mode : before), "only Apply commits the chosen reading rhythm")
     }
 
     private static func typography(_ reader: ReaderWindow, expected: ReadingTypography) throws {
@@ -404,7 +426,9 @@ struct ReadingHomeStateTests {
         try expect(font?.fontName == expectedFont.fontName && paragraph?.lineSpacing == expected.lineSpacing && paragraph?.paragraphSpacing == expected.paragraphSpacing, "actual preview font and paragraph spacing match the selected effective rhythm")
         let scroll = try require(preview.enclosingScrollView, "preview has a layout viewport")
         let expectedWidth = min(max(100, scroll.contentSize.width - 48), expected.width)
-        try expect(abs((preview.textContainer?.containerSize.width ?? 0) - expectedWidth) < 1, "actual preview width matches its effective rhythm and viewport")
+        // AppKit may round the split-view divider by one point in its final
+        // layout pass; preserve the formula against the actual viewport.
+        try expect(abs((preview.textContainer?.containerSize.width ?? 0) - expectedWidth) <= 1, "actual preview width matches its effective rhythm and viewport: actual=\(preview.textContainer?.containerSize.width ?? 0), expected=\(expectedWidth), viewport=\(scroll.contentSize.width), configured=\(expected.width), rhythm=\(ReadingRhythm.stored(in: reader.preferenceDefaults).rawValue), window=\(reader.window?.frame ?? .zero), preview=\(preview.frame)")
     }
 
     private static func item(_ fixture: Fixture, _ url: URL) throws -> ReadingListItem { try require(fixture.reader.homeReadings.first { $0.path == url.path }, "reading record exists for " + url.lastPathComponent) }

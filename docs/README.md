@@ -1,8 +1,8 @@
 # 轻阅文档导航
 
-维护日期：2026-12-09。当前 Mac 为 **0.6.7 / 构建 31**，Windows 发布基线为 **0.6.6 / Windows 构建 1**。长期分支为 `main`、`mac`、`windows`。
+维护日期：2026-12-13。当前 Mac 本机交付为 **0.6.7 / 构建 32**，Windows 发布基线为 **0.6.6 / Windows 构建 1**。长期分支为 `main`、`mac`、`windows`。
 
-Mac 0.6.7 发布，最终交付的 **45 套全量回归通过**。当前发布状态、最终测试及附件以 [Mac Release](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-macos) 和[构建 31 记录](Mac0.6.7构建31Tab两空格-2026-12-09.md)为准；官方 ZIP 名为 `qingyue-macos-universal-0.6.7.zip`。本轮没有执行 Windows 验证。
+构建 32 重构 Mac 书房、文件库、阅读工具栏与分组设置：共享导航、最近 5 份文档和线性进度、一个阅读 / JSON 预览、应用与取消。构建、测试和安装结果见[构建 32 记录](Mac0.6.7构建32页面重构-2026-12-13.md)，交付为本机应用包和 ZIP。此前 [Mac Release](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-macos) 的公开附件及 45 套回归属于[构建 31](Mac0.6.7构建31Tab两空格-2026-12-09.md)，不表示本轮已更新 GitHub Release，也不作为构建 32 的通过证据。Mac 与 Windows 各自验收。
 
 ## 当前维护入口
 
@@ -19,13 +19,14 @@ Mac 0.6.7 发布，最终交付的 **45 套全量回归通过**。当前发布�
 
 公共功能契约维护在 [`main/docs/windows/README.md`](https://github.com/ljy-codes/qingyue/blob/main/docs/windows/README.md)。Windows 当前代码见 [`windows` 分支](https://github.com/ljy-codes/qingyue/tree/windows)，已发布基线见 [v0.6.6-windows](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.6-windows)。
 
-## 0.6.7 发布与阶段证据
+## 0.6.7 本机交付与历史证据
 
-最终 GitHub 交付与整理结果见 [0.6.7 发布记录](Mac0.6.7发布与整理-2026-12-09.md)。
+本轮本机交付见构建 32 记录；此前 GitHub 交付与整理结果保留在 [0.6.7 发布记录](Mac0.6.7发布与整理-2026-12-09.md)。
 
 | 记录 | 归属 |
 |---|---|
-| [构建 31：Tab 两空格](Mac0.6.7构建31Tab两空格-2026-12-09.md) | 当前行为记录；两列 Tab 的输入、显示、整理和导出，以及最终验收入口 |
+| [构建 32：页面重构](Mac0.6.7构建32页面重构-2026-12-13.md) | 当前本机交付；共享导航、紧凑书房、统一文件库、阅读工具栏、原生全局菜单与分组设置 |
+| [构建 31：Tab 两空格](Mac0.6.7构建31Tab两空格-2026-12-09.md) | 历史公开交付；两列 Tab 的输入、显示、整理和导出及对应验收 |
 | [构建 30：TXT 预览与只读修复](archive/mac/0.6.7-development/Mac0.6.7构建30TXT预览与只读修复-2026-12-08.md) | 历史阶段；TXT 字面几何及格式化只读保护 |
 | [构建 29：浅色首页修复](archive/mac/0.6.7-development/Mac0.6.7构建29浅色首页修复-2026-12-08.md) | 历史阶段；7 主题与首页明暗一致性 |
 | [构建 28：实施与验收](archive/mac/0.6.7-development/Mac0.6.7构建28实施与验收-2026-12-08.md) | 历史阶段；中性深灰、续读、缺失/重建文件和设置预览 |

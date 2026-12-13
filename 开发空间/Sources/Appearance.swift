@@ -324,29 +324,34 @@ class ActionButton: NSButton {
         var textAttributes = attrs; textAttributes[.paragraphStyle] = style
         let str = NSAttributedString(string: title, attributes: textAttributes)
         let size = str.size()
-        var x = (bounds.width - size.width) / 2
+        let textRect: NSRect
         if let image = image {
+            let padding = max(4, horizontalPadding)
+            let imageSize: CGFloat = 14
+            let gap: CGFloat = title.isEmpty ? 0 : 7
+            let available = max(0, bounds.width - padding * 2)
+            let textWidth = title.isEmpty ? 0 : min(size.width, max(0, available - imageSize - gap))
+            let groupWidth = imageSize + gap + textWidth
+            let groupLeading = max(padding, (bounds.width - groupWidth) / 2)
+            let rect = NSRect(x: title.isEmpty ? (bounds.width - imageSize) / 2 : groupLeading,
+                              y: (bounds.height - imageSize) / 2, width: imageSize, height: imageSize)
             let img = image.copy() as! NSImage
             img.isTemplate = false
-            let imageSize: CGFloat = 14
-            x -= title.isEmpty ? 0 : 10
-            drawInk.setFill()
-            let rect = NSRect(x: title.isEmpty ? (bounds.width - imageSize) / 2 : x,
-                              y: (bounds.height - imageSize) / 2, width: imageSize, height: imageSize)
             img.lockFocus()
             drawInk.set()
             NSRect(origin: .zero, size: img.size).fill(using: .sourceAtop)
             img.unlockFocus()
             img.draw(in: rect)
-            x += 21
-        }
-        // Windows' tab headers use CharacterEllipsis. Keep long filenames inside
-        // their cell without drawing through the close button or a nearby tab.
-        let leading = image == nil ? max(4, horizontalPadding) : max(4, x)
-        let textRect = NSRect(x: leading + (image == nil ? 0 : 21),
+            textRect = NSRect(x: groupLeading + imageSize + gap,
                               y: (bounds.height - size.height) / 2,
-                              width: max(0, bounds.width - leading - max(4, horizontalPadding) - (image == nil ? 0 : 21)),
+                              width: textWidth, height: size.height)
+        } else {
+            // Keep text-only controls' centered, truncating drawing unchanged.
+            let leading = max(4, horizontalPadding)
+            textRect = NSRect(x: leading, y: (bounds.height - size.height) / 2,
+                              width: max(0, bounds.width - leading - max(4, horizontalPadding)),
                               height: size.height)
+        }
         str.draw(in: textRect)
         if window?.firstResponder === self {
             NSColor.keyboardFocusIndicatorColor.setStroke()

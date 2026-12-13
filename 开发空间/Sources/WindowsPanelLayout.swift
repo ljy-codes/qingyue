@@ -84,6 +84,11 @@ final class WindowsPopupButton: NSPopUpButton {
     private var themeBackground = NSColor.controlBackgroundColor
     private var themeForeground = NSColor.labelColor
     private var themeBorder = NSColor.separatorColor
+    override var intrinsicContentSize: NSSize {
+        var size = super.intrinsicContentSize
+        if pullsDown { size.width += 20 }
+        return size
+    }
     func applyTheme(_ theme: ReaderTheme) {
         themeBackground = theme.editor; themeForeground = theme.text; themeBorder = theme.border
         contentTintColor = themeForeground; font = .systemFont(ofSize: 12); bezelStyle = .rounded; isBordered = true

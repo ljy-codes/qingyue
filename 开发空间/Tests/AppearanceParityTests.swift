@@ -61,8 +61,8 @@ struct AppearanceParityTests {
         expect(cards.count == ReaderThemeID.allCases.count, "Settings exposes every theme card")
         let previewScrolls = preferenceViews.compactMap { $0 as? NSScrollView }
             .filter { $0.documentView is NSTextView }
-        expect(previewScrolls.count == 2 && previewScrolls.allSatisfy { $0.hasVerticalScroller },
-               "Reading and editing previews scroll independently")
+        expect(previewScrolls.count == 1 && previewScrolls.allSatisfy { $0.hasVerticalScroller },
+               "Settings reuses one scrollable preview for reading and JSON")
         let accessibleControls = Set(preferenceViews.compactMap { $0.accessibilityLabel() })
         for label in ["外观主题", "应用图标", "字号", "阅读字体", "阅读行距", "段间距", "阅读版心"] {
             expect(accessibleControls.contains(label), "Settings control remains accessible: \(label)")
@@ -76,7 +76,19 @@ struct AppearanceParityTests {
         }
         themePopup.selectItem(at: paperIndex)
         _ = NSApp.sendAction(action, to: target, from: themePopup)
-        expect(changedState?.themeID == .paper, "Settings theme changes propagate immediately")
+        expect(changedState == nil, "Editing a theme only changes the settings draft")
+        let apply = preferenceViews.compactMap { $0 as? NSButton }.first { $0.accessibilityIdentifier() == "preferences-apply" }!
+        apply.performClick(nil)
+        expect(changedState?.themeID == .paper, "Apply publishes the staged theme choice")
+        preferences.present(relativeTo: nil)
+        changedState = nil
+        themePopup.selectItem(at: ReaderThemeID.allCases.firstIndex(of: .coffee)!)
+        _ = NSApp.sendAction(action, to: target, from: themePopup)
+        let cancel = preferenceViews.compactMap { $0 as? NSButton }.first { $0.accessibilityIdentifier() == "preferences-cancel" }!
+        cancel.performClick(nil)
+        expect(changedState == nil, "Cancel discards a changed theme draft without publishing it")
+        preferences.present(relativeTo: nil)
+        expect(themePopup.indexOfSelectedItem == paperIndex, "Reopening settings restores the applied state after Cancel")
         try checkThemePreviews(preferences)
 
         var actions = 0
@@ -161,59 +173,55 @@ struct AppearanceParityTests {
 
     private static func checkThemePreviews(_ preferences: PreferencesWindowController) throws {
         guard let window = preferences.window, let content = window.contentView else { fatalError("Missing preferences") }
+        window.setContentSize(NSSize(width: 1180, height: 760))
         let panels = descendants(content).compactMap { $0 as? ThemePreviewPanel }
-        expect(panels.count == 2, "Both previews use the native browser-page container")
-        let reading = panels.first { $0.imageCard != nil }!
-        let editing = panels.first { $0.imageCard == nil }!
-        expect(reading.addressField.stringValue.hasPrefix("qingyue://reading/") && editing.addressField.stringValue.hasPrefix("qingyue://editing/"),
-               "Browser address bars identify the two preview modes")
-
+        expect(panels.count == 1, "Exactly one native preview panel is shared by both modes")
+        let panel = panels[0]
+        let mode = descendants(content).compactMap { $0 as? NSSegmentedControl }.first { $0.accessibilityIdentifier() == "preferences-preview-mode" }!
+        func selectMode(_ index: Int) {
+            mode.selectedSegment = index
+            if let action = mode.action { _ = NSApp.sendAction(action, to: mode.target, from: mode) }
+            content.layoutSubtreeIfNeeded(); panel.layoutSubtreeIfNeeded()
+        }
+        func verifyText(_ theme: ReaderTheme, context: String) {
+            let text = panel.textView
+            expect(text.textStorage!.length > 0 && text.frame.width > 0, context + ": preview has a nonzero width and content")
+            let used = text.layoutManager!.usedRect(for: text.textContainer!)
+            expect(used.height > 0 && used.width > 0 && used.width <= text.frame.width, context + ": visible glyphs wrap inside the preview")
+            expect(rgb(text.backgroundColor) == rgb(theme.editor) && rgb(panel.scrollView.backgroundColor) == rgb(theme.editor), context + ": preview body uses the selected theme")
+            expect(panel.scrollView.hasVerticalScroller && panel.scrollView.contentSize.height > 0, context + ": preview retains a scrollable viewport")
+        }
         for id in ReaderThemeID.allCases {
             for dark in [false, true] {
                 var state = ReaderPreferencesState.defaults(dark: dark)
                 state.followSystem = false; state.themeID = id
                 preferences.update(state: state)
-                content.layoutSubtreeIfNeeded()
-                let theme = ReaderTheme(id: id, dark: dark)
-                for panel in panels {
-                    panel.layoutSubtreeIfNeeded()
-                    let text = panel.textView
-                    expect(text.textStorage!.length > 0 && text.frame.width > 0, "\(id) \(dark): preview text has a nonzero width and content")
-                    let used = text.layoutManager!.usedRect(for: text.textContainer!)
-                    expect(used.height > 0 && used.width > 0 && used.width <= text.frame.width,
-                           "\(id) \(dark): text layout produces visible, wrapped glyphs")
-                    expect(rgb(text.backgroundColor) == rgb(theme.editor) && rgb(panel.scrollView.backgroundColor) == rgb(theme.editor),
-                           "\(id) \(dark): preview body follows the selected theme instead of fixed dark gray")
-                    expect(rgb(panel.addressField.textColor!) == rgb(theme.muted), "\(id) \(dark): browser labels follow the theme")
-                    expect(panel.scrollView.hasVerticalScroller && panel.scrollView.contentSize.height > 0,
-                           "\(id) \(dark): each preview keeps its independent viewport")
-                }
-                expect(reading.textView.string.contains("在山中喝茶") && reading.textView.string.contains("阅读不是逃离"),
-                       "Reading preview contains a title, body and quote")
-                expect(reading.imageCard?.image?.isValid == true && reading.imageCard!.frame.height > 0,
-                       "Reading preview includes a real, scrollable rounded image")
-                expect(reading.imageCard!.frame.maxY <= reading.scrollView.contentSize.height,
-                       "Default-size reading sample shows the complete image card without scrolling")
-                expect(editing.textView.string.components(separatedBy: "\n").count >= 4, "Editing preview contains multiple lines of JSON")
-                let key = (editing.textView.string as NSString).range(of: "\"theme\"")
-                let keyColor = editing.textView.textStorage!.attribute(.foregroundColor, at: key.location, effectiveRange: nil) as! NSColor
-                expect(rgb(keyColor) == rgb(theme.palette.key), "\(id) \(dark): assigning preview content preserves JSON syntax colors")
-                if id == .classic {
-                    try savePreview(reading, name: dark ? "reading-preview-dark" : "reading-preview-light")
-                    try savePreview(editing, name: dark ? "editing-preview-dark" : "editing-preview-light")
-                }
+                let theme = ReaderTheme(id: id, dark: dark), context = "\(id) \(dark)"
+                selectMode(0); verifyText(theme, context: context + " reading")
+                expect(panel.textView.string.contains("在山中喝茶") && panel.textView.string.contains("阅读不是逃离"), "Reading preview contains a title, body and quote")
+                expect(panel.imageCard?.image?.isValid == true && panel.imageCard?.isHidden == false && panel.imageCard!.frame.height > 0, "Reading preview contains a real offline sample image")
+                expect(panel.imageCard!.frame.maxY <= panel.textView.bounds.maxY + 1 && panel.imageCard!.frame.maxX <= panel.textView.bounds.maxX + 1, "Reading image stays inside its scrollable document")
+                if id == .classic { try savePreview(panel, name: dark ? "reading-preview-dark" : "reading-preview-light") }
+                selectMode(1); verifyText(theme, context: context + " JSON")
+                expect(panel.imageCard?.image == nil && panel.imageCard?.isHidden == true, "JSON mode removes the reading image")
+                expect(panel.textView.string.components(separatedBy: "\n").count >= 4, "JSON preview retains multiple source lines")
+                let key = (panel.textView.string as NSString).range(of: "\"theme\"")
+                expect(key.location != NSNotFound, "JSON preview has a real theme property")
+                let keyColor = panel.textView.textStorage!.attribute(.foregroundColor, at: key.location, effectiveRange: nil) as! NSColor
+                expect(rgb(keyColor) == rgb(theme.palette.key), context + ": JSON retains syntax colors after refreshing")
+                if id == .classic { try savePreview(panel, name: dark ? "editing-preview-dark" : "editing-preview-light") }
             }
         }
         var large = ReaderPreferencesState.defaults(dark: true)
         large.followSystem = false; large.fontSize = 30
-        window.setContentSize(NSSize(width: 820, height: 620))
         preferences.update(state: large)
-        content.layoutSubtreeIfNeeded()
-        for panel in panels { panel.layoutSubtreeIfNeeded() }
-        expect(reading.textView.frame.height > reading.scrollView.contentSize.height,
-               "Large reading type scrolls inside its preview in a small settings window")
-        expect(panels.allSatisfy { abs($0.frame.height - 240) < 1 && $0.frame.width > 200 },
-               "Small settings windows retain both preview frames without squeezing controls")
+        window.setContentSize(NSSize(width: 860, height: 520))
+        let pane = descendants(content).compactMap { $0 as? NSSegmentedControl }.first { $0.accessibilityIdentifier() == "preferences-pane-mode" }!
+        pane.selectedSegment = 1
+        if let action = pane.action { _ = NSApp.sendAction(action, to: pane.target, from: pane) }
+        selectMode(0)
+        expect(!panel.isHiddenOrHasHiddenAncestor && panel.frame.width > 200 && panel.frame.height > 100, "Narrow settings switches to a readable single preview pane")
+        expect(panel.textView.frame.height > panel.scrollView.contentSize.height, "Large reading type scrolls inside the short settings viewport")
     }
 
     private static func savePreview(_ view: NSView, name: String) throws {
@@ -222,7 +230,7 @@ struct AppearanceParityTests {
         }
         view.cacheDisplay(in: view.bounds, to: bitmap)
         let output = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("build/tests/\(name).png")
+            .appendingPathComponent("build/ui-refactor/screenshots/\(name).png")
         try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
         try bitmap.representation(using: .png, properties: [:])!.write(to: output)
     }

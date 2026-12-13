@@ -12,6 +12,7 @@ struct ReaderPreferencesState: Equatable {
     var readingParagraphSpacing: CGFloat
     var readingWidth: CGFloat
     var iconTheme: AppIconTheme
+    var readingRhythm: ReadingRhythm = .still
 
     static func defaults(dark: Bool) -> ReaderPreferencesState {
         ReaderPreferencesState(themeID: .classic, dark: dark, followSystem: true,
@@ -26,26 +27,28 @@ private func systemDarkAppearance() -> Bool {
 }
 
 private func preferencesLabel(_ text: String, size: CGFloat = 12, color: NSColor = .secondaryLabelColor) -> NSTextField {
-    let field = NSTextField(labelWithString: text)
+    let field = NSTextField(wrappingLabelWithString: text)
     field.font = .systemFont(ofSize: size)
     field.textColor = color
     return field
 }
 
-private func preferencesButton(_ title: String, target: AnyObject, action: Selector, primary: Bool = false) -> NSButton {
-    let button = NSButton(title: title, target: target, action: action)
-    button.bezelStyle = .rounded
-    button.font = .systemFont(ofSize: 12)
-    if primary { button.keyEquivalent = "\r" }
-    return button
+private final class PreferencesContentView: NSView {
+    var arrange: (() -> Void)?
+    override var isFlipped: Bool { true }
+    override func layout() { super.layout(); arrange?() }
 }
 
-/// A custom card is appropriate here because the swatches are the content of
-/// the control, not decorative window chrome.
+private final class PreferencesFlippedView: NSView {
+    override var isFlipped: Bool { true }
+}
+
+/// These buttons show the actual theme roles, including its current light/dark
+/// variant. The application palette itself remains the single source of color.
 final class ThemeCardButton: NSButton {
     let themeID: ReaderThemeID
     var dark: Bool
-    var selected: Bool { didSet { needsDisplay = true } }
+    var selected: Bool { didSet { state = selected ? .on : .off; needsDisplay = true } }
     var onSelect: (() -> Void)?
 
     init(themeID: ReaderThemeID, dark: Bool, selected: Bool) {
@@ -57,12 +60,12 @@ final class ThemeCardButton: NSButton {
         title = ""
         target = self
         action = #selector(selectTheme)
-        translatesAutoresizingMaskIntoConstraints = false
+        state = selected ? .on : .off
+        focusRingType = .exterior
         setAccessibilityLabel(themeID.label)
         setAccessibilityHelp(themeID.detail)
+        setAccessibilityIdentifier("preferences-theme-" + themeID.rawValue)
         toolTip = themeID.detail
-        heightAnchor.constraint(equalToConstant: 86).isActive = true
-        widthAnchor.constraint(equalToConstant: 176).isActive = true
     }
     required init?(coder: NSCoder) { fatalError("init(coder:)") }
     @objc private func selectTheme() { onSelect?() }
@@ -76,112 +79,130 @@ final class ThemeCardButton: NSButton {
     override func draw(_ dirtyRect: NSRect) {
         let theme = ReaderTheme(id: themeID, dark: dark)
         let rect = bounds.insetBy(dx: 1, dy: 1)
-        let path = NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10)
-        (selected ? theme.selection : theme.panel).setFill()
-        path.fill()
+        let path = NSBezierPath(roundedRect: rect, xRadius: 8, yRadius: 8)
+        (selected ? theme.selection : theme.panel).setFill(); path.fill()
         (selected ? theme.accent : theme.border).setStroke()
-        path.lineWidth = selected ? 2 : 1
-        path.stroke()
-
-        let swatches = themeID.swatches
-        let swatchRect = NSRect(x: 12, y: bounds.height - 34, width: bounds.width - 24, height: 18)
-        let swatchWidth = swatchRect.width / CGFloat(swatches.count)
-        for (index, value) in swatches.enumerated() {
-            let r = NSRect(x: swatchRect.minX + CGFloat(index) * swatchWidth,
-                           y: swatchRect.minY, width: swatchWidth - 2, height: swatchRect.height)
-            NSColor(hex: value).setFill()
-            NSBezierPath(roundedRect: r, xRadius: 4, yRadius: 4).fill()
+        path.lineWidth = selected ? 2 : 1; path.stroke()
+        let swatches = [theme.window, theme.editor, theme.accent, theme.text, theme.palette.string]
+        let swatchWidth = max(1, (bounds.width - 24) / CGFloat(swatches.count))
+        for (index, color) in swatches.enumerated() {
+            color.setFill()
+            NSBezierPath(roundedRect: NSRect(x: 12 + CGFloat(index) * swatchWidth,
+                                            y: bounds.height - 25, width: swatchWidth - 2, height: 13),
+                         xRadius: 3, yRadius: 3).fill()
         }
-
         NSAttributedString(string: themeID.label, attributes: [
-            .font: NSFont.systemFont(ofSize: 12.5, weight: .medium),
-            .foregroundColor: theme.text
-        ]).draw(at: NSPoint(x: 12, y: 32))
-        let detailStyle = NSMutableParagraphStyle()
-        detailStyle.lineBreakMode = .byWordWrapping
+            .font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: theme.text
+        ]).draw(at: NSPoint(x: 12, y: 27))
         NSAttributedString(string: themeID.detail, attributes: [
-            .font: NSFont.systemFont(ofSize: 9.5),
-            .foregroundColor: theme.muted,
-            .paragraphStyle: detailStyle
-        ]).draw(in: NSRect(x: 12, y: 5, width: bounds.width - 24, height: 26))
+            .font: NSFont.systemFont(ofSize: 10), .foregroundColor: theme.muted
+        ]).draw(in: NSRect(x: 12, y: 6, width: max(1, bounds.width - 24), height: 15))
     }
 }
 
+private final class PreferencesThemeGrid: NSView {
+    var cards: [ThemeCardButton] = []
+    override var isFlipped: Bool { true }
+    override func layout() {
+        super.layout()
+        let gap: CGFloat = 8
+        let columns = bounds.width >= 260 ? 2 : 1
+        let width = max(1, (bounds.width - CGFloat(columns - 1) * gap) / CGFloat(columns))
+        for (index, card) in cards.enumerated() {
+            card.frame = NSRect(x: CGFloat(index % columns) * (width + gap),
+                                y: CGFloat(index / columns) * 80, width: width, height: 72)
+        }
+    }
+}
+
+private final class PreferencesIconButton: NSButton {
+    let iconTheme: AppIconTheme
+    var selected = false { didSet { state = selected ? .on : .off; needsDisplay = true } }
+    var theme = ReaderTheme(id: .classic, dark: false) { didSet { needsDisplay = true } }
+    var onSelect: (() -> Void)?
+    private let originalImage: NSImage?
+
+    init(_ icon: AppIconTheme) {
+        iconTheme = icon
+        originalImage = AppIconTheme.load(icon)
+        super.init(frame: .zero)
+        title = ""; isBordered = false
+        target = self; action = #selector(selectIcon)
+        focusRingType = .exterior
+        setAccessibilityLabel(icon.label)
+        setAccessibilityIdentifier("preferences-icon-" + icon.rawValue.lowercased())
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:)") }
+    @objc private func selectIcon() { onSelect?() }
+    override func draw(_ dirtyRect: NSRect) {
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 8, yRadius: 8)
+        (selected ? theme.selection : theme.panel).setFill(); shape.fill()
+        (selected ? theme.accent : theme.border).setStroke(); shape.lineWidth = selected ? 2 : 1; shape.stroke()
+        originalImage?.draw(in: NSRect(x: (bounds.width - 64) / 2, y: 32, width: 64, height: 64),
+                            from: .zero, operation: .sourceOver, fraction: 1)
+        let title = NSAttributedString(string: iconTheme.label, attributes: [
+            .font: NSFont.systemFont(ofSize: 12), .foregroundColor: theme.text
+        ])
+        title.draw(at: NSPoint(x: (bounds.width - title.size().width) / 2, y: 11))
+    }
+}
+
+/// One read-only document viewport, shared by the Reading / JSON selector.
+/// Its content uses the same Markdown renderer and JSON highlighter as files.
 final class ThemePreviewPanel: NSView {
-    let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 320, height: 140))
+    let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 320, height: 300))
     let scrollView = NSScrollView()
-    let addressField: NSTextField
-    let imageCard: NSImageView?
-    private let titleField: NSTextField
+    let imageCard: NSImageView? = NSImageView()
     private var theme = ReaderTheme(id: .classic, dark: false)
-    private let browserHeight: CGFloat = 62
+    private var showsImage = true
+    private var readingWidth: CGFloat = 680
     private var layingOutText = false
     override var isFlipped: Bool { true }
 
-    init(title: String, address: String, showsImage: Bool = false) {
-        titleField = preferencesLabel(title, size: 11)
-        addressField = preferencesLabel(address, size: 10)
-        imageCard = showsImage ? NSImageView() : nil
-        super.init(frame: .zero)
-        translatesAutoresizingMaskIntoConstraints = false
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
         wantsLayer = true
-        layer?.cornerRadius = 12
-        layer?.masksToBounds = true
-        layer?.borderWidth = 1
-        setAccessibilityLabel(title)
-        addSubview(titleField)
-        addSubview(addressField)
-        addressField.setAccessibilityLabel(title + "地址栏")
-        addressField.lineBreakMode = .byTruncatingTail
-        titleField.lineBreakMode = .byTruncatingTail
-        textView.isEditable = false
-        textView.isSelectable = true
-        textView.setAccessibilityLabel(title + "正文")
+        layer?.cornerRadius = 10; layer?.masksToBounds = true; layer?.borderWidth = 1
+        setAccessibilityLabel("设置预览")
+        setAccessibilityIdentifier("preferences-preview")
+        textView.isEditable = false; textView.isSelectable = true
+        textView.setAccessibilityLabel("设置预览正文")
+        textView.setAccessibilityIdentifier("preferences-preview-text")
         textView.drawsBackground = true
-        textView.textContainerInset = NSSize(width: 14, height: 10)
-        textView.isVerticallyResizable = true
-        textView.isHorizontallyResizable = false
+        textView.textContainerInset = NSSize(width: 22, height: 20)
+        textView.isVerticallyResizable = true; textView.isHorizontallyResizable = false
         textView.autoresizingMask = [.width]
         textView.minSize = NSSize(width: 0, height: 0)
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.textContainer?.widthTracksTextView = true
-        textView.textContainer?.containerSize = NSSize(width: 292, height: CGFloat.greatestFiniteMagnitude)
-        scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.scrollerStyle = .overlay
-        scrollView.drawsBackground = true
-        scrollView.borderType = .noBorder
+        textView.textContainer?.containerSize = NSSize(width: 276, height: CGFloat.greatestFiniteMagnitude)
+        scrollView.hasVerticalScroller = true; scrollView.autohidesScrollers = true
+        scrollView.scrollerStyle = .overlay; scrollView.drawsBackground = true; scrollView.borderType = .noBorder
         scrollView.documentView = textView
-        scrollView.setAccessibilityLabel(title + "滚动区域")
+        scrollView.setAccessibilityLabel("设置预览滚动区域")
         addSubview(scrollView)
-        if let imageCard = imageCard {
-            imageCard.imageScaling = .scaleAxesIndependently
-            imageCard.wantsLayer = true
-            imageCard.layer?.cornerRadius = 9
-            imageCard.layer?.masksToBounds = true
-            imageCard.setAccessibilityLabel("阅读预览圆角图片")
+        if let imageCard {
+            imageCard.imageScaling = .scaleProportionallyUpOrDown
+            imageCard.wantsLayer = true; imageCard.layer?.cornerRadius = 8; imageCard.layer?.masksToBounds = true
+            imageCard.setAccessibilityLabel("阅读预览图表：四周阅读时间")
             textView.addSubview(imageCard)
         }
-        // The preview owns a fixed viewport. Large type and narrow settings
-        // windows scroll inside it instead of compressing neighboring controls.
-        heightAnchor.constraint(equalToConstant: 240).isActive = true
     }
+    convenience init() { self.init(frame: .zero) }
     required init?(coder: NSCoder) { fatalError("init(coder:)") }
 
-    func update(theme: ReaderTheme, attributed: NSAttributedString) {
-        self.theme = theme
+    func update(theme: ReaderTheme, attributed: NSAttributedString, showsImage: Bool, readingWidth: CGFloat) {
+        self.theme = theme; self.showsImage = showsImage; self.readingWidth = readingWidth
         textView.textStorage?.setAttributedString(attributed)
-        // Setting NSTextView.textColor here would erase JSON syntax colors.
+        // Setting textColor after attributed content would erase JSON colors.
         textView.backgroundColor = theme.editor
         textView.selectedTextAttributes = [.backgroundColor: theme.selection, .foregroundColor: theme.text]
         textView.linkTextAttributes = [.foregroundColor: theme.accentText]
         scrollView.backgroundColor = theme.editor
-        titleField.textColor = theme.muted
-        addressField.textColor = theme.muted
-        imageCard?.image = Self.sampleImage(theme: theme)
-        layer?.borderColor = theme.border.cgColor
-        needsLayout = true
-        needsDisplay = true
+        imageCard?.isHidden = !showsImage
+        imageCard?.image = showsImage ? Self.sampleImage(theme: theme) : nil
+        layer?.backgroundColor = theme.editor.cgColor; layer?.borderColor = theme.border.cgColor
+        needsLayout = true; needsDisplay = true
     }
 
     override func layout() {
@@ -189,81 +210,81 @@ final class ThemePreviewPanel: NSView {
         guard !layingOutText else { return }
         layingOutText = true
         defer { layingOutText = false }
-        titleField.frame = NSRect(x: 57, y: 8, width: max(1, bounds.width - 74), height: 17)
-        addressField.frame = NSRect(x: 17, y: 36, width: max(1, bounds.width - 34), height: 16)
-        scrollView.frame = NSRect(x: 1, y: browserHeight, width: max(1, bounds.width - 2),
-                                  height: max(1, bounds.height - browserHeight - 1))
+        scrollView.frame = bounds.insetBy(dx: 1, dy: 1)
         scrollView.tile()
         guard let container = textView.textContainer, let manager = textView.layoutManager else { return }
         let width = max(1, scrollView.contentSize.width)
+        let textWidth = showsImage ? min(max(1, width - 44), readingWidth) : max(1, width - 32)
+        let inset = max(showsImage ? 22 : 16, (width - textWidth) / 2)
+        textView.textContainerInset = NSSize(width: inset, height: 20)
         textView.setFrameSize(NSSize(width: width, height: max(1, scrollView.contentSize.height)))
-        container.containerSize = NSSize(width: max(1, width - textView.textContainerInset.width * 2),
-                                         height: CGFloat.greatestFiniteMagnitude)
+        container.containerSize = NSSize(width: textWidth, height: CGFloat.greatestFiniteMagnitude)
         manager.ensureLayout(for: container)
-        let textBottom = ceil(manager.usedRect(for: container).maxY) + textView.textContainerInset.height
-        let cardHeight: CGFloat = imageCard == nil ? 0 : 48
-        imageCard?.frame = NSRect(x: 14, y: textBottom + 8, width: max(1, width - 28), height: cardHeight)
-        let contentHeight = textBottom + (imageCard == nil ? 10 : cardHeight + 22)
-        textView.setFrameSize(NSSize(width: width, height: max(scrollView.contentSize.height, contentHeight)))
+        let textBottom = ceil(manager.usedRect(for: container).maxY) + 20
+        let cardHeight = min(160, max(96, textWidth * 0.42))
+        imageCard?.frame = NSRect(x: inset, y: textBottom + 14, width: textWidth, height: cardHeight)
+        let height = textBottom + (showsImage ? cardHeight + 34 : 20)
+        textView.setFrameSize(NSSize(width: width, height: max(scrollView.contentSize.height, height)))
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        theme.panel.setFill(); bounds.fill()
-        for index in 0..<3 {
-            theme.muted.withAlphaComponent(0.55).setFill()
-            NSBezierPath(ovalIn: NSRect(x: 12 + CGFloat(index) * 12, y: 12, width: 7, height: 7)).fill()
-        }
-        let tab = NSBezierPath(roundedRect: NSRect(x: 52, y: 5, width: min(210, max(1, bounds.width - 66)), height: 25),
-                               xRadius: 6, yRadius: 6)
-        theme.panel2.setFill(); tab.fill()
-        theme.border.setStroke(); tab.lineWidth = 0.75; tab.stroke()
-        let address = NSBezierPath(roundedRect: NSRect(x: 10, y: 31, width: max(1, bounds.width - 20), height: 26),
-                                   xRadius: 6, yRadius: 6)
-        theme.window.setFill(); address.fill()
-        theme.border.setStroke(); address.lineWidth = 0.75; address.stroke()
-        let divider = NSBezierPath()
-        divider.move(to: NSPoint(x: 1, y: browserHeight - 0.5))
-        divider.line(to: NSPoint(x: bounds.width - 1, y: browserHeight - 0.5))
-        theme.border.setStroke(); divider.lineWidth = 1; divider.stroke()
-    }
-
-    /// A bundled, offline sample illustration. It is presentation-only and
-    /// never reads a user's document or downloads an image for the preview.
+    /// Offline sample data; original user documents and remote images are not
+    /// opened while editing appearance settings.
     private static func sampleImage(theme: ReaderTheme) -> NSImage {
-        let size = NSSize(width: 640, height: 100)
+        let size = NSSize(width: 640, height: 220)
         let image = NSImage(size: size)
         image.lockFocus()
-        NSGradient(starting: theme.main, ending: theme.accent.readerMixed(with: theme.editor, fraction: 0.65))?
-            .draw(in: NSRect(origin: .zero, size: size), angle: 0)
-        theme.palette.number.withAlphaComponent(0.85).setFill()
-        NSBezierPath(ovalIn: NSRect(x: 490, y: 43, width: 42, height: 42)).fill()
-        for (index, offset) in [CGFloat(0), CGFloat(36)].enumerated() {
-            let ridge = NSBezierPath()
-            ridge.move(to: NSPoint(x: 0, y: 0))
-            ridge.line(to: NSPoint(x: 0, y: 20 + offset))
-            ridge.curve(to: NSPoint(x: 640, y: 18 + offset),
-                        controlPoint1: NSPoint(x: 190, y: 125 - offset),
-                        controlPoint2: NSPoint(x: 330, y: -50 + offset))
-            ridge.line(to: NSPoint(x: 640, y: 0)); ridge.close()
-            theme.editor.withAlphaComponent(index == 0 ? 0.85 : 0.45).setFill(); ridge.fill()
+        theme.panel.setFill(); NSRect(origin: .zero, size: size).fill()
+        let title = NSAttributedString(string: "四周阅读时间", attributes: [
+            .font: NSFont.systemFont(ofSize: 18, weight: .medium), .foregroundColor: theme.text
+        ])
+        title.draw(at: NSPoint(x: 24, y: 176))
+        for (index, value) in [CGFloat(54), 86, 118, 98].enumerated() {
+            let x = 58 + CGFloat(index) * 143
+            theme.accent.setFill()
+            NSBezierPath(roundedRect: NSRect(x: x, y: 38, width: 74, height: value), xRadius: 5, yRadius: 5).fill()
+            NSAttributedString(string: "第\(index + 1)周", attributes: [
+                .font: NSFont.systemFont(ofSize: 14), .foregroundColor: theme.muted
+            ]).draw(at: NSPoint(x: x + 14, y: 12))
         }
-        NSAttributedString(string: "山间留白", attributes: [.font: NSFont.systemFont(ofSize: 13),
-                           .foregroundColor: theme.text.readerEnsureContrast(against: theme.editor, target: 4.5)])
-            .draw(at: NSPoint(x: 18, y: 15))
         image.unlockFocus()
         return image
     }
 }
 
-final class PreferencesWindowController: NSWindowController {
+final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
+    /// Called once when Apply commits the draft. Preview, Cancel, and closing
+    /// the window never write preferences or change the application icon.
     var onChange: ((ReaderPreferencesState) -> Void)?
     private var state: ReaderPreferencesState
+    private var enteredState: ReaderPreferencesState
+    private weak var entryWindow: NSWindow?
+    private weak var entryResponder: NSResponder?
+    private let root = PreferencesContentView()
+    private let categoryPanel = PreferencesFlippedView()
+    private let header = preferencesLabel("阅读排版", size: 22)
+    private let subtitle = preferencesLabel("调整阅读习惯，在右侧查看效果。", size: 12)
+    private let parameterScroll = NSScrollView()
+    private let parameterDocument = PreferencesFlippedView()
+    private let parameters = NSStackView()
+    private let readingGroup = NSStackView()
+    private let themeGroup = NSStackView()
+    private let iconGroup = NSStackView()
+    private let preview = ThemePreviewPanel()
+    private let previewTitle = preferencesLabel("效果预览", size: 13)
+    private let previewMode = NSSegmentedControl(labels: ["阅读", "JSON"], trackingMode: .selectOne, target: nil, action: nil)
+    private let paneMode = NSSegmentedControl(labels: ["参数", "预览"], trackingMode: .selectOne, target: nil, action: nil)
+    private let footer = NSView()
+    private let footerRule = NSView()
+    private let draftLabel = preferencesLabel("更改仅在点击应用后保存", size: 11)
+    private var sectionButtons: [NSButton] = []
+    private var sectionDescriptions: [NSTextField] = []
     private var themeCards: [ThemeCardButton] = []
-    private let readingPreview = ThemePreviewPanel(title: "阅读模式预览", address: "qingyue://reading/山中札记.md", showsImage: true)
-    private let codePreview = ThemePreviewPanel(title: "编辑模式预览", address: "qingyue://editing/theme.json")
+    private var iconButtons: [PreferencesIconButton] = []
+    private let themeGrid = PreferencesThemeGrid()
+    private var themedLabels: [NSTextField] = []
     private let lineNumbersCheck = NSButton(checkboxWithTitle: "显示行号", target: nil, action: nil)
     private let wrappingCheck = NSButton(checkboxWithTitle: "自动换行", target: nil, action: nil)
-    private let followSystemCheck = NSButton(checkboxWithTitle: "外观跟随系统", target: nil, action: nil)
+    private let followSystemCheck = NSButton(checkboxWithTitle: "跟随系统外观", target: nil, action: nil)
     private let darkCheck = NSButton(checkboxWithTitle: "深色外观", target: nil, action: nil)
     private let themePopup = NSPopUpButton()
     private let iconPopup = NSPopUpButton()
@@ -272,240 +293,335 @@ final class PreferencesWindowController: NSWindowController {
     private let spacingPopup = NSPopUpButton()
     private let paragraphPopup = NSPopUpButton()
     private let widthPopup = NSPopUpButton()
+    private let rhythmPopup = NSPopUpButton()
+    private let applyButton = NSButton(title: "应用", target: nil, action: nil)
+    private let cancelButton = NSButton(title: "取消", target: nil, action: nil)
+    private let resetButton = NSButton(title: "恢复默认", target: nil, action: nil)
+    private var selectedSection = 0
     private var applyingState = false
+    private var committing = false
 
     init(state: ReaderPreferencesState) {
-        self.state = state
-        let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 740),
+        self.state = state; enteredState = state
+        let visible = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1200, height: 800)
+        let contentSize = NSSize(width: min(960, visible.width), height: min(660, max(440, visible.height - 28)))
+        let panel = NSWindow(contentRect: NSRect(origin: .zero, size: contentSize),
                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        panel.title = "阅读外观与编辑设置"
-        panel.minSize = NSSize(width: 820, height: 620)
-        panel.isReleasedWhenClosed = false
-        panel.tabbingMode = .disallowed
+        panel.title = "轻阅设置"
+        panel.minSize = NSSize(width: min(720, visible.width), height: min(480, visible.height))
+        panel.isReleasedWhenClosed = false; panel.tabbingMode = .disallowed
         super.init(window: panel)
+        panel.delegate = self
         buildInterface()
         update(state: state)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:)") }
 
     private func buildInterface() {
-        guard let content = window?.contentView else { return }
-        let scroll = NSScrollView()
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.drawsBackground = false
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(scroll)
-        NSLayoutConstraint.activate([
-            scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            scroll.topAnchor.constraint(equalTo: content.topAnchor),
-            scroll.bottomAnchor.constraint(equalTo: content.bottomAnchor)
-        ])
-        let document = NSView()
-        document.translatesAutoresizingMaskIntoConstraints = false
-        scroll.documentView = document
-        document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor).isActive = true
-
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .width
-        stack.spacing = 18
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        document.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 22),
-            stack.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -22),
-            stack.topAnchor.constraint(equalTo: document.topAnchor, constant: 20),
-            stack.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -20)
-        ])
-
-        let heading = NSStackView(views: [
-            { let f = NSTextField(labelWithString: "外观主题"); f.font = .systemFont(ofSize: 19, weight: .semibold); return f }(),
-            preferencesLabel("设置会立即应用到主窗口；下方分别预览阅读排版与编辑效果。", size: 11.5)
-        ])
-        heading.orientation = .vertical
-        heading.alignment = .leading
-        heading.spacing = 4
-        stack.addArrangedSubview(heading)
-
-        let themeGrid = NSStackView()
-        themeGrid.orientation = .vertical
-        themeGrid.alignment = .leading
-        themeGrid.spacing = 10
-        let ids = ReaderThemeID.allCases
-        var index = 0
-        while index < ids.count {
-            let row = NSStackView()
-            row.orientation = .horizontal
-            row.alignment = .centerY
-            row.spacing = 10
-            row.distribution = .fill
-            for id in ids[index..<min(index + 4, ids.count)] {
-                let card = ThemeCardButton(themeID: id, dark: effectiveDark, selected: id == state.themeID)
-                card.onSelect = { [weak self] in self?.selectTheme(id) }
-                themeCards.append(card)
-                row.addArrangedSubview(card)
-            }
-            themeGrid.addArrangedSubview(row)
-            index += 4
+        window?.contentView = root
+        root.arrange = { [weak self] in self?.arrange() }
+        root.setAccessibilityIdentifier("preferences-content")
+        for view in [categoryPanel, header, subtitle, parameterScroll, previewTitle, previewMode, preview, paneMode, footer] {
+            root.addSubview(view)
         }
-        stack.addArrangedSubview(themeGrid)
-
-        let previews = NSStackView(views: [readingPreview, codePreview])
-        previews.orientation = .horizontal
-        previews.alignment = .top
-        previews.distribution = .fillEqually
-        previews.spacing = 12
-        stack.addArrangedSubview(previews)
-
+        categoryPanel.wantsLayer = true
+        let appTitle = preferencesLabel("设置", size: 16)
+        appTitle.font = .systemFont(ofSize: 16, weight: .semibold)
+        appTitle.frame = NSRect(x: 16, y: 18, width: 96, height: 24)
+        categoryPanel.addSubview(appTitle)
+        themedLabels.append(appTitle)
+        let names = ["阅读排版", "主题外观", "应用图标"]
+        let details = ["字体与阅读节奏", "七套明暗主题", "四款原始图标"]
+        let keys = ["reading", "theme", "icon"]
+        for index in names.indices {
+            let button = NSButton(title: names[index], target: self, action: #selector(changeSection(_:)))
+            button.tag = index; button.isBordered = false; button.alignment = .left
+            button.font = .systemFont(ofSize: 13, weight: .medium)
+            button.frame = NSRect(x: 10, y: 65 + CGFloat(index) * 71, width: 108, height: 32)
+            button.wantsLayer = true; button.layer?.cornerRadius = 6
+            button.setAccessibilityIdentifier("preferences-section-" + keys[index])
+            categoryPanel.addSubview(button); sectionButtons.append(button)
+            let detail = preferencesLabel(details[index], size: 10)
+            detail.frame = NSRect(x: 18, y: 99 + CGFloat(index) * 71, width: 100, height: 19)
+            categoryPanel.addSubview(detail); sectionDescriptions.append(detail)
+        }
+        header.font = .systemFont(ofSize: 22, weight: .semibold)
+        parameterScroll.documentView = parameterDocument
+        parameterScroll.hasVerticalScroller = true; parameterScroll.autohidesScrollers = true
+        parameterScroll.drawsBackground = false; parameterScroll.borderType = .noBorder
+        parameterScroll.setAccessibilityIdentifier("preferences-parameters-scroll")
+        parameters.orientation = .vertical; parameters.alignment = .leading; parameters.spacing = 0
+        parameters.translatesAutoresizingMaskIntoConstraints = false
+        parameterDocument.addSubview(parameters)
+        parameterDocument.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            parameterDocument.widthAnchor.constraint(equalTo: parameterScroll.contentView.widthAnchor),
+            parameters.leadingAnchor.constraint(equalTo: parameterDocument.leadingAnchor),
+            parameters.trailingAnchor.constraint(equalTo: parameterDocument.trailingAnchor, constant: -8),
+            parameters.topAnchor.constraint(equalTo: parameterDocument.topAnchor, constant: 2),
+            parameters.bottomAnchor.constraint(equalTo: parameterDocument.bottomAnchor, constant: -16)
+        ])
+        for group in [readingGroup, themeGroup, iconGroup] {
+            group.orientation = .vertical; group.alignment = .leading; group.spacing = 14
+            parameters.addArrangedSubview(group)
+            group.widthAnchor.constraint(equalTo: parameters.widthAnchor).isActive = true
+        }
+        configurePopup(fontSizePopup, titles: (10...30).map(String.init), label: "字号", key: "font-size")
+        configurePopup(fontPopup, titles: ["苹方", "宋体", "系统字体"], label: "阅读字体", key: "font")
+        configurePopup(spacingPopup, titles: ["紧凑 · 2", "舒适 · 6", "宽松 · 11"], label: "阅读行距", key: "line-spacing")
+        configurePopup(paragraphPopup, titles: ["无段距", "紧凑 · 6", "标准 · 13", "宽松 · 24"], label: "段间距", key: "paragraph-spacing")
+        configurePopup(widthPopup, titles: ["紧凑 · 520", "标准 · 680", "宽 · 840", "全宽"], label: "阅读版心", key: "width")
+        configurePopup(rhythmPopup, titles: ["静读", "编织", "纸感"], label: "阅读节奏", key: "rhythm")
+        configurePopup(themePopup, titles: ReaderThemeID.allCases.map(\.label), label: "外观主题", key: "theme")
+        configurePopup(iconPopup, titles: AppIconTheme.allCases.map(\.label), label: "应用图标", key: "icon")
+        addRow("阅读节奏", control: rhythmPopup, to: readingGroup)
+        let rhythmDetail = preferencesLabel("静读与编织保留自定排版；纸感使用宋体与疏朗行距。", size: 11)
+        themedLabels.append(rhythmDetail); readingGroup.addArrangedSubview(rhythmDetail)
+        addRow("阅读字体", control: fontPopup, to: readingGroup)
+        addRow("字号", control: fontSizePopup, to: readingGroup)
+        addRow("行距", control: spacingPopup, to: readingGroup)
+        addRow("段间距", control: paragraphPopup, to: readingGroup)
+        addRow("阅读版心", control: widthPopup, to: readingGroup)
+        let editingLabel = preferencesLabel("编辑显示", size: 13)
+        editingLabel.font = .systemFont(ofSize: 13, weight: .semibold)
+        themedLabels.append(editingLabel); readingGroup.addArrangedSubview(editingLabel)
         for check in [lineNumbersCheck, wrappingCheck, followSystemCheck, darkCheck] {
-            check.font = .systemFont(ofSize: 12)
-            check.target = self
-            check.action = #selector(settingsChanged)
+            check.font = .systemFont(ofSize: 12); check.target = self; check.action = #selector(settingsChanged(_:))
         }
-        themePopup.addItems(withTitles: ReaderThemeID.allCases.map { $0.label })
-        themePopup.setAccessibilityLabel("外观主题")
-        iconPopup.addItems(withTitles: AppIconTheme.allCases.map { $0.label })
-        iconPopup.setAccessibilityLabel("应用图标")
-        fontSizePopup.addItems(withTitles: (10...30).map(String.init))
-        fontSizePopup.setAccessibilityLabel("字号")
-        fontPopup.addItems(withTitles: ["苹方", "宋体", "系统字体"])
-        fontPopup.setAccessibilityLabel("阅读字体")
-        spacingPopup.addItems(withTitles: ["紧凑", "舒适", "宽松"])
-        spacingPopup.setAccessibilityLabel("阅读行距")
-        paragraphPopup.addItems(withTitles: ["无段距", "紧凑", "标准", "宽松"])
-        paragraphPopup.setAccessibilityLabel("段间距")
-        widthPopup.addItems(withTitles: ["紧凑", "标准", "宽", "全宽"])
-        widthPopup.setAccessibilityLabel("阅读版心")
-        for popup in [themePopup, iconPopup, fontSizePopup, fontPopup, spacingPopup, paragraphPopup, widthPopup] {
-            popup.font = .systemFont(ofSize: 12)
-            popup.target = self
-            popup.action = #selector(settingsChanged)
+        lineNumbersCheck.setAccessibilityIdentifier("preferences-line-numbers")
+        wrappingCheck.setAccessibilityIdentifier("preferences-wrapping")
+        followSystemCheck.setAccessibilityIdentifier("preferences-follow-system")
+        darkCheck.setAccessibilityIdentifier("preferences-dark")
+        readingGroup.addArrangedSubview(lineNumbersCheck); readingGroup.addArrangedSubview(wrappingCheck)
+        themeGroup.addArrangedSubview(followSystemCheck); themeGroup.addArrangedSubview(darkCheck)
+        addRow("当前主题", control: themePopup, to: themeGroup)
+        themeGrid.translatesAutoresizingMaskIntoConstraints = false
+        themeGrid.heightAnchor.constraint(equalToConstant: 312).isActive = true
+        for id in ReaderThemeID.allCases {
+            let card = ThemeCardButton(themeID: id, dark: effectiveDark, selected: id == state.themeID)
+            card.onSelect = { [weak self] in self?.state.themeID = id; self?.refreshUI() }
+            themeGrid.addSubview(card); themeCards.append(card)
         }
+        themeGrid.cards = themeCards; themeGroup.addArrangedSubview(themeGrid)
+        let iconDescription = preferencesLabel("应用到 Dock 与窗口图标，保留图标原始颜色。", size: 11)
+        themedLabels.append(iconDescription); iconGroup.addArrangedSubview(iconDescription)
+        for rowIndex in 0..<2 {
+            let row = NSStackView(); row.orientation = .horizontal; row.distribution = .fillEqually; row.spacing = 8
+            for icon in AppIconTheme.allCases[(rowIndex * 2)..<(rowIndex * 2 + 2)] {
+                let button = PreferencesIconButton(icon)
+                button.heightAnchor.constraint(equalToConstant: 112).isActive = true
+                button.onSelect = { [weak self] in self?.state.iconTheme = icon; self?.refreshUI() }
+                row.addArrangedSubview(button); iconButtons.append(button)
+            }
+            iconGroup.addArrangedSubview(row)
+        }
+        addRow("应用图标", control: iconPopup, to: iconGroup)
+        // NSStackView accepts edge/center alignment, not the width attribute.
+        // Explicit widths keep every section at the leading edge on resize,
+        // make descriptions wrap, and give the theme/icon grids real columns.
+        for group in [readingGroup, themeGroup, iconGroup] {
+            for view in group.arrangedSubviews {
+                view.widthAnchor.constraint(equalTo: group.widthAnchor).isActive = true
+            }
+        }
+        previewTitle.font = .systemFont(ofSize: 13, weight: .semibold)
+        previewMode.selectedSegment = 0; previewMode.target = self; previewMode.action = #selector(changePreview)
+        previewMode.setAccessibilityLabel("预览模式"); previewMode.setAccessibilityIdentifier("preferences-preview-mode")
+        paneMode.selectedSegment = 0; paneMode.target = self; paneMode.action = #selector(changePane)
+        paneMode.setAccessibilityLabel("参数与预览"); paneMode.setAccessibilityIdentifier("preferences-pane-mode")
+        footer.wantsLayer = true; footerRule.wantsLayer = true
+        footer.addSubview(footerRule); footer.addSubview(draftLabel)
+        for (button, action, key) in [(applyButton, #selector(applyPreferences), "apply"),
+                                      (cancelButton, #selector(cancelPreferences), "cancel"),
+                                      (resetButton, #selector(restoreDefaults), "reset")] {
+            button.bezelStyle = .rounded; button.font = .systemFont(ofSize: 12)
+            button.target = self; button.action = action
+            button.setAccessibilityIdentifier("preferences-" + key)
+            footer.addSubview(button)
+        }
+        applyButton.keyEquivalent = "\r"; cancelButton.keyEquivalent = "\u{1b}"
+    }
 
-        func row(_ views: [NSView]) -> NSStackView {
-            let row = NSStackView(views: views)
-            row.orientation = .horizontal
-            row.alignment = .centerY
-            row.spacing = 9
-            return row
-        }
-        let checks = row([lineNumbersCheck, wrappingCheck, followSystemCheck, darkCheck])
-        checks.spacing = 18
-        let themeRow = row([preferencesLabel("外观主题"), themePopup, preferencesLabel("应用图标"), iconPopup])
-        let typeRow = row([preferencesLabel("字号"), fontSizePopup, preferencesLabel("阅读字体"), fontPopup,
-                           preferencesLabel("行距"), spacingPopup, preferencesLabel("段距"), paragraphPopup])
-        let widthRow = row([preferencesLabel("阅读版心"), widthPopup])
-        let settings = NSStackView(views: [checks, themeRow, typeRow, widthRow])
-        settings.orientation = .vertical
-        settings.alignment = .leading
-        settings.spacing = 12
-        stack.addArrangedSubview(settings)
+    private func configurePopup(_ popup: NSPopUpButton, titles: [String], label: String, key: String) {
+        popup.addItems(withTitles: titles); popup.font = .systemFont(ofSize: 12)
+        popup.target = self; popup.action = #selector(settingsChanged(_:))
+        popup.setAccessibilityLabel(label); popup.setAccessibilityIdentifier("preferences-" + key)
+    }
 
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let footer = NSStackView(views: [preferencesButton("恢复默认", target: self, action: #selector(restoreDefaults)), spacer,
-                                         preferencesButton("完成", target: self, action: #selector(closePreferences), primary: true)])
-        footer.orientation = .horizontal
-        footer.alignment = .centerY
-        footer.spacing = 10
-        stack.addArrangedSubview(footer)
+    private func addRow(_ title: String, control: NSView, to group: NSStackView) {
+        let label = preferencesLabel(title, size: 12)
+        label.widthAnchor.constraint(equalToConstant: 76).isActive = true
+        themedLabels.append(label)
+        let row = NSStackView(views: [label, control])
+        row.orientation = .horizontal; row.alignment = .centerY; row.spacing = 10
+        control.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        control.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        group.addArrangedSubview(row)
     }
 
     private var effectiveDark: Bool { state.followSystem ? systemDarkAppearance() : state.dark }
 
-    private func selectTheme(_ id: ReaderThemeID) {
-        state.themeID = id
-        refreshUI()
-        onChange?(state)
+    private func arrange() {
+        let width = root.bounds.width, height = root.bounds.height
+        let rail: CGFloat = 128, gap: CGFloat = 20, footerHeight: CGFloat = 58
+        categoryPanel.frame = NSRect(x: 0, y: 0, width: rail, height: max(1, height - footerHeight))
+        let x = rail + gap, available = max(1, width - x - gap)
+        header.frame = NSRect(x: x, y: 21, width: available, height: 30)
+        subtitle.frame = NSRect(x: x, y: 57, width: available, height: 34)
+        let compact = width < 900
+        paneMode.isHidden = !compact
+        paneMode.frame = NSRect(x: x, y: 98, width: min(240, available), height: 28)
+        let top: CGFloat = compact ? 140 : 105
+        let bodyHeight = max(1, height - footerHeight - top - 18)
+        let showParameters = !compact || paneMode.selectedSegment == 0
+        let showPreview = !compact || paneMode.selectedSegment == 1
+        parameterScroll.isHidden = !showParameters
+        preview.isHidden = !showPreview; previewMode.isHidden = !showPreview; previewTitle.isHidden = !showPreview
+        let parameterWidth: CGFloat = compact ? available : 304
+        parameterScroll.frame = NSRect(x: x, y: top, width: parameterWidth, height: bodyHeight)
+        let previewX = compact ? x : x + parameterWidth + gap
+        let previewWidth = compact ? available : max(1, available - parameterWidth - gap)
+        previewTitle.frame = NSRect(x: previewX, y: top + 5, width: max(1, previewWidth - 144), height: 22)
+        previewMode.frame = NSRect(x: previewX + max(0, previewWidth - 138), y: top, width: min(138, previewWidth), height: 28)
+        preview.frame = NSRect(x: previewX, y: top + 40, width: previewWidth, height: max(1, bodyHeight - 40))
+        footer.frame = NSRect(x: 0, y: height - footerHeight, width: width, height: footerHeight)
+        footerRule.frame = NSRect(x: 0, y: footerHeight - 1, width: width, height: 1)
+        resetButton.frame = NSRect(x: 16, y: 15, width: 88, height: 28)
+        applyButton.frame = NSRect(x: width - 98, y: 15, width: 78, height: 28)
+        cancelButton.frame = NSRect(x: width - 186, y: 15, width: 78, height: 28)
+        draftLabel.frame = NSRect(x: rail + gap, y: 19, width: max(1, width - rail - gap - 205), height: 19)
+        themeGrid.needsLayout = true; preview.needsLayout = true
     }
 
     private func refreshUI() {
+        applyingState = true
+        defer { applyingState = false }
         let theme = ReaderTheme(id: state.themeID, dark: effectiveDark)
         window?.appearance = NSAppearance(named: effectiveDark ? .darkAqua : .aqua)
         window?.backgroundColor = theme.window
+        categoryPanel.layer?.backgroundColor = theme.panel.cgColor
+        footer.layer?.backgroundColor = theme.window.cgColor; footerRule.layer?.backgroundColor = theme.border.cgColor
+        for label in themedLabels + sectionDescriptions + [subtitle, draftLabel] { label.textColor = theme.muted }
+        header.textColor = theme.text; previewTitle.textColor = theme.text
+        for (index, button) in sectionButtons.enumerated() {
+            button.contentTintColor = index == selectedSection ? theme.accentText : theme.text
+            button.layer?.backgroundColor = (index == selectedSection ? theme.selection : theme.panel).cgColor
+            button.state = index == selectedSection ? .on : .off
+        }
+        let titles = ["阅读排版", "主题外观", "应用图标"]
+        let descriptions = ["调整字体、版心和阅读节奏。更改先在预览中呈现。", "选择熟悉的配色，明暗外观使用同一套主题角色。", "从四款原始图标中选择，点击应用后更新。"]
+        header.stringValue = titles[selectedSection]; subtitle.stringValue = descriptions[selectedSection]
+        readingGroup.isHidden = selectedSection != 0; themeGroup.isHidden = selectedSection != 1; iconGroup.isHidden = selectedSection != 2
         for card in themeCards { card.update(dark: effectiveDark, selected: card.themeID == state.themeID) }
+        for button in iconButtons { button.theme = theme; button.selected = button.iconTheme == state.iconTheme }
         lineNumbersCheck.state = state.showLineNumbers ? .on : .off
         wrappingCheck.state = state.wrapping ? .on : .off
         followSystemCheck.state = state.followSystem ? .on : .off
-        darkCheck.state = effectiveDark ? .on : .off
-        darkCheck.isEnabled = !state.followSystem
+        darkCheck.state = effectiveDark ? .on : .off; darkCheck.isEnabled = !state.followSystem
         themePopup.selectItem(at: ReaderThemeID.allCases.firstIndex(of: state.themeID) ?? 0)
         iconPopup.selectItem(at: AppIconTheme.allCases.firstIndex(of: state.iconTheme) ?? 0)
         fontSizePopup.selectItem(withTitle: String(Int(state.fontSize)))
-        fontPopup.selectItem(at: state.readingFontName == "Songti SC" ? 1 : (state.readingFontName == "system" ? 2 : 0))
-        spacingPopup.selectItem(at: state.readingLineSpacing < 4 ? 0 : (state.readingLineSpacing > 8 ? 2 : 1))
-        paragraphPopup.selectItem(at: state.readingParagraphSpacing < 1 ? 0 : state.readingParagraphSpacing < 10 ? 1 : state.readingParagraphSpacing > 18 ? 3 : 2)
-        widthPopup.selectItem(at: state.readingWidth > 1000 ? 3 : (state.readingWidth < 600 ? 0 : (state.readingWidth > 750 ? 2 : 1)))
+        fontPopup.selectItem(at: state.readingFontName == "Songti SC" ? 1 : state.readingFontName == "system" ? 2 : 0)
+        selectPreservingCustom(spacingPopup, value: state.readingLineSpacing, options: [2, 6, 11])
+        selectPreservingCustom(paragraphPopup, value: state.readingParagraphSpacing, options: [0, 6, 13, 24])
+        selectPreservingCustom(widthPopup, value: state.readingWidth, options: [520, 680, 840, 1_000_000])
+        rhythmPopup.selectItem(at: ReadingRhythm.allCases.firstIndex(of: state.readingRhythm) ?? 0)
+        applyButton.contentTintColor = theme.accentText
+        draftLabel.stringValue = state == enteredState ? "更改仅在点击应用后保存" : "有尚未应用的更改"
+        refreshPreview(theme: theme)
+        root.needsLayout = true
+    }
 
-        let sample = "# 在山中喝茶\n清晨的雾还未散，竹叶在窗外轻轻翻动。\n> 阅读不是逃离，而是把注意力还给当下。"
-        // A miniature page keeps the three sample blocks and image in view at
-        // the default size; larger type still scrolls inside this same frame.
-        let reading = ReadingDocument.build(text: sample, kind: .markdown, palette: theme.palette,
-                                            fontSize: max(13, state.fontSize), readingFontName: state.readingFontName,
-                                            lineSpacing: state.readingLineSpacing * 0.5,
-                                            paragraphSpacing: state.readingParagraphSpacing * 0.35)
-        let readingSample = NSMutableAttributedString(attributedString: reading.attributedText)
-        // The renderer terminates blocks with LF. A miniature page needs no
-        // empty trailing paragraph between its final quote and image card.
-        if readingSample.string.hasSuffix("\n") {
-            readingSample.deleteCharacters(in: NSRange(location: readingSample.length - 1, length: 1))
+    private func selectPreservingCustom(_ popup: NSPopUpButton, value: CGFloat, options: [CGFloat]) {
+        while popup.numberOfItems > options.count { popup.removeItem(at: popup.numberOfItems - 1) }
+        if let index = options.firstIndex(where: { abs($0 - value) < 0.1 }) { popup.selectItem(at: index) }
+        else { popup.addItem(withTitle: "自定 · \(Int(value))"); popup.selectItem(at: options.count) }
+    }
+
+    private func refreshPreview(theme: ReaderTheme) {
+        let reading = previewMode.selectedSegment == 0
+        if reading {
+            let paper = state.readingRhythm == .ink
+            let sample = "# 在山中喝茶\n清晨的雾还未散，竹叶在窗外轻轻翻动。\n\n> 阅读不是逃离，而是把注意力还给当下。\n\n`let focus = true`\n\n把喜欢的句子留下，也为新的想法留一点空白。"
+            let document = ReadingDocument.build(text: sample, kind: .markdown, palette: theme.palette,
+                                                 fontSize: state.fontSize,
+                                                 readingFontName: paper ? "Songti SC" : state.readingFontName,
+                                                 lineSpacing: paper ? 10 : state.readingLineSpacing,
+                                                 paragraphSpacing: paper ? 18 : state.readingParagraphSpacing)
+            let result = NSMutableAttributedString(attributedString: document.attributedText)
+            if result.string.hasSuffix("\n") { result.deleteCharacters(in: NSRange(location: result.length - 1, length: 1)) }
+            preview.update(theme: theme, attributed: result, showsImage: true, readingWidth: paper ? 680 : state.readingWidth)
+        } else {
+            let accent = ReaderThemeCatalog.definition(for: state.themeID, dark: effectiveDark).accent
+            let code = "{\n  \"theme\": \"\(state.themeID.label)\",\n  \"accent\": \"#\(String(format: "%06X", accent))\",\n  \"reading\": true,\n  \"fontSize\": \(Int(state.fontSize)),\n  \"rhythm\": \"\(state.readingRhythm.rawValue)\"\n}\n"
+            let font = NSFont.monospacedSystemFont(ofSize: state.fontSize, weight: .regular)
+            let storage = NSTextStorage(string: code, attributes: [.font: font, .foregroundColor: theme.text])
+            TextFeatures.highlight(storage, kind: .json, palette: theme.palette, font: font)
+            preview.update(theme: theme, attributed: storage, showsImage: false, readingWidth: state.readingWidth)
         }
-        readingPreview.update(theme: theme, attributed: readingSample)
-
-        let accentHex = String(format: "%06X", ReaderThemeCatalog.definition(for: state.themeID, dark: effectiveDark).accent)
-        let code = "{\n  \"theme\": \"\(state.themeID.label)\",\n  \"accent\": \"#\(accentHex)\",\n  \"reading\": true\n}\n"
-        let storage = NSTextStorage(string: code, attributes: [
-            .font: NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular),
-            .foregroundColor: theme.text
-        ])
-        TextFeatures.highlight(storage, kind: .json, palette: theme.palette,
-                               font: NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular))
-        codePreview.update(theme: theme, attributed: NSAttributedString(attributedString: storage))
     }
 
-    @objc private func settingsChanged() {
+    @objc private func settingsChanged(_ sender: NSControl) {
         guard !applyingState else { return }
-        state.showLineNumbers = lineNumbersCheck.state == .on
-        state.wrapping = wrappingCheck.state == .on
-        state.followSystem = followSystemCheck.state == .on
-        if state.followSystem { state.dark = systemDarkAppearance() }
-        else { state.dark = darkCheck.state == .on }
-        state.themeID = ReaderThemeID.allCases[max(0, min(themePopup.indexOfSelectedItem, ReaderThemeID.allCases.count - 1))]
-        state.iconTheme = AppIconTheme.allCases[max(0, min(iconPopup.indexOfSelectedItem, AppIconTheme.allCases.count - 1))]
-        state.fontSize = CGFloat(Int(fontSizePopup.titleOfSelectedItem ?? "14") ?? 14)
-        state.readingFontName = ["PingFang SC", "Songti SC", "system"][max(0, min(fontPopup.indexOfSelectedItem, 2))]
-        state.readingLineSpacing = [2, 6, 11][max(0, min(spacingPopup.indexOfSelectedItem, 2))]
-        state.readingParagraphSpacing = [0, 6, 13, 24][max(0, min(paragraphPopup.indexOfSelectedItem, 3))]
-        state.readingWidth = [520, 680, 840, 1_000_000][max(0, min(widthPopup.indexOfSelectedItem, 3))]
+        if sender === lineNumbersCheck { state.showLineNumbers = lineNumbersCheck.state == .on }
+        else if sender === wrappingCheck { state.wrapping = wrappingCheck.state == .on }
+        else if sender === followSystemCheck { state.followSystem = followSystemCheck.state == .on }
+        else if sender === darkCheck { state.dark = darkCheck.state == .on }
+        else if sender === themePopup { state.themeID = ReaderThemeID.allCases[max(0, themePopup.indexOfSelectedItem)] }
+        else if sender === iconPopup { state.iconTheme = AppIconTheme.allCases[max(0, iconPopup.indexOfSelectedItem)] }
+        else if sender === fontSizePopup { state.fontSize = CGFloat(Int(fontSizePopup.titleOfSelectedItem ?? "14") ?? 14) }
+        else if sender === fontPopup { state.readingFontName = ["PingFang SC", "Songti SC", "system"][max(0, fontPopup.indexOfSelectedItem)] }
+        else if sender === spacingPopup, spacingPopup.indexOfSelectedItem < 3 { state.readingLineSpacing = [2, 6, 11][max(0, spacingPopup.indexOfSelectedItem)] }
+        else if sender === paragraphPopup, paragraphPopup.indexOfSelectedItem < 4 { state.readingParagraphSpacing = [0, 6, 13, 24][max(0, paragraphPopup.indexOfSelectedItem)] }
+        else if sender === widthPopup, widthPopup.indexOfSelectedItem < 4 { state.readingWidth = [520, 680, 840, 1_000_000][max(0, widthPopup.indexOfSelectedItem)] }
+        else if sender === rhythmPopup { state.readingRhythm = ReadingRhythm.allCases[max(0, rhythmPopup.indexOfSelectedItem)] }
         refreshUI()
-        onChange?(state)
     }
 
-    @objc private func restoreDefaults() {
-        state = ReaderPreferencesState.defaults(dark: systemDarkAppearance())
+    @objc private func changeSection(_ sender: NSButton) {
+        selectedSection = sender.tag
+        paneMode.selectedSegment = 0
+        parameterScroll.contentView.scroll(to: .zero)
         refreshUI()
-        onChange?(state)
     }
-
-    @objc private func closePreferences() { window?.performClose(nil) }
+    @objc private func changePreview() { refreshPreview(theme: ReaderTheme(id: state.themeID, dark: effectiveDark)) }
+    @objc private func changePane() { root.needsLayout = true }
+    @objc private func restoreDefaults() { state = ReaderPreferencesState.defaults(dark: systemDarkAppearance()); refreshUI() }
+    @objc private func applyPreferences() {
+        enteredState = state
+        onChange?(state)
+        committing = true; window?.performClose(nil); committing = false
+    }
+    @objc private func cancelPreferences() { window?.performClose(nil) }
 
     func update(state: ReaderPreferencesState) {
-        self.state = state
-        applyingState = true
+        self.state = state; enteredState = state
         refreshUI()
-        applyingState = false
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if !committing { state = enteredState; refreshUI() }
+        if let entryWindow, entryWindow.isVisible {
+            entryWindow.makeKeyAndOrderFront(nil)
+            if let entryResponder { entryWindow.makeFirstResponder(entryResponder) }
+        }
     }
 
     func present(relativeTo parent: NSWindow?) {
-        if let parent = parent, let panel = window {
-            let origin = NSPoint(x: parent.frame.midX - panel.frame.width / 2,
-                                 y: parent.frame.midY - panel.frame.height / 2)
-            panel.setFrameOrigin(origin)
-        } else { window?.center() }
-        showWindow(nil)
-        window?.makeKeyAndOrderFront(nil)
-        window?.makeFirstResponder(nil)
+        entryWindow = parent; entryResponder = parent?.firstResponder
+        if let panel = window {
+            let visible = parent?.screen?.visibleFrame ?? panel.screen?.visibleFrame ?? NSScreen.main?.visibleFrame
+            var frame = panel.frame
+            if let parent { frame.origin = NSPoint(x: parent.frame.midX - frame.width / 2, y: parent.frame.midY - frame.height / 2) }
+            else if let visible { frame.origin = NSPoint(x: visible.midX - frame.width / 2, y: visible.midY - frame.height / 2) }
+            if let visible {
+                frame.size.width = min(frame.width, visible.width); frame.size.height = min(frame.height, visible.height)
+                frame.origin.x = max(visible.minX, min(frame.origin.x, visible.maxX - frame.width))
+                frame.origin.y = max(visible.minY, min(frame.origin.y, visible.maxY - frame.height))
+            }
+            panel.setFrame(frame, display: true)
+        }
+        showWindow(nil); window?.makeKeyAndOrderFront(nil)
+        window?.makeFirstResponder(sectionButtons.first)
     }
 }

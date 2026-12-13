@@ -30,6 +30,7 @@ struct ReadingHomeWorkflowTests {
         coordinator.showHome()
         let home = try require(coordinator.home.window, "default homepage exists")
         let reader = try require(coordinator.reader.window, "reader remains available for opening files")
+        let library = try require(coordinator.library.window, "file library exists without opening a document")
         try expect(home.isVisible && !reader.isVisible, "homepage is the default visible surface")
         try expect(coordinator.reader.documentCountForTests == 0, "default homepage does not create an untitled document")
 
@@ -42,15 +43,16 @@ struct ReadingHomeWorkflowTests {
         try expect(home.isVisible && !reader.isVisible, "settings opens without switching the document context")
         try expect(coordinator.reader.documentCountForTests == 0, "settings creates no empty buffer")
         coordinator.showReadingList()
-        try expect(home.isVisible && !reader.isVisible, "reading-list management preserves the homepage")
+        try expect(library.isVisible && !home.isVisible && !reader.isVisible, "reading-list navigation opens the shared file library")
         try expect(coordinator.reader.documentCountForTests == 0, "reading-list management creates no empty buffer")
         coordinator.showAnnotations()
-        try expect(home.isVisible && !reader.isVisible, "global annotations preserve the homepage")
+        try expect(library.isVisible && !home.isVisible && !reader.isVisible, "global annotations preserve the current file-library context")
         try expect(coordinator.reader.documentCountForTests == 0, "annotation navigation creates no empty buffer")
         coordinator.showWorkspace()
-        try expect(home.isVisible && !reader.isVisible && coordinator.reader.documentCountForTests == 0, "an existing workspace opens without creating or showing an empty document")
+        try expect(library.isVisible && !home.isVisible && !reader.isVisible && coordinator.reader.documentCountForTests == 0 && coordinator.library.scope == "workspace", "an existing workspace opens in the library without an empty document")
         coordinator.quickOpen()
-        try expect(home.isVisible && !reader.isVisible && coordinator.reader.documentCountForTests == 0, "command search preserves the homepage without an empty buffer")
+        try expect(library.isVisible && !reader.isVisible && coordinator.reader.documentCountForTests == 0, "command search preserves the current library without an empty buffer")
+        try expect(coordinator.snapshot().documents.isEmpty, "home and library navigation use metadata without loading or rendering document contents")
 
         let documentURL = directory.appendingPathComponent("真实阅读.md")
         let source = (0..<120).map { index in "## 第 \(index + 1) 节\n\n这是一段带有中文与 Emoji 😀 的正文，保存真实源文位置。\n\n" }.joined()
@@ -117,7 +119,54 @@ struct ReadingHomeWorkflowTests {
         try expect(resumed.reader.sourceAnchorForTests == reading.sourceAnchor, "the actual continue callback preserves the reading-list source anchor")
         try expect(resumed.confirmQuit(), "resumed clean state persists normally")
         try verifyRelocation(directory: directory, defaults: defaults)
+        try verifyWorkspaceSwitch(directory: directory)
         print("ReadingHomeWorkflowTests: \(checks) checks passed")
+    }
+
+    private static func verifyWorkspaceSwitch(directory: URL) throws {
+        let root = directory.appendingPathComponent("WorkspaceSwitch")
+        let rootA = root.appendingPathComponent("Root-A"), rootB = root.appendingPathComponent("Root-B")
+        try FileManager.default.createDirectory(at: rootA, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: rootB, withIntermediateDirectories: true)
+        let fileA = rootA.appendingPathComponent("A-only.txt"), fileB = rootB.appendingPathComponent("B-only.txt")
+        let bytesA = Data("A marker SCOPE_SWITCH_TOKEN\n".utf8), bytesB = Data("B marker SCOPE_SWITCH_TOKEN\n".utf8)
+        try bytesA.write(to: fileA); try bytesB.write(to: fileB)
+        let suite = "qingyue-workspace-switch-" + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(false, forKey: "restoreSession"); defaults.set(false, forKey: "followSystemAppearance")
+        defaults.set(rootA.path, forKey: "workspaceRoot")
+        let coordinator = ReadingHomeCoordinator(supportDirectory: root.appendingPathComponent("Support"), defaults: defaults)
+        try wait("workspace switch reader startup") { !coordinator.reader.isRestoringForTests }
+        coordinator.openLocation(path: fileA.path, sourceAnchor: 0)
+        try wait("read a source before workspace switching") { coordinator.reader.window?.representedURL?.standardizedFileURL == fileA.standardizedFileURL }
+        coordinator.showHome()
+        let readings = coordinator.reader.homeReadings
+        let anchor = coordinator.reader.sourceAnchorForTests, count = coordinator.reader.documentCountForTests
+        try searchWorkspace(coordinator.reader, root: rootA, expectedFile: fileA.lastPathComponent)
+        coordinator.selectLibraryWorkspace(rootB)
+        try wait("library switches to the new workspace") { coordinator.library.visiblePaths == [fileB.path] }
+        try expect(defaults.string(forKey: "workspaceRoot") == rootB.path, "library workspace selection persists the same new root")
+        try searchWorkspace(coordinator.reader, root: rootB, expectedFile: fileB.lastPathComponent)
+        try expect(coordinator.reader.homeReadings.map(\.id) == readings.map(\.id) && coordinator.reader.homeReadings.map(\.lastOpenedAt) == readings.map(\.lastOpenedAt), "workspace selection and global searching never change reading identities or last-opened timestamps")
+        try expect(coordinator.reader.sourceAnchorForTests == anchor && coordinator.reader.documentCountForTests == count && coordinator.reader.window?.representedURL?.standardizedFileURL == fileA.standardizedFileURL, "workspace switching preserves the active source, position and tabs")
+        try expect(try Data(contentsOf: fileA) == bytesA && Data(contentsOf: fileB) == bytesB, "workspace switching and searching preserve both original source files")
+        try expect(coordinator.confirmQuit(), "workspace switch test persists only its isolated clean session")
+    }
+
+    private static func searchWorkspace(_ reader: ReaderWindow, root: URL, expectedFile: String) throws {
+        reader.globalSearch(nil)
+        let window = try require(NSApp.windows.first { $0.isVisible && $0.title == "全局搜索 · " + root.lastPathComponent }, "global search opens the selected workspace rather than the cached previous root")
+        defer { window.performClose(nil) }
+        let content = try require(window.contentView, "global search has native content")
+        try expect(descendants(content).compactMap { $0 as? NSTextField }.contains { $0.stringValue == root.path && $0.toolTip == root.path }, "global search exposes the exact current workspace path")
+        let query = try require(descendants(content).compactMap { $0 as? NSSearchField }.first { $0.accessibilityLabel() == "工作区搜索内容" }, "workspace search has an actual native input")
+        let table = try require(descendants(content).compactMap { $0 as? NSTableView }.first { $0.accessibilityLabel() == "全局搜索结果" }, "workspace search has an actual results table")
+        query.stringValue = "SCOPE_SWITCH_TOKEN"
+        try expect(query.action.map { NSApp.sendAction($0, to: query.target, from: query) } == true, "native search input dispatches its real search action")
+        try wait("search returns the selected root's file") { table.numberOfRows == 1 }
+        let result = try require(table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? NSTextField, "workspace search renders its actual filename result")
+        try expect(result.stringValue == expectedFile, "workspace search scans the selected root and excludes the previous workspace")
     }
 
     private static func verifyRelocation(directory: URL, defaults: UserDefaults) throws {

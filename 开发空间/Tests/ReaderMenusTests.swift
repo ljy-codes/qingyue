@@ -46,7 +46,7 @@ struct ReaderMenusTests {
         try expect(menus.mainMenu.items.map { $0.title } == ["轻阅"] + expected, "native menu contains the same command groups plus the app menu")
         let titleButtons = descendants(bar).compactMap { $0 as? NSButton }
         try expect(titleButtons.map { $0.title } == expected, "all six headings are directly clickable in the window")
-        try expect(titleButtons.allSatisfy { !$0.isHiddenOrHasHiddenAncestor }, "menu headings are visible in normal layout")
+        try expect(titleButtons.allSatisfy { $0.isHiddenOrHasHiddenAncestor }, "content uses compact actions while commands remain in the native global menu")
         for group in menus.windowGroups {
             try expect(menus.mainMenu.item(withTitle: group.title)?.submenu === group.menu, "\(group.title) shares its menu object with the native menu")
         }
@@ -90,21 +90,20 @@ struct ReaderMenusTests {
         for _ in 0..<6 { topSidebar.performClick(nil); topSidebar.performClick(nil) }
         try expect(topSidebar.window === window, "repeated hide/show never loses the toggle")
 
-        // A narrow window must still expose all headings and the expand button.
-        window.setContentSize(NSSize(width: 820, height: 600))
+        // A narrow window preserves the native menu and visible sidebar switch.
+        window.setContentSize(NSSize(width: 860, height: 600))
         root.layoutSubtreeIfNeeded()
-        let menuFrame = root.convert(bar.bounds, from: bar)
         let switchFrame = root.convert(topSidebar.bounds, from: topSidebar)
-        try expect(menuFrame.maxX <= root.bounds.maxX, "menu headings stay inside minimum-width bounds")
-        try expect(menuFrame.minX >= 0 && switchFrame.maxX <= root.bounds.maxX, "window controls remain inside minimum-width bounds")
-        try expect(titleButtons.allSatisfy { bar.convert($0.bounds, from: $0).maxX <= bar.bounds.width }, "all menu headings fit their available row")
-
-        reader.toggleFocus(nil)
-        try expect(bar.isHiddenOrHasHiddenAncestor && !topSidebar.isHiddenOrHasHiddenAncestor, "focus layout hides the menu row while keeping header controls available")
+        try expect(switchFrame.minX >= 0 && switchFrame.maxX <= root.bounds.maxX, "sidebar control stays inside the narrow window")
+        try expect(menus.mainMenu.items.map { $0.title } == ["轻阅"] + expected, "all command groups remain available through the native menu at narrow widths")
+        let more = try require(allViews(in: window).compactMap { $0 as? NSPopUpButton }.first { $0.accessibilityIdentifier() == "ReaderMore" }, "compact toolbar has a native More menu")
+        let focusItem = try require(more.menu?.items.first { $0.action == #selector(ReaderWindow.toggleFocus(_:)) }, "More retains the real focus command")
+        try expect(app.sendAction(focusItem.action!, to: focusItem.target, from: focusItem), "native More focus command dispatches")
+        try expect(bar.isHiddenOrHasHiddenAncestor && !topSidebar.isHiddenOrHasHiddenAncestor, "focus keeps the sidebar switch and native global commands available")
         let exitFocus = try require(allViews(in: window).compactMap { $0 as? NSButton }.first { $0.title == "退出专注" }, "focus exit action stays available")
         try expect(!exitFocus.isHiddenOrHasHiddenAncestor, "focus mode has a visible exit")
         exitFocus.performClick(nil)
-        try expect(!bar.isHiddenOrHasHiddenAncestor && !topSidebar.isHiddenOrHasHiddenAncestor, "exiting focus restores headings and sidebar control")
+        try expect(bar.isHiddenOrHasHiddenAncestor && !topSidebar.isHiddenOrHasHiddenAncestor && !more.isHiddenOrHasHiddenAncestor, "focus exit restores compact document actions")
 
         let recentMenu = try require(fileMenu.item(withTitle: "最近文件")?.submenu, "recent submenu exists")
         let emptyRecent = recentMenu.items.filter { $0.representedObject is String }
