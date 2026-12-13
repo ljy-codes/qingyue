@@ -1,0 +1,55 @@
+{
+  "date": "2026-12-13",
+  "mac": {
+    "version": "0.6.7",
+    "build": 32,
+    "sourceTag": "v0.6.7-macos-build32",
+    "releaseURL": "https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-macos-build32",
+    "asset": {
+      "id": 873676785,
+      "name": "qingyue-macos-universal-0.6.7-build32.zip",
+      "size": 4131217,
+      "digest": "sha256:aa924d03c62db2f070db2a225c2e07cd86ecfddc957d45c21bde68b7b468e825"
+    }
+  },
+  "windows": {
+    "version": "0.6.7",
+    "build": 4,
+    "sourceTag": "v0.6.7-windows",
+    "releaseURL": "https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows",
+    "asset": {
+      "id": 873677361,
+      "name": "qingyue-windows-0.6.7-build4-x64-setup.exe",
+      "size": 44983070,
+      "digest": "sha256:9f4a5a22c55cf5436d67406c71391c764b6c1e21fdb74b112b6fb2afb05ee62f"
+    }
+  },
+  "githubCleanup": {
+    "deletedAssetCount": 11,
+    "deletedAssetBytes": 186329289,
+    "currentInstallerAssetsPerPlatform": 1,
+    "historicalSourceTagsPreserved": true
+  },
+  "localCleanup": {
+    "macDeletedBytes": 638155534,
+    "windowsOldArtifactsDeletedBytes": 11473130,
+    "completedTaskTemporaryFilesDeletedBytes": 37868753,
+    "totalDeletedBytes": 687497417,
+    "userDocumentsPreserved": true,
+    "rawEvidenceArchivedPrivately": true
+  },
+  "windowsRemoteCleanup": {
+    "deletedBytes": 1618834718,
+    "applicationFilesCompared": 267,
+    "applicationTreeUnchanged": true,
+    "version": "0.6.7.4",
+    "runtimeDataMetadataUnchanged": true,
+    "remainingRoot": [
+      "应用",
+      "cf.md",
+      "轻阅-0.6.7-Windows构建4-x64-setup.exe"
+    ],
+    "installerSHA256": "9f4a5a22c55cf5436d67406c71391c764b6c1e21fdb74b112b6fb2afb05ee62f",
+    "cfSHA256": "0178d5e5e4f7ac97747137c11f15aa04571a42d35a12d36e4ab86ef7f20bb3d4"
+  }
+}

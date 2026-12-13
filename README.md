@@ -1,10 +1,10 @@
 # 轻阅 Qingyue · Mac 旗舰版
 
-本地文本阅读与编辑工具，当前本机交付为 **旗舰版 0.6.7 / Mac 构建 32**，macOS 13+，universal（x86_64 + arm64）。
+本地文本阅读与编辑工具，当前发布为 **旗舰版 0.6.7 / Mac 构建 32**，macOS 13+，universal（x86_64 + arm64）。
 
 - [Mac 使用说明](操作指导/使用说明.md) · [当前文档导航](docs/README.md) · [构建 32 页面重构与验收](docs/Mac0.6.7构建32页面重构-2026-12-13.md)。
-- 已公开的历史版本：[Mac 0.6.7 Release](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-macos) · [构建 31 记录](docs/Mac0.6.7构建31Tab两空格-2026-12-09.md)。构建 32 的本机交付不表示该 Release 附件已更新。
-- Windows 公开发布基线：[0.6.6 / Windows 构建 1](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.6-windows)。
+- [下载 Mac 构建 32](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-macos-build32) · [发布与清理记录](docs/发布与清理-2026-12-13.md)。每个平台仅保留一个当前安装交付附件。
+- [下载 Windows 0.6.7 / 构建 4](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows) · [Windows 独立验收](https://github.com/ljy-codes/qingyue/blob/windows/docs/verification/Windows0.6.7构建4页面重构-2026-12-13.md)。
 
 本轮更新 Mac 页面与操作层级，构建、测试和安装结果以[构建 32 记录](docs/Mac0.6.7构建32页面重构-2026-12-13.md)为准。历史构建的通过结果不作为本构建的验证证据；Mac 与 Windows 分别交付、分别验收。
 

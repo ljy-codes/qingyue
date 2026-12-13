@@ -4,6 +4,8 @@
 
 **交付状态：** 46/46 套回归通过，最终设置布局复测通过；Mac 0.6.7 / 构建 32 已安装到 `/Applications/轻阅.app`。安装后连续三次重启均继续最后选择的 B 文档，源位置保持第 42 行，原始 cf.md 图片在安装版原生窗口中完整显示。
 
+公开摘要见[构建 32 验收摘要](verification/Mac0.6.7-build32-summary-2026-12-13.json)；下文 `本机验收/` 链接为仅本机保留的原始证据，用户样本及截图不上传。发布状态见[2026-12-13发布与清理](发布与清理-2026-12-13.md)。
+
 ## 页面行为
 
 - 书房、文件页和阅读页共享稳定导航：书房、文件、摘录与批注、当前文档、设置、快速打开。图标使用原生 SF Symbols，快速打开提示与实际 `⌘K` 快捷键一致；没有当前文档时禁用对应入口。
@@ -26,18 +28,18 @@
 
 ## 已完成测试及来源
 
-以 [测试汇总 JSON](../开发空间/build/ui-refactor/test-results.json) 为准：**预期 46 套，已通过 46 套，无缺项；共 14,152 项具名 checks，另有 FileCoreTests 38 组。** ReadingListStoreTests 与 WorkspaceStoreTests 同时报告组数和 checks，其 checks 已计入总数。
+以 [测试汇总 JSON](../本机验收/0.6.7-Mac构建32/ui-refactor/test-results.json) 为准：**预期 46 套，已通过 46 套，无缺项；共 14,152 项具名 checks，另有 FileCoreTests 38 组。** ReadingListStoreTests 与 WorkspaceStoreTests 同时报告组数和 checks，其 checks 已计入总数。
 
 这是各最终测试日志的汇总，来源分布如下；参数布局修复后另外复跑外观与页面矩阵，最终外观 294 项、页面矩阵 805 项通过。原始日志保留迭代失败供定位，汇总逐套使用修复后的通过记录。
 
 | 日志 | 范围 |
 | --- | --- |
-| [主测试日志](../开发空间/build/ui-refactor-tests-final.log) | 文件、文本、Markdown、图像与 SVG、存储、关闭安全、菜单及基础界面等 34 套 |
-| [后段测试日志](../开发空间/build/ui-refactor-tests-final-tail.log) | 外观、布局、同步、工作区窗口、阅读清单、批注窗口 6 套 |
-| [首页专项日志](../开发空间/build/ui-refactor-tests-final-six.log) | ReadingHomeWindowTests、ReadingHomeWorkflowTests |
-| [呈现与页面矩阵日志](../开发空间/build/ui-refactor-tests-final-three.log) | ReaderPresentationWorkflowTests、ResumePositionWorkflowTests、PageLayoutWorkflowTests |
-| [状态专项日志](../开发空间/build/ui-refactor-state-final.log) | ReadingHomeStateTests |
-| [最终设置缩放复测](../开发空间/build/ui-refactor-tests-settings-resize.log) | AppearanceParityTests 294 项、PageLayoutWorkflowTests 805 项 |
+| [主测试日志](../本机验收/0.6.7-Mac构建32/ui-refactor-tests-final.log) | 文件、文本、Markdown、图像与 SVG、存储、关闭安全、菜单及基础界面等 34 套 |
+| [后段测试日志](../本机验收/0.6.7-Mac构建32/ui-refactor-tests-final-tail.log) | 外观、布局、同步、工作区窗口、阅读清单、批注窗口 6 套 |
+| [首页专项日志](../本机验收/0.6.7-Mac构建32/ui-refactor-tests-final-six.log) | ReadingHomeWindowTests、ReadingHomeWorkflowTests |
+| [呈现与页面矩阵日志](../本机验收/0.6.7-Mac构建32/ui-refactor-tests-final-three.log) | ReaderPresentationWorkflowTests、ResumePositionWorkflowTests、PageLayoutWorkflowTests |
+| [状态专项日志](../本机验收/0.6.7-Mac构建32/ui-refactor-state-final.log) | ReadingHomeStateTests |
+| [最终设置缩放复测](../本机验收/0.6.7-Mac构建32/ui-refactor-tests-settings-resize.log) | AppearanceParityTests 294 项、PageLayoutWorkflowTests 805 项 |
 
 关键专项结果：
 
@@ -57,7 +59,7 @@
 
 ## 原始 cf.md 的实际阅读回归
 
-使用隔离的应用支持目录和偏好，通过真实 `ReaderWindow` 打开原始 `cf.md`，等待媒体加载完成，保持只读并滚动到附件所在位置。**31 条断言通过**，结果保存在 [cf 回归结果](../开发空间/build/ui-refactor/cf-regression/result.json) 与 [运行日志](../开发空间/build/ui-refactor/cf-regression/run.log)。
+使用隔离的应用支持目录和偏好，通过真实 `ReaderWindow` 打开原始 `cf.md`，等待媒体加载完成，保持只读并滚动到附件所在位置。**31 条断言通过**，结果保存在 [cf 回归结果](../本机验收/0.6.7-Mac构建32/ui-refactor/cf-regression/result.json) 与 [运行日志](../本机验收/0.6.7-Mac构建32/ui-refactor/cf-regression/run.log)。
 
 - 每个明暗主题均得到 1 个普通 `NSTextAttachment`，它是内联 SVG 的本地光栅图；`ReadingImageAttachment` 为 0，与该文件没有外链图片的内容一致。
 - PNG 为 2200×1000，165,554 字节；实际布局约为 787×357.7，保留 1100:500 比例，整张图在滚动后的阅读视口内可见。像素检查有可见线条、文字、浅色背景与颜色变化。
@@ -65,27 +67,33 @@
 - 浅色与深色 PNG 逐字节相同，SHA256 均为 `747706264b8c8acac3e1aa9328435e5d6877d0cf423822c6b33378e25a2d70d3`，图片没有随主题反色。
 - 阅读器内存文本按既有规则将 CRLF 规范化为 LF；原磁盘文件没有写回。打开前与关闭后均为 39,494 字节，SHA256 均为 `0178d5e5e4f7ac97747137c11f15aa04571a42d35a12d36e4ab86ef7f20bb3d4`。
 
-少量本机证据入口：[文件页原生截图](../开发空间/build/ui-refactor/candidate-library-native.png)、[设置页原生截图](../开发空间/build/ui-refactor/candidate-settings-native.png)、[cf 深色实际阅读视图](../开发空间/build/ui-refactor/cf-regression/cf-dark-reader-attachment-1.png)、[cf 浅色实际阅读视图](../开发空间/build/ui-refactor/cf-regression/cf-light-reader-attachment-1.png)。这些是候选构建／专项验证证据；最终安装后的截图需在交付段补充。图片与临时测试产物保留在 `build/`，不加入 Git。
+少量本机证据入口：[文件页原生截图](../本机验收/0.6.7-Mac构建32/ui-refactor/candidate-library-native.png)、[设置页原生截图](../本机验收/0.6.7-Mac构建32/ui-refactor/candidate-settings-native.png)、[cf 深色实际阅读视图](../本机验收/0.6.7-Mac构建32/ui-refactor/cf-regression/cf-dark-reader-attachment-1.png)、[cf 浅色实际阅读视图](../本机验收/0.6.7-Mac构建32/ui-refactor/cf-regression/cf-light-reader-attachment-1.png)。这些是候选构建／专项验证证据；最终安装后的截图见下方交付段。这些证据已归档到 `本机验收/0.6.7-Mac构建32/`，不加入 Git；临时编译与测试二进制已删除。本机验收链接仅在此工作区可用，不随公开源码上传。
 
 ## 执行环境与保留范围
 
 实际运行和界面验证环境为 **Intel Mac / macOS 13.7.8**。universal 产物包含 x86_64 与 arm64；**arm64 仅完成编译和签名核验，未在 Apple Silicon 实机运行**。本记录不将 Windows 端结果或 Developer ID／公证作为本机验收结论。
 
-旧构建 31 的备份保留在 [pre-build32-backup](../开发空间/build/pre-build32-backup/)，包括已安装应用备份 `installed-build31.app`。原 `cf.md`、真实文档与现有阅读数据继续保留；专项测试使用隔离目录。
+旧构建 31 仅保留一份[回滚 ZIP](../本机验收/0.6.7-Mac构建32/pre-build32-backup/delivery-build31.zip)。本轮本机清理已删除三份内容相同的旧 app／解包目录；保留 ZIP 内的 14 个应用文件已与三份旧 app 逐一核对，完全相同。原 `cf.md`、真实文档与现有阅读数据继续保留；专项测试使用隔离目录。
 
 本轮没有把超过 30 MiB 的单个文件直接发送给 AI。应用、安装包、缓存与大文件留在本机；验证使用源码、元数据、哈希和小型截图。
 
 ## 最终交付与安装验证
 
-- 最终源码输入清单：[source-manifest.json](../开发空间/build/ui-refactor/source-manifest.json)。构建前后的所有 Swift 源码和 Info.plist 哈希一致。
-- [双架构构建日志](../开发空间/build/ui-refactor-build-final.log)与[签名、图标尺寸、SHA256、ZIP 解包检查](../开发空间/build/ui-refactor-artifact-check.log)通过。架构为 `x86_64 arm64`，目标 macOS 13.0+。
-- 已安装 `/Applications/轻阅.app`；与交付 `.app` 的全部 14 个文件 SHA256 一致。旧应用通过正常退出后替换，原包另外保留为 `build/pre-build32-backup/installed-original-before-build32.app`。
-- 应用的关于面板实读：`版本0.6.7 · Mac 构建 32 (32)`。见[安装信息](../开发空间/build/ui-refactor/installation.json)及[安装版运行结果](../开发空间/build/ui-refactor/installed-smoke/result.json)。
+- 最终源码输入清单：[source-manifest.json](../本机验收/0.6.7-Mac构建32/ui-refactor/source-manifest.json)。构建前后的所有 Swift 源码和 Info.plist 哈希一致。
+- [双架构构建日志](../本机验收/0.6.7-Mac构建32/ui-refactor-build-final.log)与[签名、图标尺寸、SHA256、ZIP 解包检查](../本机验收/0.6.7-Mac构建32/ui-refactor-artifact-check.log)通过。架构为 `x86_64 arm64`，目标 macOS 13.0+。
+- 已安装 `/Applications/轻阅.app`；与交付 `.app` 的全部 14 个文件 SHA256 一致。旧应用通过正常退出后替换；本轮整理后仅保留上述单份 build31 回滚 ZIP，重复 app 已删除。
+- 应用的关于面板实读：`版本0.6.7 · Mac 构建 32 (32)`。见[安装信息](../本机验收/0.6.7-Mac构建32/ui-refactor/installation.json)及[安装版运行结果](../本机验收/0.6.7-Mac构建32/ui-refactor/installed-smoke/result.json)。
 - [交付 ZIP](../交付产品/轻阅-macOS-0.6.7-交付.zip)：4,131,217 字节（约 3.94 MiB）。SHA256：`aa924d03c62db2f070db2a225c2e07cd86ecfddc957d45c21bde68b7b468e825`。
 - 可执行文件 SHA256：`1632d090b39b24f3411aa568c836b87060735cd9d8adc47249b53136165a86e3`。
 
-安装版使用隔离目录启动，先打开 cf.md，再明确打开生成的 `续读目标-B.txt` 并移动到末尾。正常退出后，连续三次以无文件参数重新启动；每次书房的继续阅读目标都是 B，点击后打开 B，退出后 `sourceAnchor=650`、`lastLine=42` 均保持一致。两个源文件哈希始终不变。见[逐次重启记录](../开发空间/build/ui-refactor/installed-smoke/restarts.json)，以及[第一次](../开发空间/build/ui-refactor/installed-smoke/restart-1-native.png)、[第二次](../开发空间/build/ui-refactor/installed-smoke/restart-2-native.png)、[第三次](../开发空间/build/ui-refactor/installed-smoke/restart-3-native.png)的原生窗口截图。普通 TXT／Markdown 及多文档位置的其他组合由 ResumePositionWorkflowTests 和 ReaderPresentationWorkflowTests 覆盖。
+安装版使用隔离目录启动，先打开 cf.md，再明确打开生成的 `续读目标-B.txt` 并移动到末尾。正常退出后，连续三次以无文件参数重新启动；每次书房的继续阅读目标都是 B，点击后打开 B，退出后 `sourceAnchor=650`、`lastLine=42` 均保持一致。两个源文件哈希始终不变。见[逐次重启记录](../本机验收/0.6.7-Mac构建32/ui-refactor/installed-smoke/restarts.json)，以及[第一次](../本机验收/0.6.7-Mac构建32/ui-refactor/installed-smoke/restart-1-native.png)、[第二次](../本机验收/0.6.7-Mac构建32/ui-refactor/installed-smoke/restart-2-native.png)、[第三次](../本机验收/0.6.7-Mac构建32/ui-refactor/installed-smoke/restart-3-native.png)的原生窗口截图。普通 TXT／Markdown 及多文档位置的其他组合由 ResumePositionWorkflowTests 和 ReaderPresentationWorkflowTests 覆盖。
 
-安装后的原生窗口复看：[cf.md 完整流程图](../开发空间/build/ui-refactor/installed-smoke/cf-installed-native.png)、[860×520 设置参数](../开发空间/build/ui-refactor/installed-smoke/settings-short-installed-native.png)、[四款原始彩色图标](../开发空间/build/ui-refactor/installed-smoke/icons-installed-native.png)、[关于面板](../开发空间/build/ui-refactor/installed-smoke/about-installed-native.png)。修正后的六行参数左对齐，应用与取消可见；图标保留原色，SVG 图未反色。
+安装后的原生窗口复看：[cf.md 完整流程图](../本机验收/0.6.7-Mac构建32/ui-refactor/installed-smoke/cf-installed-native.png)、[860×520 设置参数](../本机验收/0.6.7-Mac构建32/ui-refactor/installed-smoke/settings-short-installed-native.png)、[四款原始彩色图标](../本机验收/0.6.7-Mac构建32/ui-refactor/installed-smoke/icons-installed-native.png)、[关于面板](../本机验收/0.6.7-Mac构建32/ui-refactor/installed-smoke/about-installed-native.png)。修正后的六行参数左对齐，应用与取消可见；图标保留原色，SVG 图未反色。
 
-原生测试结束后已退出隔离实例，并正常打开 `/Applications/轻阅.app`，使用原有数据与偏好。本轮仅更新本机应用和交付 ZIP，没有更新 GitHub Release。
+原生测试结束后已退出隔离实例，并正常打开 `/Applications/轻阅.app`，使用原有数据与偏好。本段记录本机安装验收；GitHub 发布状态以最新发布记录和 Release 页面为准。
+
+## 本机文件整理（2026-12-13）
+
+清理可重建的编译／模块缓存、测试二进制、架构中间件、临时目录和两份验证程序；三份重复旧 app／解包目录去重后仅留一份旧版本回滚 ZIP。原 `开发空间/build/` 中的剩余日志、截图、源码输入哈希和安装验证记录整体迁移至 `本机验收/0.6.7-Mac构建32/`。今后的 `开发空间/build/` 继续只作可重建缓存。
+
+本次原 build 目录逻辑大小为 **665,584,464 字节**，删除 **638,155,534 字节**（约 608.59 MiB），保留原始证据与单份回滚包 **27,428,930 字节**。移动前后对全部保留文件核对 SHA256，原始日志与 JSON 原文未改写；其中的旧路径仍表示当时执行位置。用户文件、原私有交接、已有 `本机备份/`、真实 Application Support 以及 Windows 工作区均未清理。详见[本机清理清单](../本机验收/0.6.7-Mac构建32/cleanup-local.json)。
