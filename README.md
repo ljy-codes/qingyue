@@ -4,6 +4,7 @@
 
 - [Windows 使用说明](操作指导/Windows使用说明.md)
 - [构建、测试与安装器](开发空间/Windows/README.md)
+- [构建 4 页面重构验收](docs/verification/Windows0.6.7构建4页面重构-2026-12-13.md)
 - [构建 3 续读修复验收](docs/verification/Windows0.6.7构建3续读修复-2026-12-13.md)
 - [构建 2 界面与图片验收](docs/verification/Windows0.6.7构建2-2026-12-12.md)
 
