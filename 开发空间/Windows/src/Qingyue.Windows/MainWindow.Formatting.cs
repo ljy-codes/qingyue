@@ -48,11 +48,7 @@ public partial class MainWindow
     {
         RefreshSyntax(tab);
         bool reading = tab.IsReading && tab.Rendered is not null;
-        MainMenu.Visibility = reading || focusMode ? Visibility.Collapsed : Visibility.Visible;
-        BrandHeader.Visibility = reading ? Visibility.Collapsed : Visibility.Visible;
-        ReadingToolbar.Visibility = reading ? Visibility.Visible : Visibility.Collapsed;
-        EditOnlyTools.Visibility = reading ? Visibility.Collapsed : Visibility.Visible;
-        EditorStatusControls.Visibility = reading ? Visibility.Collapsed : Visibility.Visible;
+        RefreshShellChrome(tab);
         ReadingCopyButton.Visibility = reading && tab.Kind == TextKind.Markdown
             ? Visibility.Visible : Visibility.Collapsed;
         if (structureTab == tab && tab.Kind is not TextKind.Json and not TextKind.Jsonc)

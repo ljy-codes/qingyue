@@ -11,6 +11,7 @@ public sealed class ReaderSettings
     public bool Wrap { get; set; } = true;
     public bool LineNumbers { get; set; } = true;
     public bool Sidebar { get; set; } = true;
+    public double SidebarWidth { get; set; } = 218;
     public bool RecoveryEnabled { get; set; } = true;
     public bool RestoreSession { get; set; } = true;
     public double FontSize { get; set; } = 15;
@@ -54,8 +55,9 @@ public sealed class ReaderSettings
                 "paper" => "paper",
                 _ => "quiet"
             };
-            value.Width = double.IsFinite(value.Width) ? Math.Clamp(value.Width, 860, 3200) : 1180;
-            value.Height = double.IsFinite(value.Height) ? Math.Clamp(value.Height, 620, 2160) : 760;
+            value.SidebarWidth = double.IsFinite(value.SidebarWidth) ? Math.Clamp(value.SidebarWidth, 160, 360) : 218;
+            value.Width = double.IsFinite(value.Width) ? Math.Clamp(value.Width, 720, 3200) : 1180;
+            value.Height = double.IsFinite(value.Height) ? Math.Clamp(value.Height, 480, 2160) : 760;
             value.Recent = (value.Recent ?? []).Where(Path.IsPathFullyQualified).Distinct(StringComparer.OrdinalIgnoreCase).Take(30).ToList();
             value.ExcludedDraftPaths ??= [];
             value.WorkspaceRoot = string.IsNullOrWhiteSpace(value.WorkspaceRoot) ? null : Path.GetFullPath(value.WorkspaceRoot);

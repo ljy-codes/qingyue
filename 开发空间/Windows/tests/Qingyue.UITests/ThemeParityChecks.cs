@@ -7,7 +7,6 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using System.Windows.Shapes;
 using Qingyue.Windows;
 
 internal static class ThemeParityChecks
@@ -59,6 +58,7 @@ internal static class ThemeParityChecks
             var reading = (RichTextBox)appearance.FindName("AppearanceReadingPreview");
             var editor = (TextBox)appearance.FindName("AppearanceEditorPreview");
             var settingsSurface = (Border)appearance.FindName("AppearanceSurface");
+            var previewMode = (ComboBox)appearance.FindName("AppearancePreviewMode");
             var apply = (Button)appearance.FindName("AppearanceApply");
             var cancel = (Button)appearance.FindName("AppearanceCancel");
             foreach (var option in ReaderTheme.Options)
@@ -105,17 +105,29 @@ internal static class ThemeParityChecks
                 check(button.IsMouseOver && ColorOf(frame.Background) == expectedHover
                     && Contrast(frame.Background, button.Foreground) >= 4.5,
                     description + $"真实鼠标悬停仍保持强调色与4.5文字对比度（over={button.IsMouseOver}, frame={ColorOf(frame.Background)}, expected={expectedHover}, fg={ColorOf(button.Foreground)}, contrast={Contrast(frame.Background, button.Foreground):0.000}, target={target.X:0},{target.Y:0}, pointer={pointer.X},{pointer.Y}, activate={activated}, foregroundRequested={foregroundRequested}, moved={moved}, attempts={hoverAttempt + 1}, foreground=0x{foreground.ToInt64():X}, home=0x{homeHandle.ToInt64():X}, settings=0x{new WindowInteropHelper(appearance).Handle.ToInt64():X}）");
-                var ring = (Grid)typeof(MainWindow).GetMethod("ProgressRing", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(home, [100d])!;
-                check(ring.Children.OfType<Ellipse>().Count() == 2 && ColorOf(ring.Children.OfType<Ellipse>().Last().Stroke) == palette.Accent,
-                    description + "100% 进度绘制完整强调色圆环");
-                check(ColorOf(reading.Background) == palette.Editor && ColorOf(reading.Foreground) == palette.Text
-                    && ColorOf(editor.Background) == palette.Editor,
-                    description + "设置中的阅读与编辑预览随实际控件即时刷新");
-                check(reading.IsReadOnly && editor.IsReadOnly && new TextRange(reading.Document.ContentStart, reading.Document.ContentEnd).Text.Contains("让阅读慢下来")
-                    && editor.Text.Contains("\"offline\": true"), description + "预览为真实可滚动只读 Markdown 与 JSON");
-                check(reading.ViewportHeight > 70 && editor.ViewportHeight > 40
-                    && reading.ExtentHeight > reading.ViewportHeight && editor.ActualWidth > 200,
-                    description + "浏览器页面预览实际布局可见且长文可滚动");
+                var progress = Visuals(home).OfType<ProgressBar>().Single(item => item.Name == "HomeReadingProgress");
+                check(progress.IsVisible && progress.Minimum == 0 && progress.Maximum == 100
+                    && progress.Value is >= 0 and <= 100 && ColorOf(progress.Foreground) == palette.Accent,
+                    description + "续读进度使用当前强调色的线性进度条");
+                check(card.ActualHeight <= 250 && card.ActualHeight >= 100 && progress.ActualHeight <= 10,
+                    description + $"续读卡与细进度条保持紧凑（卡片{card.ActualHeight:0}DIP，进度{progress.ActualHeight:0}DIP）");
+                previewMode.SelectedIndex = 0;
+                await appearance.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                appearance.UpdateLayout();
+                check(reading.IsVisible && !editor.IsVisible && reading.IsReadOnly && reading.ViewportHeight > 70
+                    && ColorOf(reading.Background) == palette.Editor && ColorOf(reading.Foreground) == palette.Text,
+                    description + "设置默认只显示当前主题的真实只读阅读预览");
+                check(new TextRange(reading.Document.ContentStart, reading.Document.ContentEnd).Text.Contains("让阅读慢下来")
+                    && reading.ExtentHeight > reading.ViewportHeight,
+                    description + "长篇阅读示例实际排版且可以滚动");
+                Program.SaveScreenshot(appearance, System.IO.Path.Combine(artifacts, description + "-settings-reading.png"));
+                previewMode.SelectedIndex = 1;
+                await appearance.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                appearance.UpdateLayout();
+                check(editor.IsVisible && !reading.IsVisible && editor.IsReadOnly && editor.ViewportHeight > 40
+                    && editor.ActualWidth > 200 && ColorOf(editor.Background) == palette.Editor,
+                    description + "切换 JSON 后仅显示足够大的当前主题编辑预览");
+                check(editor.Text.Contains("\"offline\": true"), description + "JSON 预览使用真实只读编辑器");
                 check(settingsSurface.Background is SolidColorBrush settingsBackground && settingsBackground.Color.A == 255
                     && ColorOf(settingsSurface.Background) == palette.Window,
                     description + $"设置页面完整根表面为当前不透明背景（实际 {ColorOf(settingsSurface.Background)}，预期 {palette.Window}）");
@@ -127,12 +139,15 @@ internal static class ThemeParityChecks
                 check(RenderedCornersAreOpaque(settingsSurface, (Color)ColorConverter.ConvertFromString(palette.Window)),
                     description + "设置页实际导出位图四角均为不透明主题底色，包含完整外边距");
                 Program.SaveScreenshot(home, System.IO.Path.Combine(artifacts, description + "-home.png"));
-                Program.SaveScreenshot(appearance, System.IO.Path.Combine(artifacts, description + "-settings.png"));
+                Program.SaveScreenshot(appearance, System.IO.Path.Combine(artifacts, description + "-settings-json.png"));
             }
             ((RadioButton)appearance.FindName("AppearanceIconPeach")).IsChecked = true;
             check(appearance.Icon is BitmapImage icon && icon.UriSource.AbsolutePath.EndsWith("Qingyue-peach.png"), "设置中切换图标即时预览");
+            previewMode.SelectedIndex = 0;
             ((ComboBox)appearance.FindName("AppearanceLineHeight")).SelectedIndex = 0;
-            check(Math.Abs(reading.Document.LineHeight - 17 * 1.4) < .01, "设置行高控件改变真实阅读文档几何");
+            await appearance.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            check(Math.Abs(reading.Document.LineHeight / reading.Document.FontSize - 1.4) < .01,
+                "设置行高控件改变真实阅读文档几何");
             check(settings.Dark && settings.Theme == "classic" && settings.IconTheme == "Sky", "预览过程不写入原设置，取消可完整保留");
         }
         finally

@@ -114,6 +114,7 @@ public static class SvgDiagram
             source.StreamSource = ms; source.EndInit(); source.Freeze();
             var image = new ResponsiveSvgImage(w, h) { Source = source, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left };
             AutomationProperties.SetName(image, alt);
+            ReaderImageWindow.Attach(image, image, alt);
             result = new(image, canvas, w, h, alt);
             return true;
         }

@@ -89,6 +89,7 @@ public partial class MainWindow
         tab.RenderedPath = path;
         tab.RenderedKind = kind;
         tab.IsReading = true;
+        if (CurrentTab == tab) RefreshShellChrome(tab);
         if (rendered is not null)
         {
             var preview = tab.EnsurePreview(ReadingPresentationFor(tab).FontSize);
@@ -215,7 +216,9 @@ public partial class MainWindow
     {
         bool visible = settings.Sidebar && !focusMode;
         Sidebar.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        SidebarColumn.Width = new GridLength(visible ? 218 : 0);
+        SidebarColumn.Width = new GridLength(visible ? Math.Min(settings.SidebarWidth, Width < 900 ? 210 : 360) : 0);
+        SidebarSplitter.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        SidebarSplitterColumn.Width = new GridLength(visible ? 4 : 0);
         UpdateReadingWidths();
     }
 
@@ -226,6 +229,7 @@ public partial class MainWindow
         TabRow.Visibility = focusMode ? Visibility.Collapsed : Visibility.Visible;
         FocusButton.Content = focusMode ? "退出专注" : "专注";
         ApplySidebar();
+        RefreshShellNavigation();
     }
 
     public void ApplyTheme(bool dark)
@@ -240,6 +244,8 @@ public partial class MainWindow
         ReaderTheme.Apply(Resources, theme, settings.Dark);
         ApplyNativeTitleBarTheme(settings.Dark);
         RebuildHome();
+        RefreshLibraryPage();
+        RefreshShellNavigation();
         foreach (var tab in tabs) RefreshSyntax(tab);
         SchedulePersist();
     }

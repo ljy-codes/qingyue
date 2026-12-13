@@ -47,6 +47,18 @@ internal static class SvgChecks
             !cfExport.Html.Contains("diagram-call") && !cfExport.Html.Contains("&lt;svg"),
             "真实 cf.md 经 HTML 导出恰好内嵌一张流程图且保留中文 alt");
         check(File.ReadAllBytes(fixture).SequenceEqual(before), "cf.md 渲染与导出不改写测试副本");
+        var cfImage = cfPreview.Document.Blocks.OfType<System.Windows.Documents.BlockUIContainer>()
+            .Select(block => block.Child).OfType<Image>().Single();
+        var existingWindows = Application.Current.Windows.Cast<Window>().ToArray();
+        cfImage.ContextMenu!.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "放大图片"))
+            .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        var viewer = Application.Current.Windows.Cast<Window>().Except(existingWindows).Single();
+        try
+        {
+            check(viewer.IsVisible && viewer.Title == "新增查询配置明细与重复范围提示流程",
+                "cf.md 流程图通过实际放大入口打开独立原图查看窗口");
+        }
+        finally { viewer.Close(); }
     }
 
     private static IEnumerable<UIElement> Descendants(Canvas canvas)

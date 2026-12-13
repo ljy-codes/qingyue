@@ -44,21 +44,19 @@ internal static class Program
                 IconThemeChecks.Run(Check, window, root);
                 await ThemeParityChecks.Run(Check, window, root);
                 SvgChecks.Run(Check);
+                await ShellLayoutChecks.Run(Check, root);
                 var topChrome = (FrameworkElement)window.FindName("TopChrome");
-                var mainMenu = (FrameworkElement)window.FindName("MainMenu");
-                var brandHeader = (Border)window.FindName("BrandHeader");
+                var mainMenu = (Menu)window.FindName("MainMenu");
                 var tabRow = (FrameworkElement)window.FindName("TabRow");
-                var editOnlyTools = (FrameworkElement)window.FindName("EditOnlyTools");
-                Check(ReferenceEquals(VisualTreeHelper.GetParent(mainMenu), topChrome) &&
-                    ReferenceEquals(VisualTreeHelper.GetParent(brandHeader), topChrome) &&
-                    Grid.GetRow(mainMenu) == Grid.GetRow(brandHeader),
-                    "顶部菜单与品牌区合并为同一行");
-                double topChromeHeight = brandHeader.ActualHeight + tabRow.ActualHeight + editOnlyTools.ActualHeight;
-                Check(topChromeHeight <= 120,
-                    $"顶部工具区压缩到正文优先高度（实际 {topChromeHeight:0} 像素）");
-                Check(brandHeader.Background is SolidColorBrush headerBrush &&
-                    headerBrush.Color == ((SolidColorBrush)window.FindResource("PanelBrush")).Color,
-                    "品牌区与顶部菜单统一使用深色主体");
+                Check(window.FindName("ShellRoot") is FrameworkElement && window.FindName("PageContent") is FrameworkElement,
+                    "统一窗口包含持久导航与独立页面内容区域");
+                Check(mainMenu.IsVisible && mainMenu.Items.OfType<MenuItem>().Any(item => item.Header?.ToString()?.Contains("文件") == true),
+                    "原生菜单与文件访问键仍可用");
+                double topChromeHeight = topChrome.ActualHeight + tabRow.ActualHeight;
+                Check(topChromeHeight <= 100,
+                    $"主工具栏与标签合计控制在100DIP以内（实际{topChromeHeight:0}DIP）");
+                Check(window.FindName("SidebarSelector") is ComboBox selector && selector.Items.Count >= 3,
+                    "侧栏通过单一原生选择器切换上下文，不再展示多排标签头");
                 Check(window.FindName("Sidebar") is Border sidebar &&
                     sidebar.Background is SolidColorBrush sidebarBrush &&
                     window.CurrentTab!.Editor.Background is SolidColorBrush editorBrush &&
@@ -272,6 +270,9 @@ internal static class Program
                 SaveScreenshot(window, Path.Combine(artifacts, "windows-build1-light-narrow.png"));
                 await VerifyComboContrast(window, "light", artifacts, Check);
                 // Existing popup containers must update too, including while the list is open.
+                if (markdown.IsReading) window.ToggleReading();
+                window.Width = 1100;
+                await window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 var kindCombo = (ComboBox)window.FindName("KindCombo");
                 kindCombo.IsDropDownOpen = true;
                 window.ApplyTheme(true);
@@ -281,7 +282,11 @@ internal static class Program
                 await window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 Check(ItemsHaveContrast(kindCombo), "列表展开时切换浅色主题仍可读");
                 kindCombo.IsDropDownOpen = false;
-                Check(window.ActualWidth >= 820, "窄窗口保持最小可用宽度");
+                window.Width = Math.Min(840, SystemParameters.WorkArea.Width);
+                await window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                Check(window.ActualWidth <= SystemParameters.WorkArea.Width + 1 &&
+                    window.MinWidth <= SystemParameters.WorkArea.Width && window.MinHeight <= SystemParameters.WorkArea.Height,
+                    "最小窗口约束不超过当前工作区");
                 var exitWindow = new MainWindow(Path.Combine(root, "exit-profile"), restoreSession: false);
                 try
                 {
@@ -344,17 +349,16 @@ internal static class Program
             $"{theme} 语法分色对比度至少 4.5:1");
         check(Contrast(tab.LineNumbers.Foreground, BackgroundAt(tab.LineNumbers)) >= 4.5,
             $"{theme} 行号对比度至少 4.5:1");
-        if (wasReading)
-        {
-            window.ToggleReading();
-            await window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-            check(Contrast(tab.Preview.Foreground, tab.Preview.Background) >= 4.5,
-                $"{theme} 可见阅读正文对比度至少 4.5:1");
-        }
+        // The compact shell exposes encoding in file information. Exercise the
+        // footer popups while their actual wide editing controls are visible.
+        double popupTestWidth = window.Width;
+        window.Width = Math.Max(1100, window.Width);
+        await window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         foreach (string name in new[] { "KindCombo", "CodecCombo", "EndingCombo" })
         {
             var combo = (ComboBox)window.FindName(name);
             var selection = combo.SelectedItem;
+            check(combo.IsVisible, $"{theme} {name} 在宽编辑布局中实际可见");
             combo.Focus();
             combo.IsDropDownOpen = true;
             await WaitFor(() => combo.Template.FindName("PART_Popup", combo) is Popup
@@ -383,6 +387,14 @@ internal static class Program
             var toggle = combo.Template.FindName("DropDownToggle", combo) as Control;
             check(Contrast(combo.Foreground, BackgroundAt(toggle ?? combo)) >= 4.5,
                 $"{theme} {name} 关闭区域文字对比度至少 4.5:1");
+        }
+        window.Width = popupTestWidth;
+        if (wasReading)
+        {
+            window.ToggleReading();
+            await window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            check(Contrast(tab.Preview.Foreground, tab.Preview.Background) >= 4.5,
+                $"{theme} 可见阅读正文对比度至少 4.5:1");
         }
     }
 

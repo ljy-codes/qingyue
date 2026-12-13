@@ -1,6 +1,6 @@
 # 轻阅 Windows 开发与交付
 
-当前 **0.6.7 / Windows 构建 3**，.NET 10 + WPF。Mac 参考版本为 0.6.7 / 构建 31。Core 不依赖第三方 NuGet 包。
+当前 **0.6.7 / Windows 构建 4**，.NET 10 + WPF。Mac 参考版本为 0.6.7 / 构建 31。Core 不依赖第三方 NuGet 包。
 
 ## 构建
 
@@ -19,7 +19,7 @@ pwsh -File 开发空间/Windows/scripts/build-installer.ps1 -SkipPublish
 
 - `轻阅-Windows-x64/`：完整自包含应用目录。
 - `轻阅-0.6.7-Windows构建2-x64.zip`：便携包。
-- `轻阅-0.6.7-Windows构建3-x64-setup.exe`：安装器。
+- `轻阅-0.6.7-Windows构建4-x64-setup.exe`：安装器。
 
 本次部署到 `D:\专用工具\轻阅\应用`，根目录保留上述安装器。构建脚本生成产物，不自动安装或签名；安装器第三方许可见 [installer/UPSTREAM.md](installer/UPSTREAM.md)。
 

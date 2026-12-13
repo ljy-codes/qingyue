@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -24,10 +25,11 @@ internal sealed class ReaderImageWindow : Window
         this.bitmap = bitmap;
         ReaderWindowTheme.Apply(this, owner);
         Title = string.IsNullOrWhiteSpace(caption) ? "图片" : caption;
-        Width = 1000;
-        Height = 720;
-        MinWidth = 380;
-        MinHeight = 260;
+        var available = owner is null ? new Size(SystemParameters.WorkArea.Width, SystemParameters.WorkArea.Height) : WindowWorkArea.Available(owner);
+        Width = Math.Min(1000, available.Width - 24);
+        Height = Math.Min(720, available.Height - 24);
+        MinWidth = Math.Min(380, Width);
+        MinHeight = Math.Min(260, Height);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         SetResourceReference(BackgroundProperty, "EditorBrush");
         SetResourceReference(ForegroundProperty, "TextBrush");
@@ -184,4 +186,27 @@ internal static class ReaderWindowTheme
         }
         foreach (var key in source.Keys) destination[key] = source[key];
     }
+}
+
+internal static class WindowWorkArea
+{
+    internal static Size Available(Window window)
+    {
+        var fallback = new Size(SystemParameters.WorkArea.Width, SystemParameters.WorkArea.Height);
+        var handle = new WindowInteropHelper(window).Handle;
+        if (handle == IntPtr.Zero) return fallback;
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfo(MonitorFromWindow(handle, 2), ref info)) return fallback;
+        var dpi = VisualTreeHelper.GetDpi(window);
+        return new Size((info.Work.Right - info.Work.Left) / dpi.DpiScaleX,
+            (info.Work.Bottom - info.Work.Top) / dpi.DpiScaleY);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo { public int Size; public NativeRect Monitor, Work; public uint Flags; }
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    [return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo information);
 }

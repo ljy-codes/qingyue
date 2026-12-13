@@ -241,9 +241,14 @@ function Forward-Existing([string]$Path, [string]$Label) {
 }
 function Open-FromLibrary([string]$Path, [string]$Label) {
     Snapshot ($Label + '-before-library')
-    $button = Find-Visible (Main-Root) -Name '阅读清单' -Type 'Button'
-    Invoke-Observed $button 'home reading-list button'
-    $list = Wait-Until { Find-Visible (Main-Root) -Id 'ReadingList' -Type 'List' } 'visible reading list'
+    $button = Find-Visible (Main-Root) -Id 'ShellFilesButton' -Type 'Button'
+    if (-not $button) { $button = Find-Visible (Main-Root) -Name '阅读清单' -Type 'Button' }
+    Invoke-Observed $button 'observed files/library navigation button'
+    $list = Wait-Until {
+        $candidate = Find-Visible (Main-Root) -Id 'LibraryFilesList' -Type 'List'
+        if (-not $candidate) { $candidate = Find-Visible (Main-Root) -Id 'ReadingList' -Type 'List' }
+        $candidate
+    } 'visible files/library list'
     Snapshot ($Label + '-library')
     $fileName = [IO.Path]::GetFileName($Path)
     $text = Find-Visible $list -Name $fileName -Type 'Text'

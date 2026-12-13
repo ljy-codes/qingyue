@@ -8,8 +8,10 @@ internal static class Build2Checks
 {
     public static void CheckEntryPoints(MainWindow window, Action<bool, string> check)
     {
-        check(window.FindName("FormatButton") is Button { IsVisible: true },
-            "构建2：编辑区有明显格式化入口");
+        bool HasFormat(ItemsControl parent) => parent.Items.OfType<MenuItem>()
+            .Any(item => Equals(item.Tag, "format") || HasFormat(item));
+        check(window.FindName("FormatButton") is Button && HasFormat((Menu)window.FindName("MainMenu")),
+            "编辑模式保留可访问的格式化操作，低频入口不占正文工具栏");
         check(window.FindName("StructureButton") is Button,
             "构建2：JSON有结构折叠入口");
         check(window.FindName("MarkdownButton") is Button,

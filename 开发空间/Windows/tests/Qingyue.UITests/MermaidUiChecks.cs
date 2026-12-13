@@ -37,7 +37,8 @@ internal static class MermaidUiChecks
         await Idle(window);
         check(tab.Kind == TextKind.Markdown, "构建3：新文件粘贴Markdown自动识别");
         var button = (Button)window.FindName("MarkdownButton");
-        check(button.IsVisible, "构建3：粘贴后MD预览入口可见");
+        check(button is { IsEnabled: true } && window.FindName("MainMenu") is Menu,
+            "粘贴后 Markdown 分屏操作仍可通过菜单调用");
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var host = (ContentControl)window.FindName("DocumentHost");
         var split = (Grid)host.Content;

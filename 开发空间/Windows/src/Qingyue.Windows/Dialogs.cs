@@ -79,9 +79,9 @@ internal static class Dialogs
     {
         var dialog = new Window
         {
-            Owner = owner, Title = title, Width = width, SizeToContent = SizeToContent.Height,
+            Owner = owner, Title = title, Width = Math.Min(width, WindowWorkArea.Available(owner).Width - 24), SizeToContent = SizeToContent.Height,
             ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            ShowInTaskbar = false, MaxHeight = SystemParameters.WorkArea.Height - 40,
+            ShowInTaskbar = false, MaxHeight = WindowWorkArea.Available(owner).Height - 40,
             Icon = owner.Icon
         };
         // Owned windows do not inherit the owner's local resources through the visual tree.

@@ -51,6 +51,7 @@ public partial class MainWindow : Window
         readingList = new ReadingListStore(dataDirectory);
         annotations = new AnnotationStore(dataDirectory);
         InitializeComponent();
+        InitializeShell();
         ApplyAppIconTheme();
         SourceInitialized += (_, _) => ApplyNativeTitleBarTheme(settings.Dark);
         InitializeEditingInteractions();
@@ -262,7 +263,7 @@ public partial class MainWindow : Window
     {
         ReleaseClosedPresentations();
         DetachMarkdownEditor();
-        if (CurrentTab is not { } tab) { DocumentHost.Content = null; return; }
+        if (CurrentTab is not { } tab) { DocumentHost.Content = null; RefreshShellNavigation(); return; }
         NavigationTabChanging(tab);
         DocumentHost.Content = tab.IsReading && tab.Rendered is not null ? tab.Preview : tab.EditorSurface;
         ReturnPositionButton.IsEnabled = tab.ReturnAnchor is not null;
@@ -270,6 +271,7 @@ public partial class MainWindow : Window
             ? tab.IsReading ? "编辑原文" : "返回预览"
             : tab.IsReading ? "返回编辑" : "阅读模式";
         Title = tab.File.Title + " · 轻阅";
+        RefreshShellNavigation();
         if (tab.Reading is not null)
         {
             outlineGeneration++;
