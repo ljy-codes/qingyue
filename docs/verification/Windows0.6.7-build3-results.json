@@ -1,0 +1,173 @@
+{
+  "date": "2026-12-13",
+  "sourceCommit": "710c2076f9aaebae13280e9fe4dfadf36ddbf200",
+  "fileVersion": "0.6.7.3",
+  "sourceFiles": 216,
+  "sourceMismatches": 0,
+  "sourceTests": [
+    {
+      "name": "Qingyue.FileTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.TextTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.UITests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.EditingTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.MarkdownTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.SequenceTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.MermaidViewTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ReadingTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ImageTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ClipboardTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.InstanceTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ExternalChangesTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.NavigationTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.RecoveryTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ReaderExperienceTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.AnnotationTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ReadingOutcomeTests",
+      "exitCode": 0
+    },
+    {
+      "name": "TextPositionTests",
+      "exitCode": 0
+    },
+    {
+      "name": "WpfAudit",
+      "exitCode": 0
+    }
+  ],
+  "publishedPayloadTests": [
+    {
+      "name": "Qingyue.FileTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.TextTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.UITests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.EditingTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.MarkdownTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.SequenceTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.MermaidViewTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ReadingTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ImageTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ClipboardTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.InstanceTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ExternalChangesTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.NavigationTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.RecoveryTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ReaderExperienceTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.AnnotationTests",
+      "exitCode": 0
+    },
+    {
+      "name": "Qingyue.ReadingOutcomeTests",
+      "exitCode": 0
+    },
+    {
+      "name": "TextPositionTests",
+      "exitCode": 0
+    },
+    {
+      "name": "WpfAudit",
+      "exitCode": 0
+    }
+  ],
+  "actualExecutableChecks": 43,
+  "actualExecutablePassed": true,
+  "cleanupFailures": [],
+  "stableRestarts": 3,
+  "installedFilesVerified": 265,
+  "existingProfileMetadataUnchanged": true,
+  "applicationSHA256": "D91D553963CB3DD7FEA22FD71AC3217E83068224B0BF78620B51529ABC2CAE05",
+  "setupSHA256": "78DEF670AA256CDAB23EDA6C938E240D4A8093017BD6BC0BE1AE79233D7A6625",
+  "setupBytes": 44973801,
+  "rawEvidenceArchiveSHA256": "cac42ada31425423c492ed661f9213fc639862910f6ddfb49eea536ceeacf057"
+}
