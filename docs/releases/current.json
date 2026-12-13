@@ -88,6 +88,20 @@
     "cleanupScope": "GitHub Release assets",
     "deletedAssetCount": 11,
     "deletedAssetBytes": 186329289,
-    "remainingCurrentInstallerAssetCount": 2
+    "remainingCurrentInstallerAssetCount": 2,
+    "localCleanupDeletedBytes": 687497417,
+    "windowsDeploymentCleanup": {
+      "status": "complete",
+      "deletedFileBytes": 1618834718,
+      "remainingItems": [
+        "应用/",
+        "轻阅-0.6.7-Windows构建4-x64-setup.exe",
+        "cf.md"
+      ],
+      "installedApplicationFileCount": 267,
+      "installedApplicationTreeUnchanged": true,
+      "runtimeDataMetadataUnchanged": true
+    },
+    "machineCleanupReport": "https://github.com/ljy-codes/qingyue/blob/mac/docs/发布与清理-2026-12-13.md"
   }
 }
