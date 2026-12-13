@@ -2,6 +2,7 @@
 
 本地文本阅读与编辑工具，当前 **0.6.7 / Windows 构建 4**，使用 .NET 10 + WPF 原生界面。本轮以 Mac 0.6.7 / 构建 31 为参考更新 Windows 实现。
 
+- [当前 Windows 安装包（0.6.7 / 构建 4）](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows)
 - [Windows 使用说明](操作指导/Windows使用说明.md)
 - [构建、测试与安装器](开发空间/Windows/README.md)
 - [构建 4 页面重构验收](docs/verification/Windows0.6.7构建4页面重构-2026-12-13.md)
@@ -29,4 +30,6 @@
 
 ## 验收
 
-最终候选构建须在真实 Windows 登录桌面执行全量测试、图标/主题/SVG 专项与安装器验收。测试使用隔离数据目录；本轮结果以最终验收记录为准，本文不作为测试通过证据。安装包未代码签名。
+最终源码和实际发布程序集各 19 个测试程序全部退出 0；589 项 WPF 界面检查与实际 Qingyue.exe 的 43 项操作通过，包含三次正常退出重启。安装退出 0，265 个载荷文件逐个一致。测试均使用隔离数据目录，完整范围、SHA256 与未实测项见[构建 4 验收](docs/verification/Windows0.6.7构建4页面重构-2026-12-13.md)。实机缩放为 200%，其他系统缩放与第二物理显示器未实测。安装包未代码签名。
+
+GitHub Release 仅保留当前 x64 安装器 `qingyue-windows-0.6.7-build4-x64-setup.exe`；SHA256 为 `9f4a5a22c55cf5436d67406c71391c764b6c1e21fdb74b112b6fb2afb05ee62f`。
