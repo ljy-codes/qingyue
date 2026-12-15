@@ -8,300 +8,398 @@ enum TextFormattingError: LocalizedError {
     var errorDescription: String? { if case .invalid(let message) = self { return message }; return nil }
 }
 
-/// Format display text without converting JSON values through floating point or
-/// dictionaries. The caller presents a preview for generic whitespace cleanup.
+/// Source-preserving formatting with explicit rules and complete, bounded results.
 enum TextFormatting {
     static let maximumLength = 500_000
-    static func format(_ text: String, kind: String) throws -> String {
-        guard text.utf16.count <= maximumLength else { throw TextFormattingError.invalid("格式化最多处理 500,000 个文本单元，请分段整理。") }
-        let source = normalizeNewlines(text)
-        switch kind.lowercased() {
-        case "json": return try TextFeatures.formatJSON(source)
-        case "jsonc": return try formatJSONC(source)
-        case "plain", "txt": return formatPlain(source)
-        case "markdown", "md": return formatMarkdown(source)
-        case "xml": return try XMLSafeFormatter.format(source)
-        default: return normalizeWhitespace(source)
-        }
+    struct Options: Equatable {
+        var trimTrailingWhitespace = true
+        var collapseBlankLines = true
+        var expandLeadingTabs = true
+        var indentParagraphs = false
+        var joinWrappedLines = false
+        var indentWidth = 2
+        var compactArrays = false
+        var appendFinalNewline = false
     }
-
+    struct Edit { let range: NSRange; let replacement: String }
+    struct Skip { let range: NSRange; let reason: String }
+    struct Analysis {
+        let text: String
+        let edits: [Edit]
+        let skipped: [Skip]
+        var changedCount: Int { edits.count }
+    }
+    static func format(_ text: String, kind: String, options: Options = Options()) throws -> String {
+        try analyze(text, kind: kind, options: options).text
+    }
+    static func analyze(_ text: String, kind: String, options: Options = Options(),
+                        cancelled: @escaping () -> Bool = { false }) throws -> Analysis {
+        try check(cancelled)
+        guard text.utf16.count <= maximumLength else { throw TextFormattingError.invalid("超过当前全文处理上限（500,000 个文本单元）。") }
+        let source = normalizeNewlines(text)
+        var output: String
+        var skipped: [Skip] = []
+        switch kind.lowercased() {
+        case "json", "jsonc":
+            let parser = try JSONTokenParser(source, allowComments: kind.lowercased() == "jsonc", cancelled: cancelled)
+            output = try parser.formatted(indentWidth: options.indentWidth, compactArrays: options.compactArrays,
+                                          appendFinalNewline: options.appendFinalNewline, preserveFinalNewline: true)
+        case "plain", "txt": output = try formatPlain(source, options: options, cancelled: cancelled)
+        case "markdown", "md":
+            let result = try formatMarkdown(source, cancelled: cancelled)
+            output = result.0; skipped = result.1
+        case "xml":
+            let result = try XMLSafeFormatter.analyze(source, cancelled: cancelled)
+            output = result.0; skipped = result.1
+        default:
+            var lines: [String] = []
+            for line in source.components(separatedBy: "\n") { try check(cancelled); lines.append(trimTrailingWhitespace(line)) }
+            output = lines.joined(separator: "\n")
+        }
+        try check(cancelled)
+        if (options.appendFinalNewline || source.hasSuffix("\n")) && !output.hasSuffix("\n") { output += "\n" }
+        guard output.utf16.count <= 4_000_000 else { throw TextFormattingError.invalid("格式化输出过大，请缩小内容。") }
+        return Analysis(text: output, edits: try changes(from: text, to: output, cancelled: cancelled), skipped: skipped)
+    }
     static func normalizeWhitespace(_ text: String) -> String {
         normalizeNewlines(text).components(separatedBy: "\n").map(trimTrailingWhitespace).joined(separator: "\n")
     }
-
+    private static func check(_ cancelled: () -> Bool) throws { if cancelled() { throw CancellationError() } }
     private static func normalizeNewlines(_ text: String) -> String { text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n") }
     private static func trimTrailingWhitespace(_ text: String) -> String {
         var result = text
         while result.last == " " || result.last == "\t" { result.removeLast() }
         return result
     }
-    private static func formatPlain(_ text: String) -> String {
-        var output: [String] = [], previousBlank = false
+    private static func formatPlain(_ text: String, options: Options, cancelled: () -> Bool) throws -> String {
+        var lines: [String] = [], previousBlank = false
         for raw in text.components(separatedBy: "\n") {
-            let line = trimTrailingWhitespace(raw)
-            if line.isEmpty && previousBlank { continue }
-            previousBlank = line.isEmpty
-            var columns = 0, position = line.startIndex
-            while position < line.endIndex && (line[position] == " " || line[position] == "\t") {
-                columns += line[position] == "\t" ? ReaderTabLayout.columns - columns % ReaderTabLayout.columns : 1
-                position = line.index(after: position)
+            try check(cancelled)
+            var line = options.trimTrailingWhitespace ? trimTrailingWhitespace(raw) : raw
+            let blank = line.trimmingCharacters(in: .whitespaces).isEmpty
+            if options.collapseBlankLines && blank && previousBlank { continue }
+            previousBlank = blank
+            if options.expandLeadingTabs {
+                var columns = 0, position = line.startIndex
+                while position < line.endIndex && (line[position] == " " || line[position] == "\t") {
+                    columns += line[position] == "\t" ? ReaderTabLayout.columns - columns % ReaderTabLayout.columns : 1
+                    position = line.index(after: position)
+                }
+                line = String(repeating: " ", count: columns) + line[position...]
             }
-            output.append(String(repeating: " ", count: columns) + line[position...])
+            lines.append(line)
         }
-        return output.joined(separator: "\n")
+        if options.joinWrappedLines {
+            var joined: [String] = []
+            for line in lines {
+                try check(cancelled)
+                if let previous = joined.last, joinable(previous), joinable(line),
+                   leadingIndent(previous) == leadingIndent(line), !sentenceEnd(previous) {
+                    let left = trimTrailingWhitespace(previous)
+                    let right = line.trimmingCharacters(in: .whitespaces)
+                    let leftChar = left.last!, rightChar = right.first!
+                    // Keep explicit hyphens. Latin/digit words require a boundary;
+                    // CJK-to-CJK and punctuation boundaries do not add spaces.
+                    let space = leftChar != "-" && wordCharacter(leftChar) && wordCharacter(rightChar) ? " " : ""
+                    joined[joined.count - 1] = left + space + right
+                } else { joined.append(line) }
+            }
+            lines = joined
+        }
+        if options.indentParagraphs {
+            for index in lines.indices {
+                try check(cancelled)
+                guard joinable(lines[index]), index == 0 || lines[index - 1].trimmingCharacters(in: .whitespaces).isEmpty else { continue }
+                lines[index] = "　　" + lines[index].trimmingCharacters(in: .whitespaces)
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+    private static func leadingIndent(_ text: String) -> String { String(text.prefix { $0 == " " || $0 == "\t" || $0 == "　" }) }
+    private static func sentenceEnd(_ line: String) -> Bool { ".!?。！？：:；;".contains(line.trimmingCharacters(in: .whitespaces).last ?? "\0") }
+    private static func wordCharacter(_ character: Character) -> Bool {
+        character.unicodeScalars.allSatisfy { $0.value < 0x2E80 && (CharacterSet.alphanumerics.contains($0) || $0.properties.generalCategory == .nonspacingMark) }
+    }
+    private static func joinable(_ text: String) -> Bool {
+        let body = text.trimmingCharacters(in: .whitespaces)
+        guard !body.isEmpty, !text.contains("\t"), !body.contains("  "), !body.contains("|"),
+              !body.hasPrefix("　　"), !body.hasPrefix("#"), !body.hasPrefix(">"),
+              body.range(of: #"^(?:第[零〇一二三四五六七八九十百千万0-9]+[章节回部卷篇]|[-+*•●]|[0-9一二三四五六七八九十]+[.)、．]|[（(][0-9一二三四五六七八九十]+[)）]|[=\-_]{3,})"#, options: .regularExpression) == nil else { return false }
+        return true
     }
 
-    private static func formatMarkdown(_ text: String) -> String {
+    private struct ListItem { let indent: Int; let contentColumn: Int; let prefix: String; let content: String }
+    private static let listPattern = try! NSRegularExpression(pattern: #"^( *)([-+*]|[0-9]{1,9}[.)])([ ]{1,4})(\S.*)$"#)
+    private static func listItem(_ line: String) -> ListItem? {
+        let ns = line as NSString
+        guard let match = listPattern.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        let marker = ns.substring(with: match.range(at: 2)), body = ns.substring(with: match.range(at: 4))
+        if (marker == "-" || marker == "*"), line.filter({ !$0.isWhitespace }).allSatisfy({ String($0) == marker }) { return nil }
+        return ListItem(indent: match.range(at: 1).length, contentColumn: match.range(at: 4).location,
+                        prefix: ns.substring(with: match.range(at: 1)) + marker, content: body)
+    }
+    private static func fenceMarker(_ line: String) -> (Character, Int, Bool)? {
+        let prefix = CharacterSet(charactersIn: " \t>-+*.)0123456789")
+        let body = line.unicodeScalars.drop { prefix.contains($0) }
+        guard let first = body.first, first == "`" || first == "~" else { return nil }
+        let count = body.prefix { $0 == first }.count
+        guard count >= 3 else { return nil }
+        let rest = body.dropFirst(count)
+        if first == "`" && rest.contains("`") { return nil }
+        return (Character(String(first)), count, rest.allSatisfy { CharacterSet.whitespaces.contains($0) })
+    }
+    private static func formatMarkdown(_ text: String, cancelled: () -> Bool) throws -> (String, [Skip]) {
         let lines = text.components(separatedBy: "\n")
-        // HTML block rules and container-sensitive whitespace need a full parser.
-        // Returning the original is preferable to silently changing their content.
-        if lines.contains(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("<") }) { return text }
-        var protected = Array(repeating: false, count: lines.count)
-        if lines.first?.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\u{FEFF}", with: "") == "---" {
-            let end = lines.indices.dropFirst().first(where: { ["---", "..."].contains(lines[$0].trimmingCharacters(in: .whitespaces)) }) ?? (lines.count - 1)
-            for i in 0...end { protected[i] = true }
+        var starts: [Int] = [], offset = 0
+        for line in lines { starts.append(offset); offset += line.utf16.count + 1 }
+        var protected = [String?](repeating: nil, count: lines.count)
+        var items = [ListItem?](repeating: nil, count: lines.count)
+        var tableReplacements: [Int: (end: Int, lines: [String])] = [:]
+        var parents: [ListItem] = [], fence: (Character, Int)?, mathClose: String?, index = 0
+        if lines.first?.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "\u{FEFF}", with: "") == "---" {
+            let end = lines.indices.dropFirst().first { ["---", "..."].contains(lines[$0].trimmingCharacters(in: .whitespaces)) } ?? lines.count - 1
+            for i in 0...end { protected[i] = "frontmatter 保持原样" }; index = end + 1
         }
-        var fence: (Character, Int)?
-        for i in lines.indices where !protected[i] {
-            let line = lines[i], trimmed = line.trimmingCharacters(in: .whitespaces)
-            let marker = fenceMarker(line)
+        while index < lines.count {
+            try check(cancelled)
+            let line = lines[index], trimmed = line.trimmingCharacters(in: .whitespaces)
+            if let closing = mathClose {
+                protected[index] = "数学扩展围栏保持原样"
+                if trimmed == closing { mathClose = nil }
+                index += 1; continue
+            }
             if let active = fence {
-                protected[i] = true
-                if let m = marker, m.0 == active.0, m.1 >= active.1, m.2 { fence = nil }
+                protected[index] = "代码围栏 / Mermaid 内容保持原样"
+                if let marker = fenceMarker(line), marker.0 == active.0, marker.1 >= active.1, marker.2 { fence = nil }
+                index += 1; continue
+            }
+            if let marker = fenceMarker(line) {
+                fence = (marker.0, marker.1); protected[index] = "代码围栏 / Mermaid 内容保持原样"; index += 1; continue
+            }
+            // Only complete line boundaries are recognized. Content inside a
+            // math extension is literal, including Markdown-looking source.
+            let inlineMath = (trimmed.count >= 4 && trimmed.hasPrefix("$$") && trimmed.hasSuffix("$$")) ||
+                (trimmed.hasPrefix("\\[") && trimmed.hasSuffix("\\]"))
+            if inlineMath || trimmed == "$$" || trimmed == "\\[" {
+                protected[index] = "数学扩展围栏保持原样"
+                if !inlineMath { mathClose = trimmed == "$$" ? "$$" : "\\]" }
+                index += 1; continue
+            }
+            if (line.prefix(while: { $0 == " " || $0 == "\t" }).count <= 3 || !parents.isEmpty),
+               let end = try htmlEnd(lines, start: index, cancelled: cancelled) {
+                for i in index...end { protected[i] = "HTML / SVG 源码保持原样" }
+                index = end + 1; continue
+            }
+            if line.contains("|"), index + 1 < lines.count,
+               lines[index + 1].contains("---"), lines[index + 1].allSatisfy({ " |:-\t".contains($0) }) {
+                var end = index + 2
+                while end < lines.count && lines[end].contains("|") && !lines[end].trimmingCharacters(in: .whitespaces).isEmpty { try check(cancelled); end += 1 }
+                let tableSource = lines[index..<end].joined(separator: "\n")
+                if let table = MarkdownTableEditing.table(in: tableSource, at: 0), table.range.length == tableSource.utf16.count,
+                   let formatted = try formatTable(table, source: tableSource, cancelled: cancelled) {
+                    tableReplacements[index] = (end, formatted)
+                    for i in index..<end { protected[i] = "table" }
+                } else { for i in index..<end { protected[i] = "复杂或不规则表格保持原样" } }
+                index = end; continue
+            }
+            let indent = line.prefix { $0 == " " || $0 == "\t" }
+            if !trimmed.isEmpty {
+                while let parent = parents.last, indent.count <= parent.indent { parents.removeLast() }
+                // A marker four columns beyond its parent's content is an
+                // indented code block, even when its literal text looks like a list.
+                let nestedItem = parents.last.map { parent in
+                    indent.count >= parent.contentColumn && indent.count < parent.contentColumn + 4
+                } == true
+                if let item = listItem(line), item.indent <= 3 || nestedItem {
+                    items[index] = item; parents.append(item)
+                } else if indent.count >= 4 || indent.contains("\t") {
+                    // The item prefix remains unchanged when continuation blocks exist.
+                    protected[index] = "缩进代码或列表续段保持原样"
+                } else if trimmed.hasPrefix(">") { protected[index] = "引用块保持原样"; parents.removeAll() }
+                else { parents.removeAll() }
+            }
+            if trimmed.hasPrefix("[^"), trimmed.contains("]:") { protected[index] = "脚注定义保持原样" }
+            else if line.contains("]:") { protected[index] = "引用链接定义保持原样" }
+            if !trimmed.isEmpty && (trimmed.allSatisfy({ $0 == "=" }) || trimmed.allSatisfy({ $0 == "-" })) {
+                protected[index] = "Setext 标题或分隔线保持原样"
+                if index > 0 { protected[index - 1] = "Setext 标题或分隔线保持原样" }
+            }
+            index += 1
+        }
+        var output: [String] = [], skips: [Skip] = []; index = 0
+        let heading = try! NSRegularExpression(pattern: #"^( {0,3}#{1,6})[ \t]+(\S.*)$"#)
+        while index < lines.count {
+            try check(cancelled)
+            if let table = tableReplacements[index] { output.append(contentsOf: table.lines); index = table.end; continue }
+            if let reason = protected[index] {
+                let begin = index
+                while index < lines.count && protected[index] == reason { output.append(lines[index]); index += 1 }
+                skips.append(Skip(range: NSRange(location: starts[begin], length: starts[index - 1] + lines[index - 1].utf16.count - starts[begin]), reason: reason))
                 continue
             }
-            if let marker = marker { fence = (marker.0, marker.1); protected[i] = true; continue }
-            let indent = line.prefix { $0 == " " || $0 == "\t" }
-            if indent.count >= 4 || indent.contains("\t") || trimmed.hasPrefix(">") || line.contains("|") || line.contains("](") || line.contains("]:") { protected[i] = true }
-            if !trimmed.isEmpty && (trimmed.allSatisfy { $0 == "=" } || trimmed.allSatisfy { $0 == "-" }) {
-                protected[i] = true; if i > 0 { protected[i - 1] = true }
-            }
-        }
-        let list = try! NSRegularExpression(pattern: #"^(?:[-+*]|[0-9]{1,9}[.)])([ ]{1,4})(\S.*)$"#)
-        for i in lines.indices {
-            let all = NSRange(location: 0, length: (lines[i] as NSString).length)
-            guard list.firstMatch(in: lines[i], range: all) != nil else { continue }
-            var next = i + 1
-            while next < lines.count && lines[next].trimmingCharacters(in: .whitespaces).isEmpty { next += 1 }
-            if next < lines.count && (lines[next].first == " " || lines[next].first == "\t") { protected[i] = true }
-        }
-        var output: [String] = [], index = 0
-        while index < lines.count {
             if lines[index].isEmpty {
                 var end = index + 1
                 while end < lines.count && lines[end].isEmpty { end += 1 }
-                let safe = index > 0 && end < lines.count && !protected[index - 1] && !protected[end]
-                    && !protected[index..<end].contains(true)
-                    && list.firstMatch(in: lines[index - 1], range: NSRange(location: 0, length: (lines[index - 1] as NSString).length)) == nil
+                let safe = index > 0 && end < lines.count && protected[index - 1] == nil && protected[end] == nil && items[index - 1] == nil
                 output.append(contentsOf: Array(repeating: "", count: safe ? 1 : end - index)); index = end; continue
             }
             var line = lines[index]
-            if !protected[index] {
-                let heading = try! NSRegularExpression(pattern: #"^( {0,3}#{1,6})[ \t]+(\S.*)$"#)
-                let all = NSRange(location: 0, length: (line as NSString).length)
-                if let match = heading.firstMatch(in: line, range: all) {
-                    let ns = line as NSString
+            if let item = items[index] {
+                var next = index + 1
+                while next < lines.count && lines[next].trimmingCharacters(in: .whitespaces).isEmpty { next += 1 }
+                let hasContinuation = next < lines.count && lines[next].prefix(while: { $0 == " " || $0 == "\t" }).count > item.indent
+                if !hasContinuation {
+                    var body = item.content
+                    if let match = body.range(of: #"^\[[ xX]\][ \t]+(?=\S)"#, options: .regularExpression) {
+                        body = String(body[..<match.lowerBound]) + String(body[match].prefix(3)) + " " + body[match.upperBound...]
+                    }
+                    line = item.prefix + " " + body
+                }
+            } else {
+                let ns = line as NSString
+                if let match = heading.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) {
                     line = ns.substring(with: match.range(at: 1)) + " " + ns.substring(with: match.range(at: 2))
-                } else if let match = list.firstMatch(in: line, range: all) {
-                    let ns = line as NSString, spacing = match.range(at: 1)
-                    line = ns.substring(to: spacing.location) + " " + ns.substring(with: match.range(at: 2))
                 }
             }
-            // Keep trailing spaces: two spaces are a Markdown hard break.
             output.append(line); index += 1
         }
-        return output.joined(separator: "\n")
+        return (output.joined(separator: "\n"), skips)
     }
 
-    private static func fenceMarker(_ line: String) -> (Character, Int, Bool)? {
-        let prefixCharacters = CharacterSet(charactersIn: " \t>-+*.)0123456789")
-        let body = line.unicodeScalars.drop { prefixCharacters.contains($0) }
-        guard let first = body.first, first == "`" || first == "~" else { return nil }
-        let length = body.prefix { $0 == first }.count
-        guard length >= 3 else { return nil }
-        return (Character(String(first)), length, body.dropFirst(length).allSatisfy { CharacterSet.whitespaces.contains($0) })
-    }
-
-    private static func formatJSONC(_ text: String) throws -> String {
-        let parser = try JSONTokenParser(text, allowComments: true, maximumLength: maximumLength, maximumNodes: 100_000)
-        _ = try parser.parse()
-        var output = "", depth = 0, atStart = true, previous = "", outputLength = 0
-        func newline() { if !atStart { output += "\n"; outputLength += 1 }; atStart = true }
-        func write(_ value: String) throws {
-            if atStart { output += String(repeating: " ", count: depth * 2); outputLength += depth * 2; atStart = false }
-            output += value
-            outputLength += value.utf16.count
-            guard outputLength <= 4_000_000 else { throw TextFormattingError.invalid("格式化输出过大，请分段处理。") }
+    /// Finds the end of an HTML root without treating quoted attributes, comments
+    /// or CDATA as tags. Unknown/unclosed roots are conservatively retained.
+    private static func htmlEnd(_ lines: [String], start: Int, cancelled: () -> Bool) throws -> Int? {
+        let body = lines[start].trimmingCharacters(in: .whitespaces)
+        let special: (String, String)? = body.hasPrefix("<!--") ? ("<!--", "-->") : body.hasPrefix("<![CDATA[") ? ("<![CDATA[", "]]>") : body.hasPrefix("<?") ? ("<?", "?>") : nil
+        if let special = special {
+            for i in start..<lines.count { try check(cancelled); if lines[i].contains(special.1) { return i } }; return lines.count - 1
         }
-        for token in parser.tokens {
-            switch token.kind {
-            case .comment:
-                newline(); try write(token.raw); newline()
-            case .symbol:
-                switch token.raw {
-                case "{", "[":
-                    if previous == "{" || previous == "[" { newline() }
-                    try write(token.raw); depth += 1
-                case "}", "]":
-                    depth -= 1
-                    if previous != "{" && previous != "[" { newline() }
-                    try write(token.raw)
-                case ",": try write(","); newline()
-                case ":": try write(": ")
-                default: break
+        guard let rootRange = body.range(of: #"^</?[A-Za-z][A-Za-z0-9:-]*(?=[\s/>])"#, options: .regularExpression) else { return nil }
+        let opening = String(body[rootRange]), root = opening.trimmingCharacters(in: CharacterSet(charactersIn: "</")).lowercased()
+        if root.hasSuffix(":") { return nil }
+        if opening.hasPrefix("</") || ["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"].contains(root) { return start }
+        var tag = "", quote: Character?, comment: String?, depth = 0, inTag = false
+        for i in start..<lines.count {
+            try check(cancelled)
+            for character in lines[i] + "\n" {
+                if let ending = comment {
+                    tag.append(character)
+                    if tag.hasSuffix(ending) { comment = nil; inTag = false; tag = "" }
+                    continue
                 }
-            default:
-                if previous == "{" || previous == "[" { newline() }
-                try write(token.raw)
+                if !inTag { if character == "<" { inTag = true; tag = "<" }; continue }
+                tag.append(character)
+                if let active = quote { if character == active { quote = nil }; continue }
+                if tag == "<!--" { comment = "-->"; continue }
+                if tag == "<![CDATA[" { comment = "]]>"; continue }
+                if character == "\"" || character == "'" { quote = character; continue }
+                if character != ">" { continue }
+                let lower = tag.lowercased()
+                if lower.range(of: "^<" + root + #"(?=[\s/>])"#, options: .regularExpression) != nil {
+                    if !lower.hasSuffix("/>") { depth += 1 }
+                } else if lower.range(of: "^</" + root + #"\s*>$"#, options: .regularExpression) != nil { depth -= 1 }
+                inTag = false; tag = ""
+                if depth == 0 { return i }
             }
-            previous = token.kind == .comment ? "/" : token.raw
+        }
+        return lines.count - 1
+    }
+    private static func formatTable(_ table: MarkdownTableModel, source: String, cancelled: () -> Bool) throws -> [String]? {
+        var widths = Array(repeating: 3, count: table.columnCount)
+        for row in table.rows { for (column, cell) in row.enumerated() {
+            try check(cancelled)
+            guard let width = displayWidth(cell.text) else { return nil }
+            widths[column] = max(widths[column], width)
+        } }
+        let originals = source.components(separatedBy: "\n")
+        let indent = String(originals[0].prefix { $0 == " " })
+        let delimiters = originals[1].trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "|")).components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) }
+        guard delimiters.count == widths.count, widths.reduce(0,+) <= 240 else { return nil }
+        for column in widths.indices { widths[column] = max(widths[column], 3 + (delimiters[column].hasPrefix(":") ? 1 : 0) + (delimiters[column].hasSuffix(":") ? 1 : 0)) }
+        var output: [String] = []
+        for (index, row) in table.rows.enumerated() {
+            try check(cancelled)
+            let cells = row.enumerated().map { column, cell -> String in
+                let padding = max(0, widths[column] - (displayWidth(cell.text) ?? 0))
+                return cell.text + String(repeating: " ", count: padding)
+            }
+            output.append(indent + "| " + cells.joined(separator: " | ") + " |")
+            if index == 0 {
+                let rules = widths.enumerated().map { column, width -> String in
+                    let leading = delimiters[column].hasPrefix(":"), trailing = delimiters[column].hasSuffix(":")
+                    return (leading ? ":" : "") + String(repeating: "-", count: width - (leading ? 1 : 0) - (trailing ? 1 : 0)) + (trailing ? ":" : "")
+                }
+                output.append(indent + "| " + rules.joined(separator: " | ") + " |")
+            }
         }
         return output
     }
-}
-
-/// Tokens retain their original spelling, including integer precision, exponent
-/// spelling, duplicate keys, string escapes and comment contents.
-struct JSONLexeme {
-    enum Kind { case symbol, string, value, comment }
-    let kind: Kind
-    let raw: String
-    let range: NSRange
-}
-
-final class JSONStructureNode: NSObject {
-    enum Kind { case object, array, string, number, bool, null }
-    let key: String
-    let kind: Kind
-    let rawValue: String
-    let sourceRange: NSRange
-    let children: [JSONStructureNode]
-    var isContainer: Bool { kind == .object || kind == .array }
-    var summary: String {
-        switch kind {
-        case .object: return "{ \(children.count) 个字段 }"
-        case .array: return "[ \(children.count) 项 ]"
-        default: return rawValue
+    private static func displayWidth(_ text: String) -> Int? {
+        var width = 0
+        for character in text {
+            let scalars = Array(character.unicodeScalars)
+            if scalars.contains(where: { $0.value < 32 || $0.value == 127 }) { return nil }
+            let emoji = scalars.contains { $0.properties.isEmojiPresentation || $0.value == 0xFE0F }
+            let wide = scalars.contains { (0x1100...0x115F).contains($0.value) || (0x2E80...0xA4CF).contains($0.value) || (0xAC00...0xD7A3).contains($0.value) || (0xF900...0xFAFF).contains($0.value) || (0xFE10...0xFE6F).contains($0.value) || (0xFF01...0xFF60).contains($0.value) || (0xFFE0...0xFFE6).contains($0.value) || (0x20000...0x3FFFD).contains($0.value) }
+            width += emoji || wide ? 2 : 1
         }
+        return width
     }
-    init(key: String, kind: Kind, rawValue: String, sourceRange: NSRange, children: [JSONStructureNode] = []) {
-        self.key = key; self.kind = kind; self.rawValue = rawValue; self.sourceRange = sourceRange; self.children = children
-    }
-    static func parse(_ text: String, allowComments: Bool) throws -> JSONStructureNode {
-        try JSONTokenParser(text, allowComments: allowComments, maximumLength: 2_000_000, maximumNodes: 10_000).parse()
-    }
-}
 
-/// A bounded recursive-descent validator. It never stores JSON as a dictionary
-/// and never parses numbers as Double/NSNumber.
-final class JSONTokenParser {
-    let tokens: [JSONLexeme]
-    private let semantic: [JSONLexeme]
-    private let allowComments: Bool
-    private let maximumNodes: Int
-    private var position = 0, nodes = 0
-
-    init(_ text: String, allowComments: Bool, maximumLength: Int, maximumNodes: Int) throws {
-        guard text.utf16.count <= maximumLength else { throw TextFormattingError.invalid("JSON 结构或格式化文本超过处理上限。") }
-        self.allowComments = allowComments; self.maximumNodes = maximumNodes
-        let units = Array(text.utf16), ns = text as NSString
-        var output: [JSONLexeme] = [], index = 0
-        func fail(_ detail: String) -> TextFormattingError { .invalid("JSON 第 \(ns.substring(to: min(index, ns.length)).filter { $0 == "\n" }.count + 1) 行：" + detail) }
-        func append(_ kind: JSONLexeme.Kind, _ start: Int) { output.append(JSONLexeme(kind: kind, raw: ns.substring(with: NSRange(location: start, length: index - start)), range: NSRange(location: start, length: index - start))) }
-        while index < units.count {
-            let c = units[index]
-            if [9, 10, 13, 32].contains(c) { index += 1; continue }
-            let start = index
-            if [123, 125, 91, 93, 44, 58].contains(c) { index += 1; append(.symbol, start); continue }
-            if c == 34 {
-                index += 1; var closed = false
-                while index < units.count {
-                    let value = units[index]; index += 1
-                    if value == 34 { closed = true; break }
-                    if value < 32 { throw fail("字符串含未转义控制字符。") }
-                    if value == 92 {
-                        guard index < units.count else { throw fail("字符串转义不完整。") }
-                        let escape = units[index]; index += 1
-                        if escape == 117 {
-                            guard index + 4 <= units.count, units[index..<(index + 4)].allSatisfy({ (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0) }) else { throw fail("Unicode 转义无效。") }
-                            index += 4
-                        } else if ![34, 92, 47, 98, 102, 110, 114, 116].contains(escape) { throw fail("字符串转义无效。") }
-                    }
+    /// Greedy line synchronization has a fixed look-ahead/work budget. A broad
+    /// rewrite falls back to one exact edit; no output is truncated for preview.
+    private static func changes(from original: String, to formatted: String, cancelled: () -> Bool) throws -> [Edit] {
+        if original.utf8.elementsEqual(formatted.utf8) { return [] }
+        let before = original.components(separatedBy: "\n"), after = formatted.components(separatedBy: "\n")
+        if before.count + after.count > 100_000 { return [minimalEdit(original, formatted, offset: 0)] }
+        var starts = [0], cursor = 0
+        for line in before { cursor += line.utf16.count + 1; starts.append(cursor) }
+        func block(_ a: Int, _ b: Int, _ c: Int, _ d: Int) -> Edit {
+            let start = min(starts[a], original.utf16.count), end = min(starts[b], original.utf16.count)
+            var replacement = after[c..<d].joined(separator: "\n")
+            if d > c && d < after.count { replacement += "\n" }
+            let value = (original as NSString).substring(with: NSRange(location: start, length: end - start))
+            return minimalEdit(value, replacement, offset: start)
+        }
+        var a = 0, c = 0, edits: [Edit] = [], work = 0
+        while a < before.count || c < after.count {
+            try check(cancelled)
+            if a < before.count && c < after.count && before[a] == after[c] { a += 1; c += 1; continue }
+            let beginA = a, beginC = c
+            var sync: (Int, Int)?
+            for distance in 1...32 {
+                for deltaA in 0...distance {
+                    let deltaC = distance - deltaA; work += 1
+                    if work > 100_000 { return [minimalEdit(original, formatted, offset: 0)] }
+                    if a + deltaA < before.count && c + deltaC < after.count && before[a + deltaA] == after[c + deltaC] { sync = (a + deltaA, c + deltaC); break }
                 }
-                guard closed else { throw fail("字符串未闭合。") }; append(.string, start); continue
+                if sync != nil { break }
             }
-            if c == 47 {
-                guard allowComments, index + 1 < units.count else { throw fail("标准 JSON 不接受注释。") }
-                if units[index + 1] == 47 {
-                    index += 2; while index < units.count && units[index] != 10 && units[index] != 13 { index += 1 }
-                } else if units[index + 1] == 42 {
-                    index += 2
-                    while index + 1 < units.count && !(units[index] == 42 && units[index + 1] == 47) { index += 1 }
-                    guard index + 1 < units.count else { throw fail("块注释未闭合。") }; index += 2
-                } else { throw fail("注释无效。") }
-                append(.comment, start); continue
-            }
-            while index < units.count && ![9, 10, 13, 32, 123, 125, 91, 93, 44, 58, 47].contains(units[index]) { index += 1 }
-            guard index > start else { throw fail("无法识别的字符。") }
-            let value = ns.substring(with: NSRange(location: start, length: index - start))
-            let number = value.range(of: #"^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$"#, options: .regularExpression) != nil
-            guard number || ["true", "false", "null"].contains(value) else { throw fail("值无效：\(String(value.prefix(40)))") }
-            append(.value, start)
+            if let sync = sync { a = sync.0; c = sync.1 }
+            else { a = before.count; c = after.count }
+            let edit = block(beginA, a, beginC, c)
+            if edit.range.length > 0 || !edit.replacement.isEmpty { edits.append(edit) }
         }
-        tokens = output; semantic = output.filter { $0.kind != .comment }
+        // Newline-only EOF cases require a character-level edit rather than an
+        // empty split-line insertion. Reconstruct as a final correctness guard.
+        let reconstructed = NSMutableString(string: original)
+        for edit in edits.reversed() { reconstructed.replaceCharacters(in: edit.range, with: edit.replacement) }
+        return (reconstructed as String).utf8.elementsEqual(formatted.utf8) ? edits : [minimalEdit(original, formatted, offset: 0)]
     }
-
-    func parse() throws -> JSONStructureNode {
-        position = 0; nodes = 0
-        let node = try value(key: "根节点", depth: 0)
-        guard position == semantic.count else { throw error("根值之后有多余内容。") }
-        return node
-    }
-    private func error(_ detail: String) -> TextFormattingError { .invalid("JSON 结构：" + detail) }
-    private func consume(_ spelling: String) -> Bool {
-        if position < semantic.count && semantic[position].raw == spelling { position += 1; return true }
-        return false
-    }
-    private func value(key: String, depth: Int) throws -> JSONStructureNode {
-        guard depth <= 128, nodes < maximumNodes else { throw error("嵌套超过 128 层或节点超过 \(maximumNodes) 个。") }
-        guard position < semantic.count else { throw error("缺少值。") }
-        nodes += 1
-        let token = semantic[position]; position += 1
-        if token.raw == "{" || token.raw == "[" {
-            let object = token.raw == "{", close = object ? "}" : "]"
-            var children: [JSONStructureNode] = []
-            if !consume(close) {
-                while true {
-                    let childKey: String
-                    if object {
-                        guard position < semantic.count, semantic[position].kind == .string else { throw error("对象字段名需要双引号。") }
-                        let keyToken = semantic[position]; position += 1
-                        childKey = Self.decodeString(keyToken.raw)
-                        guard consume(":") else { throw error("字段名后缺少冒号。") }
-                    } else { childKey = "[\(children.count)]" }
-                    children.append(try value(key: childKey, depth: depth + 1))
-                    if consume(close) { break }
-                    guard consume(",") else { throw error("值之间缺少逗号或容器没有闭合。") }
-                    if consume(close) {
-                        guard allowComments else { throw error("标准 JSON 不接受尾逗号。") }
-                        break
-                    }
-                }
-            }
-            let end = semantic[position - 1].range
-            return JSONStructureNode(key: key, kind: object ? .object : .array, rawValue: token.raw, sourceRange: NSRange(location: token.range.location, length: NSMaxRange(end) - token.range.location), children: children)
+    private static func minimalEdit(_ original: String, _ replacement: String, offset: Int) -> Edit {
+        let left = original as NSString, right = replacement as NSString
+        var prefix = 0, suffix = 0
+        while prefix < min(left.length, right.length) && left.character(at: prefix) == right.character(at: prefix) { prefix += 1 }
+        func boundary(_ value: NSString, _ offset: Int) -> Bool {
+            guard offset > 0 && offset < value.length else { return true }
+            let before = value.character(at: offset - 1), after = value.character(at: offset)
+            return !((0xD800...0xDBFF).contains(before) && (0xDC00...0xDFFF).contains(after)) && !(before == 13 && after == 10)
         }
-        let kind: JSONStructureNode.Kind
-        if token.kind == .string { kind = .string }
-        else if token.kind != .value { throw error("需要一个 JSON 值。") }
-        else if token.raw == "null" { kind = .null }
-        else if token.raw == "true" || token.raw == "false" { kind = .bool }
-        else { kind = .number }
-        return JSONStructureNode(key: key, kind: kind, rawValue: token.raw, sourceRange: token.range)
-    }
-    private static func decodeString(_ token: String) -> String {
-        if let data = ("[" + token + "]").data(using: .utf8), let result = try? JSONSerialization.jsonObject(with: data) as? [String], let value = result.first { return value }
-        return String(token.dropFirst().dropLast())
+        while prefix > 0 && (!boundary(left, prefix) || !boundary(right, prefix)) { prefix -= 1 }
+        while suffix < min(left.length, right.length) - prefix && left.character(at: left.length - 1 - suffix) == right.character(at: right.length - 1 - suffix) { suffix += 1 }
+        while suffix > 0 && (!boundary(left, left.length - suffix) || !boundary(right, right.length - suffix)) { suffix -= 1 }
+        return Edit(range: NSRange(location: offset + prefix, length: left.length - prefix - suffix),
+                    replacement: right.substring(with: NSRange(location: prefix, length: right.length - prefix - suffix)))
     }
 }
 
@@ -322,14 +420,17 @@ private enum XMLSafeFormatter {
     }
     private struct Token { let raw: String; let type: Int } // 0 text, 1 open, 2 close, 3 raw/self-closing
 
-    static func format(_ source: String) throws -> String {
+    static func analyze(_ source: String, cancelled: () -> Bool = { false }) throws -> (String, [TextFormatting.Skip]) {
+        if cancelled() { throw CancellationError() }
         guard source.range(of: #"<!\s*(?:DOCTYPE|ENTITY)\b"#, options: [.regularExpression, .caseInsensitive]) == nil else { throw TextFormattingError.invalid("XML 格式化不接受 DTD 或实体声明。") }
         let delegate = ParserDelegate(), parser = XMLParser(data: Data(source.utf8))
         parser.shouldResolveExternalEntities = false; parser.externalEntityResolvingPolicy = .never; parser.delegate = delegate
         guard parser.parse() else { throw TextFormattingError.invalid("XML 语法无效：\(delegate.failure?.localizedDescription ?? parser.parserError?.localizedDescription ?? "无法解析")") }
-        let tokens = try tokenize(source)
+        if cancelled() { throw CancellationError() }
+        let tokens = try tokenize(source, cancelled: cancelled)
         var position = 0
         func node(_ depth: Int) throws -> Node {
+            if cancelled() { throw CancellationError() }
             guard depth <= 128, position < tokens.count else { throw TextFormattingError.invalid("XML 嵌套超过 128 层。") }
             let token = tokens[position]; position += 1
             if token.type == 0 { return .text(token.raw) }
@@ -341,31 +442,53 @@ private enum XMLSafeFormatter {
             let preserve = token.raw.range(of: #"\bxml:space\s*=\s*["']preserve["']"#, options: .regularExpression) != nil
             return .element(open: token.raw, close: close, children: children, preserve: preserve)
         }
-        func render(_ value: Node, _ depth: Int) -> String {
+        var skipped: [TextFormatting.Skip] = []
+        func render(_ value: Node, _ depth: Int, _ sourceOffset: Int) throws -> String {
+            if cancelled() { throw CancellationError() }
             guard case .element(let open, let close, let children, let preserve) = value else { return value.original }
-            if preserve { return value.original }
-            for child in children {
-                if case .text(let text) = child, !text.isEmpty && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !text.contains("\n")) { return value.original }
-                if case .raw(let raw) = child, raw.hasPrefix("<![CDATA[") { return value.original }
+            func retain(_ reason: String) -> String {
+                let original = value.original
+                skipped.append(TextFormatting.Skip(range: NSRange(location: sourceOffset, length: original.utf16.count), reason: reason))
+                return original
             }
-            let markup = children.filter { if case .text = $0 { return false }; return true }
-            guard !markup.isEmpty else { return value.original }
-            return open + markup.map { "\n" + String(repeating: " ", count: (depth + 1) * 2) + render($0, depth + 1) }.joined()
-                + "\n" + String(repeating: " ", count: depth * 2) + close
+            if preserve { return retain("XML xml:space 子树保持原样") }
+            let hasMarkup = children.contains { if case .text = $0 { return false }; return true }
+            let hasCDATA = children.contains { if case .raw(let raw) = $0 { return raw.hasPrefix("<![CDATA[") }; return false }
+            if hasCDATA { return retain("XML CDATA 所在子树保持原样") }
+            let significantText = children.contains { child in
+                if case .text(let text) = child { return !text.isEmpty && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !text.contains("\n")) }
+                return false
+            }
+            if hasMarkup && significantText { return retain("XML 混合正文与有意义空白保持原样") }
+            if !hasMarkup { return value.original }
+            var rendered: [String] = [], childOffset = sourceOffset + open.utf16.count
+            for child in children {
+                if cancelled() { throw CancellationError() }
+                if case .text = child { childOffset += child.original.utf16.count; continue }
+                rendered.append("\n" + String(repeating: " ", count: (depth + 1) * 2) + (try render(child, depth + 1, childOffset)))
+                childOffset += child.original.utf16.count
+            }
+            return open + rendered.joined() + "\n" + String(repeating: " ", count: depth * 2) + close
         }
         var roots: [Node] = []
         while position < tokens.count { roots.append(try node(0)) }
-        let output = roots.map { render($0, 0) }.joined()
+        var chunks: [String] = [], rootOffset = 0
+        for root in roots {
+            chunks.append(try render(root, 0, rootOffset)); rootOffset += root.original.utf16.count
+        }
+        let output = chunks.joined()
         guard output.utf16.count <= 4_000_000 else { throw TextFormattingError.invalid("XML 格式化输出过大。") }
-        return output
+        return (output, skipped)
     }
-    private static func tokenize(_ text: String) throws -> [Token] {
+
+    private static func tokenize(_ text: String, cancelled: () -> Bool) throws -> [Token] {
         let ns = text as NSString, units = Array(text.utf16)
         var output: [Token] = [], i = 0
         while i < units.count {
+            if cancelled() { throw CancellationError() }
             let start = i
             if units[i] != 60 {
-                while i < units.count && units[i] != 60 { i += 1 }
+                while i < units.count && units[i] != 60 { if i % 512 == 0 && cancelled() { throw CancellationError() }; i += 1 }
                 output.append(Token(raw: ns.substring(with: NSRange(location: start, length: i - start)), type: 0)); continue
             }
             let suffix = ns.substring(with: NSRange(location: i, length: min(9, ns.length - i)))
@@ -378,6 +501,7 @@ private enum XMLSafeFormatter {
             var quote: UInt16 = 0
             i += 1
             while i < units.count {
+                if i % 512 == 0 && cancelled() { throw CancellationError() }
                 let c = units[i]; i += 1
                 if quote != 0 { if c == quote { quote = 0 }; continue }
                 if c == 34 || c == 39 { quote = c; continue }

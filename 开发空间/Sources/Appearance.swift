@@ -51,37 +51,36 @@ enum ReaderThemeID: String, CaseIterable, Codable {
     var label: String {
         switch self {
         case .classic: return "经典"
-        case .coffee: return "咖色暖读"
-        case .celadon: return "青瓷古色"
-        case .seaSalt: return "海盐蓝"
-        case .mistPurple: return "烟雨紫"
-        case .inkBlue: return "墨蓝深色"
-        case .paper: return "纸白极简"
+        case .coffee: return "燕麦暖纸"
+        case .celadon: return "松烟青瓷"
+        case .seaSalt: return "雾港海盐"
+        case .mistPurple: return "暮藤烟紫"
+        case .inkBlue: return "深海微光"
+        case .paper: return "月白极简"
         }
     }
 
     var detail: String {
         switch self {
         case .classic: return "中性深灰"
-        case .coffee: return "暖纸底 · 褐橘"
-        case .celadon: return "玉色底 · 碧山绿"
-        case .seaSalt: return "湖水蓝 · 釉蓝"
-        case .mistPurple: return "烟雨白 · 紫幽兰"
-        case .inkBlue: return "深蓝黑 · 珊瑚红"
-        case .paper: return "白卡 · 深紫 / 青绿"
+        case .coffee: return "燕麦纸底 · 铜棕"
+        case .celadon: return "灰玉纸面 · 松烟绿"
+        case .seaSalt: return "冷雾灰蓝 · 钢蓝"
+        case .mistPurple: return "灰紫纸面 · 藤紫"
+        case .inkBlue: return "靛蓝墨色 · 冰蓝"
+        case .paper: return "中性纸白 · 灰绿"
         }
     }
 
+    // Keep the confirmed classic color strip; other swatches follow the catalog.
     var swatches: [UInt32] {
-        switch self {
-        case .classic: return [0x2B2D31, 0x34363B, 0x3C3C3C, 0x4F86F7, 0xE8E2D8]
-        case .coffee: return [0xEDE3D1, 0xFFF8E9, 0x3C3026, 0xA75832, 0xE8D2B6]
-        case .celadon: return [0xEDF1E9, 0xFBFCFB, 0x2E3427, 0x719847, 0xDFE8D7]
-        case .seaSalt: return [0xEAF4F7, 0xFFFFFF, 0x1B2B33, 0x1477A8, 0xCDEAF7]
-        case .mistPurple: return [0xEFF0F5, 0xFCFCFE, 0x2B2A35, 0x686F8F, 0xE4E2F2]
-        case .inkBlue: return [0xE9ECF1, 0xFBFBFC, 0x1E3B7A, 0xCA462F, 0xF1D7D3]
-        case .paper: return [0xF3F4F6, 0xFFFFFF, 0x1F2937, 0x6D5BD0, 0xEDE9FE]
-        }
+        if self == .classic { return [0x2B2D31, 0x34363B, 0x3C3C3C, 0x4F86F7, 0xE8E2D8] }
+        return swatches(dark: false)
+    }
+
+    func swatches(dark: Bool) -> [UInt32] {
+        let colors = ReaderThemeCatalog.definition(for: self, dark: dark)
+        return [colors.window, colors.editor, colors.accent, colors.text, colors.string]
     }
 
     static func stored(_ raw: String?, legacy: String? = nil) -> ReaderThemeID {
@@ -113,6 +112,7 @@ struct ReaderThemeDefinition {
     var unsaved: UInt32? = nil
     var saved: UInt32? = nil
     var panel2: UInt32? = nil
+    var accentForeground: UInt32? = nil
 }
 
 enum ReaderThemeCatalog {
@@ -134,68 +134,100 @@ enum ReaderThemeCatalog {
                                         unsaved: 0xA95A00, saved: 0x19764E)
         case .coffee:
             return dark
-                ? ReaderThemeDefinition(window: 0x1A1310, panel: 0x241A15, editor: 0x1E1612,
-                                        text: 0xEFDFD2, muted: 0xA58F7E, border: 0x3A2B23,
-                                        accent: 0xE17A84, selection: 0x4A2D31,
-                                        string: 0x9FCB9B, number: 0xD9A05B, key: 0x85B9EF, comment: 0x8C7667,
-                                        main: 0x2A1F18, hover: 0x2F231B, accentText: 0xF0A0AA,
-                                        unsaved: 0xFFC078, saved: 0x7BDEB3)
-                : ReaderThemeDefinition(window: 0xEDE3D1, panel: 0xE5D6C0, editor: 0xFFF8E9,
-                                        text: 0x3C3026, muted: 0x6A5C4D, border: 0xCDB99C,
-                                        accent: 0xA75832, selection: 0xE8D2B6,
-                                        string: 0xA64A0A, number: 0x087563, key: 0xA75832, comment: 0x5C6D59,
-                                        main: 0xE7EEF0, hover: 0xF1E4D1, accentText: 0xA75832,
-                                        unsaved: 0xA95A00, saved: 0x19764E)
+                ? ReaderThemeDefinition(window: 0x211D19, panel: 0x2B2520, editor: 0x29231E,
+                                        text: 0xEEE3D6, muted: 0xBBAA98, border: 0x8D7967,
+                                        accent: 0xD7A37C, selection: 0x554131,
+                                        string: 0xB6C992, number: 0xE6B07A, key: 0xADC4DE, comment: 0xBBAA98,
+                                        main: 0x342B23, hover: 0x44372B, accentText: 0xE1B28D,
+                                        unsaved: 0xEDBD89, saved: 0xA8D1B2, panel2: 0x382E26,
+                                        accentForeground: 0x211D19)
+                : ReaderThemeDefinition(window: 0xF3EEE7, panel: 0xE9E1D6, editor: 0xFBF7F0,
+                                        text: 0x37302A, muted: 0x695A4D, border: 0x8C7B69,
+                                        accent: 0x955C36, selection: 0xE7D9C6,
+                                        string: 0x756127, number: 0x8D4C20, key: 0x62518A, comment: 0x695A4D,
+                                        main: 0xEDE6DB, hover: 0xE5DACE, accentText: 0x844F2C,
+                                        unsaved: 0x8D4C20, saved: 0x2E6247, panel2: 0xF2EBE1,
+                                        accentForeground: 0xFFFFFF)
         case .celadon:
             return dark
-                ? ReaderThemeDefinition(window: 0x101612, panel: 0x18201B, editor: 0x141A16,
-                                        text: 0xE4EEE5, muted: 0x94A799, border: 0x2B3A31,
-                                        accent: 0x8FBF6B, selection: 0x31452F,
-                                        string: 0x9FCB9B, number: 0xD9B26A, key: 0x85B9EF, comment: 0x8C9E92)
-                : ReaderThemeDefinition(window: 0xEDF1E9, panel: 0xF6F8F4, editor: 0xFBFCFB,
-                                        text: 0x2E3427, muted: 0x647267, border: 0xDDE3D8,
-                                        accent: 0x719847, selection: 0xDFE8D7,
-                                        string: 0x5B8C43, number: 0xA96A1E, key: 0x3E7C86, comment: 0x8A968B)
+                ? ReaderThemeDefinition(window: 0x19211D, panel: 0x222D26, editor: 0x202922,
+                                        text: 0xE1EADF, muted: 0xA6BAAA, border: 0x6F9279,
+                                        accent: 0x94C3A0, selection: 0x354B3A,
+                                        string: 0xA8CD95, number: 0xE2BA83, key: 0xA8C1E4, comment: 0xA6BAAA,
+                                        main: 0x2C382F, hover: 0x344738, accentText: 0x94C3A0,
+                                        unsaved: 0xE2BA83, saved: 0x94C3A0, panel2: 0x303D33,
+                                        accentForeground: 0x19211D)
+                : ReaderThemeDefinition(window: 0xF0F3EF, panel: 0xE4EBE2, editor: 0xFAFBF7,
+                                        text: 0x29372F, muted: 0x54665A, border: 0x738673,
+                                        accent: 0x35654B, selection: 0xD5E5D6,
+                                        string: 0x3D6B43, number: 0x885A24, key: 0x425F87, comment: 0x54665A,
+                                        main: 0xE9EFE6, hover: 0xDDE7DC, accentText: 0x35654B,
+                                        unsaved: 0x885A24, saved: 0x35654B, panel2: 0xEFF3EA,
+                                        accentForeground: 0xFFFFFF)
         case .seaSalt:
             return dark
-                ? ReaderThemeDefinition(window: 0x0B1419, panel: 0x121D24, editor: 0x0F181E,
-                                        text: 0xE3EEF4, muted: 0x8FA7B2, border: 0x23343D,
-                                        accent: 0x4FB3E8, selection: 0x1E3E52,
-                                        string: 0x9FCB9B, number: 0xD9B26A, key: 0x85B9EF, comment: 0x8198A4)
-                : ReaderThemeDefinition(window: 0xEAF4F7, panel: 0xF5FAFB, editor: 0xFFFFFF,
-                                        text: 0x1B2B33, muted: 0x62757E, border: 0xD5E4E8,
-                                        accent: 0x1477A8, selection: 0xCDEAF7,
-                                        string: 0x2F7D64, number: 0xA96A1E, key: 0x1660AB, comment: 0x7C929B)
+                ? ReaderThemeDefinition(window: 0x19232C, panel: 0x22303B, editor: 0x202B35,
+                                        text: 0xDFE9EF, muted: 0xA5B8C6, border: 0x7995A9,
+                                        accent: 0x98C0DC, selection: 0x354D60,
+                                        string: 0x9CCBB4, number: 0xE1B78C, key: 0xA9C8EC, comment: 0xA5B8C6,
+                                        main: 0x2B3B47, hover: 0x304655, accentText: 0x98C0DC,
+                                        unsaved: 0xE9BD8B, saved: 0xA7D5BC, panel2: 0x304250,
+                                        accentForeground: 0x19232C)
+                : ReaderThemeDefinition(window: 0xEDF2F5, panel: 0xE0E8EE, editor: 0xF8FBFC,
+                                        text: 0x253540, muted: 0x526575, border: 0x738491,
+                                        accent: 0x386783, selection: 0xD5E5EF,
+                                        string: 0x346B56, number: 0x8C5928, key: 0x386783, comment: 0x526575,
+                                        main: 0xE6EDF2, hover: 0xDBE5EC, accentText: 0x386783,
+                                        unsaved: 0x8C5928, saved: 0x346B56, panel2: 0xEDF3F6,
+                                        accentForeground: 0xFFFFFF)
         case .mistPurple:
             return dark
-                ? ReaderThemeDefinition(window: 0x111118, panel: 0x191923, editor: 0x15151E,
-                                        text: 0xE8E7F0, muted: 0x9C9BB2, border: 0x2D2D3D,
-                                        accent: 0x9AA2D6, selection: 0x35354F,
-                                        string: 0x9FCB9B, number: 0xD9B26A, key: 0x9AB3FF, comment: 0x8D8CA3)
-                : ReaderThemeDefinition(window: 0xEFF0F5, panel: 0xF7F7FA, editor: 0xFCFCFE,
-                                        text: 0x2B2A35, muted: 0x706F86, border: 0xDEDEE6,
-                                        accent: 0x686F8F, selection: 0xE4E2F2,
-                                        string: 0x5E7F6A, number: 0xA96A1E, key: 0x5B6FA8, comment: 0x8B8AA0)
+                ? ReaderThemeDefinition(window: 0x231F29, panel: 0x2D2736, editor: 0x2A2432,
+                                        text: 0xEAE3F1, muted: 0xB9AAC8, border: 0x9C84B2,
+                                        accent: 0xC5ACDF, selection: 0x4E3E60,
+                                        string: 0xC0D2A3, number: 0xE6BA91, key: 0xD1B7EB, comment: 0xB9AAC8,
+                                        main: 0x382E43, hover: 0x453552, accentText: 0xC5ACDF,
+                                        unsaved: 0xE6BA91, saved: 0xAAD0B9, panel2: 0x3D3349,
+                                        accentForeground: 0x231F29)
+                : ReaderThemeDefinition(window: 0xF1EFF4, panel: 0xE6E0EC, editor: 0xFBF9FD,
+                                        text: 0x352F40, muted: 0x685C75, border: 0x8B7999,
+                                        accent: 0x72558D, selection: 0xE5DBEE,
+                                        string: 0x416D59, number: 0x8D5729, key: 0x72558D, comment: 0x685C75,
+                                        main: 0xEBE5F0, hover: 0xE3D9EB, accentText: 0x72558D,
+                                        unsaved: 0x825023, saved: 0x36624E, panel2: 0xF1ECF5,
+                                        accentForeground: 0xFFFFFF)
         case .inkBlue:
             return dark
-                ? ReaderThemeDefinition(window: 0x13151B, panel: 0x1C1F26, editor: 0x101114,
-                                        text: 0xECE9E9, muted: 0x9AA0AD, border: 0x2B2F3A,
-                                        accent: 0xCA462F, selection: 0x642920,
-                                        string: 0x9FCB9B, number: 0xD9B26A, key: 0x85B9EF, comment: 0x8D93A0)
-                : ReaderThemeDefinition(window: 0xE9ECF1, panel: 0xF4F5F8, editor: 0xFBFBFC,
-                                        text: 0x1E3B7A, muted: 0x626E87, border: 0xD8DEE8,
-                                        accent: 0xCA462F, selection: 0xF1D7D3,
-                                        string: 0x5E7F6A, number: 0xA96A1E, key: 0x2A5FA8, comment: 0x8A93A6)
+                ? ReaderThemeDefinition(window: 0x141E30, panel: 0x1D2A41, editor: 0x1A263B,
+                                        text: 0xE0E8F5, muted: 0xA6B6D0, border: 0x7892B5,
+                                        accent: 0xA6C2F1, selection: 0x344D73,
+                                        string: 0xA3CCB2, number: 0xE2BB87, key: 0xA6C2F1, comment: 0xA6B6D0,
+                                        main: 0x263650, hover: 0x304563, accentText: 0xA6C2F1,
+                                        unsaved: 0xE2BB87, saved: 0xA3CCB2, panel2: 0x2B3C58,
+                                        accentForeground: 0x141E30)
+                : ReaderThemeDefinition(window: 0xEEF2F7, panel: 0xE0E7F0, editor: 0xF8FAFE,
+                                        text: 0x25334B, muted: 0x52627B, border: 0x74859E,
+                                        accent: 0x375D9B, selection: 0xD9E4F5,
+                                        string: 0x356B54, number: 0x875825, key: 0x375D9B, comment: 0x52627B,
+                                        main: 0xE6ECF5, hover: 0xD4DFEE, accentText: 0x375D9B,
+                                        unsaved: 0x875825, saved: 0x356B54, panel2: 0xEDF2FA,
+                                        accentForeground: 0xFFFFFF)
         case .paper:
             return dark
-                ? ReaderThemeDefinition(window: 0x111318, panel: 0x171A21, editor: 0x14171D,
-                                        text: 0xE7EAF0, muted: 0x9AA1AD, border: 0x2A2F38,
-                                        accent: 0x9B8BFF, selection: 0x322B5A,
-                                        string: 0x4FD1C5, number: 0xE3A15A, key: 0xB3A6FF, comment: 0x8A919C)
-                : ReaderThemeDefinition(window: 0xF3F4F6, panel: 0xFFFFFF, editor: 0xFFFFFF,
-                                        text: 0x1F2937, muted: 0x6B7280, border: 0xE5E7EB,
-                                        accent: 0x6D5BD0, selection: 0xEDE9FE,
-                                        string: 0x0F9F8F, number: 0xB45309, key: 0x6D5BD0, comment: 0x9CA3AF)
+                ? ReaderThemeDefinition(window: 0x202321, panel: 0x2B302D, editor: 0x272C29,
+                                        text: 0xE7ECE8, muted: 0xB3BEB6, border: 0x899F91,
+                                        accent: 0xAEC7B7, selection: 0x3E5045,
+                                        string: 0xB3D3BF, number: 0xDDC198, key: 0xC6BDD9, comment: 0xB3BEB6,
+                                        main: 0x343C37, hover: 0x3E4B42, accentText: 0xAEC7B7,
+                                        unsaved: 0xDDC198, saved: 0xB3D3BF, panel2: 0x39433D,
+                                        accentForeground: 0x202321)
+                : ReaderThemeDefinition(window: 0xF2F3F2, panel: 0xE6E9E7, editor: 0xFCFDFC,
+                                        text: 0x2E3532, muted: 0x59655F, border: 0x77877C,
+                                        accent: 0x4D6659, selection: 0xDFE7E1,
+                                        string: 0x3A6B57, number: 0x865B30, key: 0x635B86, comment: 0x59655F,
+                                        main: 0xEBEFEC, hover: 0xDCE3DE, accentText: 0x4D6659,
+                                        unsaved: 0x865B30, saved: 0x3A6B57, panel2: 0xF2F5F2,
+                                        accentForeground: 0xFFFFFF)
         }
     }
 }
@@ -229,6 +261,7 @@ struct ReaderTheme {
     var unsaved: NSColor { NSColor(hex: definition.unsaved ?? (dark ? 0xFFC078 : 0xA95A00)) }
     var saved: NSColor { NSColor(hex: definition.saved ?? (dark ? 0x7BDEB3 : 0x19764E)) }
     var accentForeground: NSColor {
+        if let foreground = definition.accentForeground { return NSColor(hex: foreground) }
         let light = NSColor(hex: 0xFFFFFF), dark = NSColor(hex: 0x11141A)
         return light.readerContrastRatio(with: accent) >= dark.readerContrastRatio(with: accent) ? light : dark
     }

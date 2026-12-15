@@ -18,6 +18,7 @@ struct RichReadingTests {
         let table = tableBlocks(reading.attributedText)
         expect(table.count == 4, "Short delimiters and code pipes form a real two-column table")
         expect(table["0,0"]?.table === table["1,1"]?.table, "Cells share their native table")
+        try narrowTableLayout()
         let source = md as NSString
         let marker = source.range(of: "![中文图片]")
         let originalBlock = reading.displayRange(forSourceOffset: marker.location)
@@ -127,6 +128,51 @@ struct RichReadingTests {
             if let style = value as? NSParagraphStyle { for case let block as NSTextTableBlock in style.textBlocks { result["\(block.startingRow),\(block.startingColumn)"] = block } }
         }
         return result
+    }
+    static func narrowTableLayout() throws {
+        let sample = """
+        | 纹理资源 | 尺寸建议 | 内容分区（UV Atlas） | 显存估算（含 Mipmap） |
+        | :--- | :--- | :--- | ---: |
+        | `world-albedo-atlas.png` | 2048 × 2048（降级 1024²） | 路面沥青、建筑砖石、沙漠风纹岩石、赛车贴花与轮胎纹 | ~21.3 MiB（1024² ~5.3 MiB） |
+        | `foliage-cutout-atlas.png` | 1024 × 1024 | 棕榈羽叶、阔叶树丛、路边野草簇、3D 飘落花瓣与雾团 | ~5.3 MiB |
+
+        | 决策项 | 选项 A（本方案推荐） | 选项 B | 影响范围 |
+        | :--- | :--- | :--- | :--- |
+        | **1. 美术风格定位** | **暖光绘本电影风（Stylized Scenic）**：保留高饱和色调与小熊车可爱造型，环境贴图带手绘笔触感与浓厚氛围光影 | **写实照片风**：尝试真实砖块/柏油摄影材质，可能与卡通小熊产生视觉割裂 | Blender 贴图绘制风格与色调参数 |
+        | **2. 4K 分辨率策略** | HUD 原生 4K + 3D 场景默认 1440p 离屏锐化上采样 | 强制全程 3840 × 2160 原生光栅化，必须砍掉 Bloom 与植被覆盖率 | FBO 分辨率与实机帧率达标率 |
+        """
+        let palette = EditorPalette(background: .black, foreground: .white, muted: .gray,
+                                    accent: .systemBlue, string: .systemGreen, number: .systemOrange,
+                                    comment: .systemGray, key: .systemPurple)
+        let document = ReadingDocument.build(text: sample, kind: .markdown, palette: palette,
+            fontSize: 14, readingFontName: "system", lineSpacing: 4, paragraphSpacing: 8)
+        for width in [420.0, 520.0, 640.0, 780.0] {
+            let view = NSTextView(frame: NSRect(x: 0, y: 0, width: width, height: 900))
+            view.textStorage?.setAttributedString(document.attributedText)
+            view.textContainer?.containerSize = NSSize(width: width, height: CGFloat.greatestFiniteMagnitude)
+            view.textContainer?.widthTracksTextView = true
+            view.isVerticallyResizable = true
+            let manager = view.layoutManager!, container = view.textContainer!
+            manager.ensureLayout(for: container)
+            var tables: [NSTextTable: [Int: (minY: CGFloat, maxY: CGFloat, maxX: CGFloat)]] = [:]
+            document.attributedText.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: document.attributedText.length)) { value, range, _ in
+                guard let style = value as? NSParagraphStyle,
+                      let cell = style.textBlocks.compactMap({ $0 as? NSTextTableBlock }).first else { return }
+                let glyphs = manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+                let rect = manager.boundingRect(forGlyphRange: glyphs, in: container)
+                var rows = tables[cell.table, default: [:]]
+                let previous = rows[cell.startingRow] ?? (rect.minY, rect.maxY, rect.maxX)
+                rows[cell.startingRow] = (min(previous.minY, rect.minY), max(previous.maxY, rect.maxY), max(previous.maxX, rect.maxX))
+                tables[cell.table] = rows
+            }
+            expect(tables.count == 2, "Both four-column Markdown tables render at \(Int(width))pt")
+            for rows in tables.values {
+                expect(rows.values.allSatisfy { $0.maxX <= width + 1 }, "Table columns stay within the \(Int(width))pt reading viewport")
+                if let header = rows[0] {
+                    expect(header.maxY - header.minY <= 96, "Table header does not acquire an oversized blank row at \(Int(width))pt")
+                } else { fatalError("Native table header row is missing") }
+            }
+        }
     }
     static func wait(_ ready: () -> Bool) throws {
         let deadline = Date(timeIntervalSinceNow: 12)

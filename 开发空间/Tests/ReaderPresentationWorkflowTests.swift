@@ -492,7 +492,7 @@ struct ReaderPresentationWorkflowTests {
         let preview = try preview(reader)
         let displayed = preview.string, anchor = reader.sourceAnchorForTests
         reader.validateDocument(nil) // status refresh must not re-enable editing.
-        let formattingButtons = views(reader.window?.contentView).compactMap { $0 as? NSButton }.filter { $0.title == "格式化" || $0.title.replacingOccurrences(of: " ", with: "") == "整理TXT" }
+        let formattingButtons = views(reader.window?.contentView).compactMap { $0 as? NSButton }.filter { $0.accessibilityIdentifier() == "ReaderFormat" }
         try expect(!formattingButtons.isEmpty && formattingButtons.allSatisfy { $0.isHiddenOrHasHiddenAncestor && !$0.isEnabled }, "preview hides and disables format/organize controls after status refresh: " + context)
         let command = NSMenuItem(title: "格式化 / 整理文本", action: #selector(ReaderWindow.formatDocument(_:)), keyEquivalent: "")
         try expect(!reader.validateMenuItem(command), "generic format menu is unavailable while previewing: " + context)

@@ -42,7 +42,9 @@ struct FormattingParityTests {
         expect(md.contains("# 标题"), "Independent Markdown heading normalized")
         expect(md.contains("title:  x  ") && md.contains("#   literal  \n\n\nraw  "), "Frontmatter and fences byte content preserved")
         expect(md.contains("正文  \nnext"), "Markdown hard line break preserved")
-        expect(md.contains("| a | b |\n| --- | --- |\n| 1 | 2 |"), "Markdown table preserved")
+        let tableBefore = MarkdownTableEditing.table(in: codeMD, at: (codeMD as NSString).range(of: "| a | b |").location)
+        let tableAfter = MarkdownTableEditing.table(in: md, at: (md as NSString).range(of: "| a").location)
+        expect(tableBefore?.rows == tableAfter?.rows, "Markdown table cell content and alignment preserved")
         let continued = "-   first\n    continuation\n\n-   next\n"
         try expect(try TextFormatting.format(continued, kind: "markdown").hasPrefix("-   first\n    continuation"), "List continuation indentation not changed")
         let htmlMD = "<pre>\n#   literal\n\n\n</pre>"
@@ -60,6 +62,9 @@ struct FormattingParityTests {
         expectThrows("XML rejects internal entities") { _ = try TextFormatting.format("<!DOCTYPE x [<!ENTITY z \"hello\">]><x>&z;</x>", kind: "xml") }
         expectThrows("XML rejects malformed nesting") { _ = try TextFormatting.format("<x><y></x>", kind: "xml") }
         expectThrows("XML depth bounded") { _ = try TextFormatting.format(String(repeating: "<x>", count: 140) + String(repeating: "</x>", count: 140), kind: "xml") }
+
+        try qualityCases()
+        if CommandLine.arguments.count > 1 { try privateFixture(URL(fileURLWithPath: CommandLine.arguments[1])) }
 
         let tree = try JSONStructureNode.parse("{\"same\":\(huge),\"same\":1.200E+009,\"😀\":{\"escaped\\nkey\":[\"x\",false,null]}}", allowComments: false)
         expect(tree.kind == .object && tree.children.count == 3, "JSON tree retains duplicate object fields")
@@ -113,6 +118,140 @@ struct FormattingParityTests {
             expect(result.contains { $0.line == 1 && !$0.saved }, "Inserted leading line remains marked after another deletion")
         }
         print("FormattingParityTests: \(checks) checks passed")
+    }
+    private static func qualityCases() throws {
+        let html = "#   Before\n\n<div class=\"note\">HTML  原样</div>\n\n##   After\n\n-   First\n-    Second\n"
+        let htmlExpected = "# Before\n\n<div class=\"note\">HTML  原样</div>\n\n## After\n\n- First\n- Second\n"
+        try expect(try TextFormatting.format(html, kind: "markdown") == htmlExpected, "HTML protects only its own block and remaining Markdown improves")
+        let svg = "<svg viewBox=\"0 0 10 10\" data-note=\"</svg>\">\n<!-- </svg> fake -->\n<text><![CDATA[</svg>]]></text>\n<svg><path d=\"M 0 0 L 1 1\"/></svg>\n</svg>"
+        let svgDocument = "#   Diagram\n\n" + svg + "\n\n##   Tail\n"
+        let svgResult = try TextFormatting.analyze(svgDocument, kind: "markdown")
+        expect(svgResult.text.contains(svg) && svgResult.text.hasPrefix("# Diagram") && svgResult.text.hasSuffix("## Tail\n"), "Nested SVG including quoted close tags comments CDATA remains byte identical")
+        expect(svgResult.skipped.contains { $0.reason.contains("SVG") }, "Protected SVG reports its reason")
+        try expect(try TextFormatting.format(svgResult.text, kind: "markdown") == svgResult.text, "SVG-containing Markdown is idempotent")
+        let autolink = "<https://example.test/a>\n\n#   Title\n"
+        try expect(try TextFormatting.format(autolink, kind: "markdown").hasSuffix("# Title\n"), "Autolink is not an unclosed HTML root")
+        let nested = "-   Parent\n    -   [ ]   Child\n    -  Next\n\n-   Continued\n    keep  continuation  \n\n    ```md\n    #   code  \n    ```\n"
+        let nestedResult = try TextFormatting.format(nested, kind: "markdown")
+        expect(nestedResult.contains("-   Parent\n    - [ ] Child\n    - Next"), "Nested leaf lists and task spacing normalize without moving ancestor content columns")
+        expect(nestedResult.contains("-   Continued\n    keep  continuation  ") && nestedResult.contains("    #   code  "), "List continuations and fenced source remain unchanged")
+        try expect(try TextFormatting.format(nestedResult, kind: "markdown") == nestedResult, "Nested list formatting is stable")
+        let listCode = "- parent\n\n      -   literal\n      1.   code  \n      [ ]   content\n\n#   Outside\n"
+        let listCodeResult = try TextFormatting.analyze(listCode, kind: "markdown")
+        expect(listCodeResult.text == listCode.replacingOccurrences(of: "#   Outside", with: "# Outside"), "List-relative indented code with list-looking markers stays byte identical")
+        expect(listCodeResult.skipped.contains { $0.reason.contains("缩进代码") }, "List-relative code protection reports a reason")
+        try expect(try TextFormatting.format(listCodeResult.text, kind: "markdown") == listCodeResult.text, "List-relative code protection is idempotent")
+        for math in ["$$\n#   literal\n-   raw\n$$", "\\[\n#   literal\n-   raw\n\\]", "$$ #   one-line $$", "\\[ -   one-line \\]"] {
+            let source = "#   Before\n\n" + math + "\n\n##   After\n"
+            let mathResult = try TextFormatting.analyze(source, kind: "markdown")
+            expect(mathResult.text == "# Before\n\n" + math + "\n\n## After\n", "Explicit math fences preserve literal content while surrounding Markdown improves")
+            expect(mathResult.skipped.contains { $0.reason.contains("数学") }, "Math protection reports its reason")
+        }
+        for opening in ["$$", "\\["] {
+            let unclosedMath = "#   Before\n\n" + opening + "\n#   keep\n-   literal\n"
+            try expect(try TextFormatting.format(unclosedMath, kind: "markdown") == "# Before\n\n" + opening + "\n#   keep\n-   literal\n", "Unclosed math fences retain all remaining source")
+        }
+        let simpleTable = "| a | longer |\n| --- | --- |\n| xx | z |"
+        let expectedTable = "| a   | longer |\n| --- | ------ |\n| xx  | z      |"
+        try expect(try TextFormatting.format(simpleTable, kind: "markdown") == expectedTable, "Simple table has exact expected source alignment")
+        let richTable = "| 名称 | 值 |\n| :--- | ---: |\n| 中文 | `a|b` |\n| e\\|f | 👨‍👩‍👧‍👦 |"
+        let richResult = try TextFormatting.format(richTable, kind: "markdown")
+        expect(MarkdownTableEditing.table(in: richTable, at: 0)?.rows == MarkdownTableEditing.table(in: richResult, at: 0)?.rows, "Chinese emoji code-pipes escaped pipes and alignment survive table formatting")
+        try expect(try TextFormatting.format(richResult, kind: "markdown") == richResult, "Unicode table formatting is idempotent")
+        let largeTable = "| \(String(repeating: "长", count: 130)) | value |\n| --- | --- |"
+        let largeTableResult = try TextFormatting.analyze(largeTable, kind: "markdown")
+        expect(largeTableResult.text == largeTable && !largeTableResult.skipped.isEmpty, "Unreliably wide table is preserved with reason")
+        for protected in ["第一行  \n第二行\\\n", "#不是标题\n", "[^note]:  keep  note\n", "[ref]: https://example.test \"two  spaces\"\n", "> quote  \n> next\n", "```mermaid\nflowchart LR\n A-->B\n```\n"] {
+            try expect(try TextFormatting.format(protected, kind: "markdown") == protected, "Markdown protection retains source: " + String(protected.prefix(20)))
+        }
+        var plainOptions = TextFormatting.Options()
+        plainOptions.trimTrailingWhitespace = false; plainOptions.collapseBlankLines = false; plainOptions.expandLeadingTabs = false
+        let rawTXT = "\tAlpha  \n\n\n  Beta\t"
+        try expect(try TextFormatting.format(rawTXT, kind: "plain", options: plainOptions) == rawTXT, "All disabled TXT rules preserve original content")
+        var article = TextFormatting.Options(); article.joinWrappedLines = true
+        let wrapped = "这是一段复制后被截断的\n中文正文。\n\nhello\nworld.\n\nword-\npart\n\n第十二章 标题\n标题后的正文\n\n- Item\n  continuation\n\nname  age\nAlice  20\n"
+        let unwrapped = try TextFormatting.format(wrapped, kind: "plain", options: article)
+        expect(unwrapped.contains("这是一段复制后被截断的中文正文。") && unwrapped.contains("hello world.") && unwrapped.contains("word-part"), "Opt-in wrapped-line joining obeys CJK Latin and preserved-hyphen boundaries")
+        expect(unwrapped.contains("第十二章 标题\n标题后的正文") && unwrapped.contains("- Item\n  continuation") && unwrapped.contains("name  age\nAlice  20"), "Joining never crosses chapter list indent or column boundaries")
+        article.indentParagraphs = true
+        let indented = try TextFormatting.format("第一段\n\n第二段\n", kind: "txt", options: article)
+        expect(indented == "　　第一段\n\n　　第二段\n", "Paragraph indent uses two full-width spaces")
+        try expect(try TextFormatting.format(indented, kind: "txt", options: article) == indented, "Article rules are idempotent")
+        var jsonOptions = TextFormatting.Options(); jsonOptions.indentWidth = 4; jsonOptions.compactArrays = true
+        let customJSON = "{\"a\":[1,2,3],\"same\":900719925474099312345,\"same\":-0.000E+02,\"s\":\"\\u4F60\"}\n"
+        let customResult = try TextFormatting.format(customJSON, kind: "json", options: jsonOptions)
+        expect(customResult.contains("\n    \"a\": [1, 2, 3],") && customResult.hasSuffix("\n"), "JSON options provide four-space indentation compact arrays and preserve final newline")
+        expect(customResult.contains("900719925474099312345") && customResult.contains("-0.000E+02") && customResult.contains("\\u4F60") && customResult.components(separatedBy: "\"same\"").count == 3, "Configured JSON retains every original value spelling and duplicate key")
+        try expect(try TextFormatting.format(customResult, kind: "json", options: jsonOptions) == customResult, "Configured JSON is idempotent")
+        jsonOptions.appendFinalNewline = true
+        try expect(try TextFormatting.format("{}", kind: "json", options: jsonOptions) == "{}\n", "Final newline can be explicitly added")
+        let associated = "{\n\"a\":1, // a trailing\n// b leading\n\"b\":2 /* b trailing */\n}"
+        let associatedResult = try TextFormatting.format(associated, kind: "jsonc")
+        expect(associatedResult.contains("\"a\": 1, // a trailing\n") && associatedResult.contains("// b leading\n  \"b\": 2 /* b trailing */"), "JSONC trailing and leading comments retain original association")
+        for fixture in ["{\"a\":}\n", "[01]", "/* open", String(repeating: "[", count: 130) + "0" + String(repeating: "]", count: 130)] {
+            let diagnostic = TextFeatures.diagnostic(fixture, kind: .jsonc)
+            do { _ = try TextFormatting.format(fixture, kind: "jsonc"); fatalError("invalid fixture accepted") }
+            catch { expect(error.localizedDescription == diagnostic, "Formatting and diagnostics share the same parser error") }
+        }
+        for (fixture, kind) in [(html, "markdown"), (customJSON, "json"), ("é  \n😀e\u{301}  \r\n", "plain"), ("a\n\n\nb\n", "plain"), ("a\n", "plain"), ("\n\n", "plain")] {
+            let result = try TextFormatting.analyze(fixture, kind: kind)
+            let rebuilt = NSMutableString(string: fixture)
+            for edit in result.edits.reversed() { rebuilt.replaceCharacters(in: edit.range, with: edit.replacement) }
+            expect((rebuilt as String).utf8.elementsEqual(result.text.utf8), "Complete UTF16 edits exactly rebuild output including CRLF emoji and combining marks")
+            expect(result.changedCount == result.edits.count, "Change count is the number of nonoverlapping edits")
+        }
+        for kind in ["plain", "markdown", "json", "jsonc", "xml", "python"] {
+            var polls = 0
+            let input = kind == "json" || kind == "jsonc" ? "[" + Array(repeating: "1", count: 20_000).joined(separator: ",") + "]" : kind == "xml" ? "<root>" + String(repeating: "<x/>", count: 10_000) + "</root>" : String(repeating: "line  \n", count: 10_000)
+            do { _ = try TextFormatting.analyze(input, kind: kind, cancelled: { polls += 1; return polls > 8 }); fatalError("cancellation ignored for " + kind) }
+            catch is CancellationError { expect(polls <= 10, "Cancellation is polled during " + kind + " processing") }
+        }
+        for kind in ["plain", "markdown", "xml", "python"] {
+            var ending = TextFormatting.Options(); ending.appendFinalNewline = true
+            let source = kind == "xml" ? "<root/>" : "正文"
+            try expect(try TextFormatting.format(source, kind: kind, options: ending) == source + "\n", "Append final newline applies to " + kind)
+            try expect(try TextFormatting.format(source + "\n", kind: kind).hasSuffix("\n"), "Default options preserve the final newline for " + kind)
+        }
+        try expect(try TextFormatting.analyze("<root/>", kind: "xml").skipped.isEmpty, "Unchanged simple XML is not falsely reported as protected")
+        let mixed = try TextFormatting.analyze("<p>Hello <b>bold</b> world</p>", kind: "xml")
+        expect(mixed.skipped.count == 1 && mixed.skipped[0].reason.contains("混合"), "Mixed XML reports the actual protected subtree")
+        let cdata = try TextFormatting.analyze("<r><a/><p><![CDATA[  keep  ]]></p></r>", kind: "xml")
+        expect(cdata.skipped.count == 1 && cdata.skipped[0].range.location == 7 && cdata.skipped[0].reason.contains("CDATA"), "XML protected ranges refer to the original nested source")
+        // A broad rewrite exercises bounded-diff fallback without losing output.
+        let many = String(repeating: "  line  \n", count: 55_000)
+        let started = ProcessInfo.processInfo.systemUptime
+        let manyResult = try TextFormatting.analyze(many, kind: "plain")
+        expect(manyResult.text == String(repeating: "  line\n", count: 55_000), "Large formatting produces complete output")
+        expect(ProcessInfo.processInfo.systemUptime - started < 8, "Near-limit repeated-line work is bounded")
+    }
+    /// Optional real document remains local and read-only; no fixture content or
+    /// source path is copied into test output or repository artifacts.
+    private static func privateFixture(_ url: URL) throws {
+        _ = NSApplication.shared
+        let bytes = try Data(contentsOf: url)
+        let text = String(decoding: bytes, as: UTF8.self).replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        let result = try TextFormatting.analyze(text, kind: "markdown")
+        let protectedSVG = result.skipped.filter { $0.reason.contains("SVG") && (text as NSString).substring(with: $0.range).contains("<svg") }
+        expect(!protectedSVG.isEmpty, "Local real-document SVG protection is recognized")
+        for skip in protectedSVG {
+            let original = (text as NSString).substring(with: skip.range)
+            expect(result.text.contains(original), "Local real-document SVG source remains identical after LF normalization")
+        }
+        let palette = EditorPalette(background: .white, foreground: .black, muted: .gray,
+            accent: .systemBlue, string: .systemGreen, number: .systemOrange, comment: .gray, key: .systemPurple)
+        let original = TextFeatures.markdownPreview(text, palette: palette, fontSize: 16)
+        let formatted = TextFeatures.markdownPreview(result.text, palette: palette, fontSize: 16)
+        func imageSizes(_ value: NSAttributedString) -> [NSSize] {
+            var sizes: [NSSize] = []
+            value.enumerateAttribute(.attachment, in: NSRange(location: 0, length: value.length)) { attachment, _, _ in
+                if let attachment = attachment as? NSTextAttachment, let image = attachment.image { sizes.append(image.size) }
+            }
+            return sizes
+        }
+        let beforeImages = imageSizes(original), afterImages = imageSizes(formatted)
+        expect(!beforeImages.isEmpty && beforeImages == afterImages, "Local real-document graphics render at unchanged dimensions")
+        try expect(try TextFormatting.format(result.text, kind: "markdown") == result.text, "Local real-document formatting is idempotent")
+        try expect(try Data(contentsOf: url) == bytes, "Local real-document disk bytes remain untouched")
     }
     private static func expect(_ condition: @autoclosure () throws -> Bool, _ detail: String) rethrows {
         guard try condition() else { fatalError(detail) }; checks += 1

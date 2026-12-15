@@ -2,7 +2,7 @@ import AppKit
 
 /// A persistent metadata browser. Merely selecting, filtering, or pinning rows
 /// never activates a document or changes the last-reading selection.
-final class ReadingLibraryWindow: NSWindowController, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
+final class ReadingLibraryWindow: NSWindowController, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate, NSWindowDelegate {
     var onOpenItem: ((ReadingListItem) -> Void)?
     var onOpenPath: ((String) -> Void)?
     var onOpenFile: (() -> Void)?
@@ -14,6 +14,9 @@ final class ReadingLibraryWindow: NSWindowController, NSTableViewDataSource, NST
     var onRetrySave: (() -> Void)?
     private let root = ColorView()
     private let rail = ReaderNavigationRail()
+    private let defaults: UserDefaults
+    private var railWidth: NSLayoutConstraint!
+    private var navigationToggle: ActionButton!
     private let search = NSSearchField()
     private let scopeControl = NSSegmentedControl(labels: ["最近阅读", "已固定", "工作区"], trackingMode: .selectOne, target: nil, action: nil)
     private let typeControl = NSPopUpButton()
@@ -46,7 +49,8 @@ final class ReadingLibraryWindow: NSWindowController, NSTableViewDataSource, NST
     var selectedType: String { typeControl.selectedItem?.representedObject as? String ?? "all" }
     private var stateKey: String { scope + "|" + selectedType + "|" + query }
 
-    init() {
+    init(defaults: UserDefaults? = nil) {
+        self.defaults = defaults ?? ReaderDefaults.make()
         let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
         let visibleFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let available = NSWindow.contentRect(forFrameRect: visibleFrame, styleMask: style).size
@@ -55,6 +59,7 @@ final class ReadingLibraryWindow: NSWindowController, NSTableViewDataSource, NST
         window.contentMinSize = NSSize(width: min(860, available.width), height: min(520, available.height))
         window.isReleasedWhenClosed = false
         super.init(window: window)
+        window.delegate = self
         window.commandAction = { [weak self] in self?.onNavigate?("quick") }
         buildInterface(); window.center()
         var frame = window.frame
@@ -62,14 +67,31 @@ final class ReadingLibraryWindow: NSWindowController, NSTableViewDataSource, NST
         frame.origin.x = min(max(frame.origin.x, visibleFrame.minX), visibleFrame.maxX - frame.width)
         frame.origin.y = min(max(frame.origin.y, visibleFrame.minY), visibleFrame.maxY - frame.height)
         window.setFrame(frame, display: false)
+        NotificationCenter.default.addObserver(self, selector: #selector(navigationVisibilityChanged), name: ReaderDefaults.navigationVisibilityDidChange, object: nil)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:)") }
+    deinit { NotificationCenter.default.removeObserver(self) }
 
     func apply(snapshot: ReadingHomeSnapshot) {
         rememberPosition(); self.snapshot = snapshot
         reloadRows(); applyTheme()
     }
-    override func showWindow(_ sender: Any?) { super.showWindow(sender); window?.makeKeyAndOrderFront(nil) }
+    override func showWindow(_ sender: Any?) { updateNavigationLayout(); super.showWindow(sender); window?.makeKeyAndOrderFront(nil) }
+    @objc private func navigationVisibilityChanged() { updateNavigationLayout() }
+    func windowDidResize(_ notification: Notification) { updateNavigationLayout() }
+    private func setNavigationVisible(_ visible: Bool) { ReaderDefaults.setNavigationVisible(visible, in: defaults) }
+    private func updateNavigationLayout() {
+        guard railWidth != nil else { return }
+        let visible = ReaderDefaults.navigationVisible(in: defaults)
+        if !visible, let responder = window?.firstResponder as? NSView, responder.isDescendant(of: rail) {
+            window?.makeFirstResponder(search)
+        }
+        let compact = root.bounds.width < 1100
+        rail.isHidden = !visible; railWidth.constant = visible ? (compact ? 60 : 148) : 0
+        rail.update(currentTitle: snapshot.currentTitle, selected: "files", compact: compact)
+        navigationToggle.setAccessibilityLabel(visible ? "收起页面导航" : "显示页面导航")
+        navigationToggle.toolTip = visible ? "收起页面导航" : "显示页面导航"
+    }
     func setQuery(_ value: String) { rememberPosition(); search.stringValue = value; reloadRows() }
     func selectScope(_ value: String) {
         guard let index = ["recent", "pinned", "workspace"].firstIndex(of: value) else { return }
@@ -112,7 +134,13 @@ final class ReadingLibraryWindow: NSWindowController, NSTableViewDataSource, NST
     private func buildInterface() {
         window?.contentView = root
         add(rail, to: root); rail.onAction = { [weak self] in self?.onNavigate?($0) }
+        rail.onClose = { [weak self] in self?.setNavigationVisible(false) }
         let header = NSStackView(); header.orientation = .horizontal; header.alignment = .centerY; header.spacing = 12; add(header, to: root)
+        navigationToggle = action("", symbol: "sidebar.leading", id: "LibraryNavigationToggle") { [weak self] in
+            guard let self else { return }; self.setNavigationVisible(!ReaderDefaults.navigationVisible(in: self.defaults))
+        }
+        navigationToggle.widthAnchor.constraint(equalToConstant: 32).isActive = true
+        header.addArrangedSubview(navigationToggle)
         heading.font = .systemFont(ofSize: 23, weight: .semibold); header.addArrangedSubview(heading)
         let gap = NSView(); gap.setContentHuggingPriority(.init(1), for: .horizontal); header.addArrangedSubview(gap)
         header.addArrangedSubview(action("选择工作区", symbol: "folder.badge.plus", id: "LibraryChooseWorkspace") { [weak self] in self?.onChooseWorkspace?() })
@@ -147,8 +175,9 @@ final class ReadingLibraryWindow: NSWindowController, NSTableViewDataSource, NST
         let spacer = NSView(); spacer.setContentHuggingPriority(.init(1), for: .horizontal); actions.addArrangedSubview(spacer)
         actions.addArrangedSubview(action("刷新", symbol: "arrow.clockwise", id: "LibraryRefresh") { [weak self] in self?.refreshWorkspace() })
         status.font = .systemFont(ofSize: 11); status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal); status.maximumNumberOfLines = 2; status.lineBreakMode = .byTruncatingTail; identify(status, "LibraryStatus"); add(status, to: root)
+        railWidth = rail.widthAnchor.constraint(equalToConstant: 148)
         NSLayoutConstraint.activate([
-            rail.leadingAnchor.constraint(equalTo: root.leadingAnchor), rail.topAnchor.constraint(equalTo: root.topAnchor), rail.bottomAnchor.constraint(equalTo: root.bottomAnchor), rail.widthAnchor.constraint(equalToConstant: 148),
+            rail.leadingAnchor.constraint(equalTo: root.leadingAnchor), rail.topAnchor.constraint(equalTo: root.topAnchor), rail.bottomAnchor.constraint(equalTo: root.bottomAnchor), railWidth,
             header.topAnchor.constraint(equalTo: root.topAnchor, constant: 22), header.leadingAnchor.constraint(equalTo: rail.trailingAnchor, constant: 28), header.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -28), header.heightAnchor.constraint(equalToConstant: 40),
             filters.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 22), filters.leadingAnchor.constraint(equalTo: header.leadingAnchor), filters.trailingAnchor.constraint(equalTo: header.trailingAnchor), filters.heightAnchor.constraint(equalToConstant: 30),
             workspaceLabel.topAnchor.constraint(equalTo: filters.bottomAnchor, constant: 12), workspaceLabel.leadingAnchor.constraint(equalTo: filters.leadingAnchor), workspaceLabel.trailingAnchor.constraint(equalTo: filters.trailingAnchor), workspaceLabel.heightAnchor.constraint(equalToConstant: 18),
@@ -230,7 +259,7 @@ final class ReadingLibraryWindow: NSWindowController, NSTableViewDataSource, NST
         table.backgroundColor = theme.editor; table.gridColor = theme.border
         for button in buttons { button.fill = theme.panel; button.ink = theme.text; button.hoverFill = theme.hover; button.borderColor = theme.border; button.cornerRadius = 7 }
         openButton?.fill = theme.accent; openButton?.ink = theme.accentForeground
-        rail.apply(theme: theme); rail.update(currentTitle: snapshot.currentTitle, selected: "files", compact: false)
+        rail.apply(theme: theme); updateNavigationLayout()
     }
     private func action(_ title: String, symbol: String? = nil, id: String, _ handler: @escaping () -> Void) -> ActionButton { let button = ActionButton(title, symbol: symbol, action: handler); button.font = .systemFont(ofSize: 12); identify(button, id); buttons.append(button); return button }
     private func add(_ view: NSView, to parent: NSView) { view.translatesAutoresizingMaskIntoConstraints = false; parent.addSubview(view) }

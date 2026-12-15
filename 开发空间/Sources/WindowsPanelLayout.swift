@@ -8,7 +8,7 @@ final class WindowsFlowToolbar: NSView {
         addSubview(view); arrangedSubviews.append(view)
     }
     @discardableResult func arrange(width: CGFloat) -> CGFloat {
-        let height: CGFloat = 26, gap: CGFloat = 8
+        let minimumHeight: CGFloat = 26, gap: CGFloat = 8
         var rows: [[(NSView, CGFloat)]] = [[]]
         var used: CGFloat = 0
         let hints = arrangedSubviews.filter { $0 is NSTextField && !$0.isHidden }
@@ -20,13 +20,22 @@ final class WindowsFlowToolbar: NSView {
         }
         var y: CGFloat = 0
         for row in rows {
+            let height = row.map { entry -> CGFloat in
+                let intrinsic = entry.0.intrinsicContentSize.height
+                return max(minimumHeight, intrinsic > 0 ? intrinsic : entry.0.fittingSize.height)
+            }.max() ?? minimumHeight
             let total = row.reduce(CGFloat(0)) { $0 + $1.1 } + CGFloat(max(0, row.count - 1)) * gap
             // Structured/plain documents have no presentation hint; keep their
             // actions at the leading edge instead of leaving a large empty
             // blue toolbar region on every launch. Markdown keeps the hint on
             // the leading side and actions on the trailing side.
             var x = hints.isEmpty ? 0 : max(0, width - total)
-            for (view, desired) in row { view.frame = NSRect(x: x, y: y, width: desired, height: height); x += desired + gap }
+            for (view, desired) in row {
+                let intrinsic = view.intrinsicContentSize.height
+                let controlHeight = max(minimumHeight, intrinsic > 0 ? intrinsic : view.fittingSize.height)
+                view.frame = NSRect(x: x, y: y + (height - controlHeight) / 2, width: desired, height: controlHeight)
+                x += desired + gap
+            }
             y += height + gap
         }
         if let first = hints.first {
@@ -34,14 +43,15 @@ final class WindowsFlowToolbar: NSView {
             let total = row.reduce(CGFloat(0)) { $0 + $1.1 } + CGFloat(max(0, row.count - 1)) * gap
             let available = width - total - 12
             if hints.count == 1 && available >= 100 {
-                first.frame = NSRect(x: 0, y: 5, width: available, height: 18)
+                let rowHeight = row.map { max(minimumHeight, $0.0.frame.height) }.max() ?? minimumHeight
+                first.frame = NSRect(x: 0, y: (rowHeight - 18) / 2, width: available, height: 18)
             } else {
                 for hint in hints {
                     hint.frame = NSRect(x: 0, y: y, width: width, height: 18); y += 22
                 }
             }
         }
-        return max(height, y - gap)
+        return max(minimumHeight, y - gap)
     }
     override var isFlipped: Bool { true }
     override func layout() { super.layout(); arrange(width: bounds.width) }

@@ -1,0 +1,282 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1240" viewBox="0 0 1240 1240">
+<rect width="1240" height="1240" fill="#F5F5F4"/>
+<g font-family="PingFang SC, Microsoft YaHei, sans-serif">
+<text x="36" y="43" font-size="25" fill="#252A2E" font-weight="600">轻阅 · 六组候选主题</text>
+<text x="36" y="70" font-size="14" fill="#5A6269">方案色板 · 浅 / 深成对 · 经典保持原样 · 非应用运行截图</text>
+<rect x="36" y="96" width="568" height="150" rx="10" fill="#F3EEE7" stroke="#8B9299" stroke-width="0.6"/>
+<rect x="46" y="106" width="110" height="130" rx="6" fill="#E9E1D6"/>
+<text x="58" y="130" font-size="15" font-weight="600" fill="#37302A">燕麦暖纸</text>
+<text x="58" y="153" font-size="12" fill="#695A4D">浅色 · coffee</text>
+<rect x="166" y="106" width="428" height="130" rx="6" fill="#FBF7F0"/>
+<text x="182" y="132" font-size="17" fill="#37302A">阅读，让文字成为主角。</text>
+<text x="182" y="155" font-size="12" fill="#695A4D">目录 · 次要信息 · 清晰的界面层次</text>
+<rect x="182" y="167" width="191" height="22" rx="3" fill="#E7D9C6"/>
+<text x="189" y="183" font-size="12" fill="#37302A">选中文本仍然清楚可读</text>
+<rect x="442" y="168" width="134" height="28" rx="5" fill="#955C36"/>
+<text x="462" y="187" font-size="12" fill="#FFFFFF">格式化  ⌘⌥F</text>
+<rect x="182" y="205" width="13" height="13" rx="2" fill="#F3EEE7" stroke="#695A4D" stroke-width="0.5"/>
+<text x="199" y="215" font-size="8" fill="#695A4D">F3EEE7</text>
+<rect x="247" y="205" width="13" height="13" rx="2" fill="#E9E1D6" stroke="#695A4D" stroke-width="0.5"/>
+<text x="264" y="215" font-size="8" fill="#695A4D">E9E1D6</text>
+<rect x="312" y="205" width="13" height="13" rx="2" fill="#FBF7F0" stroke="#695A4D" stroke-width="0.5"/>
+<text x="329" y="215" font-size="8" fill="#695A4D">FBF7F0</text>
+<rect x="377" y="205" width="13" height="13" rx="2" fill="#37302A" stroke="#695A4D" stroke-width="0.5"/>
+<text x="394" y="215" font-size="8" fill="#695A4D">37302A</text>
+<rect x="442" y="205" width="13" height="13" rx="2" fill="#955C36" stroke="#695A4D" stroke-width="0.5"/>
+<text x="459" y="215" font-size="8" fill="#695A4D">955C36</text>
+<rect x="507" y="205" width="13" height="13" rx="2" fill="#E7D9C6" stroke="#695A4D" stroke-width="0.5"/>
+<text x="524" y="215" font-size="8" fill="#695A4D">E7D9C6</text>
+<rect x="636" y="96" width="568" height="150" rx="10" fill="#211D19" stroke="#8B9299" stroke-width="0.6"/>
+<rect x="646" y="106" width="110" height="130" rx="6" fill="#2B2520"/>
+<text x="658" y="130" font-size="15" font-weight="600" fill="#EEE3D6">燕麦暖纸</text>
+<text x="658" y="153" font-size="12" fill="#BBAA98">深色 · coffee</text>
+<rect x="766" y="106" width="428" height="130" rx="6" fill="#29231E"/>
+<text x="782" y="132" font-size="17" fill="#EEE3D6">阅读，让文字成为主角。</text>
+<text x="782" y="155" font-size="12" fill="#BBAA98">目录 · 次要信息 · 清晰的界面层次</text>
+<rect x="782" y="167" width="191" height="22" rx="3" fill="#554131"/>
+<text x="789" y="183" font-size="12" fill="#EEE3D6">选中文本仍然清楚可读</text>
+<rect x="1042" y="168" width="134" height="28" rx="5" fill="#D7A37C"/>
+<text x="1062" y="187" font-size="12" fill="#211D19">格式化  ⌘⌥F</text>
+<rect x="782" y="205" width="13" height="13" rx="2" fill="#211D19" stroke="#BBAA98" stroke-width="0.5"/>
+<text x="799" y="215" font-size="8" fill="#BBAA98">211D19</text>
+<rect x="847" y="205" width="13" height="13" rx="2" fill="#2B2520" stroke="#BBAA98" stroke-width="0.5"/>
+<text x="864" y="215" font-size="8" fill="#BBAA98">2B2520</text>
+<rect x="912" y="205" width="13" height="13" rx="2" fill="#29231E" stroke="#BBAA98" stroke-width="0.5"/>
+<text x="929" y="215" font-size="8" fill="#BBAA98">29231E</text>
+<rect x="977" y="205" width="13" height="13" rx="2" fill="#EEE3D6" stroke="#BBAA98" stroke-width="0.5"/>
+<text x="994" y="215" font-size="8" fill="#BBAA98">EEE3D6</text>
+<rect x="1042" y="205" width="13" height="13" rx="2" fill="#D7A37C" stroke="#BBAA98" stroke-width="0.5"/>
+<text x="1059" y="215" font-size="8" fill="#BBAA98">D7A37C</text>
+<rect x="1107" y="205" width="13" height="13" rx="2" fill="#554131" stroke="#BBAA98" stroke-width="0.5"/>
+<text x="1124" y="215" font-size="8" fill="#BBAA98">554131</text>
+<rect x="36" y="268" width="568" height="150" rx="10" fill="#F0F3EF" stroke="#8B9299" stroke-width="0.6"/>
+<rect x="46" y="278" width="110" height="130" rx="6" fill="#E4EBE2"/>
+<text x="58" y="302" font-size="15" font-weight="600" fill="#29372F">松烟青瓷</text>
+<text x="58" y="325" font-size="12" fill="#54665A">浅色 · celadon</text>
+<rect x="166" y="278" width="428" height="130" rx="6" fill="#FAFBF7"/>
+<text x="182" y="304" font-size="17" fill="#29372F">阅读，让文字成为主角。</text>
+<text x="182" y="327" font-size="12" fill="#54665A">目录 · 次要信息 · 清晰的界面层次</text>
+<rect x="182" y="339" width="191" height="22" rx="3" fill="#D5E5D6"/>
+<text x="189" y="355" font-size="12" fill="#29372F">选中文本仍然清楚可读</text>
+<rect x="442" y="340" width="134" height="28" rx="5" fill="#35654B"/>
+<text x="462" y="359" font-size="12" fill="#FFFFFF">格式化  ⌘⌥F</text>
+<rect x="182" y="377" width="13" height="13" rx="2" fill="#F0F3EF" stroke="#54665A" stroke-width="0.5"/>
+<text x="199" y="387" font-size="8" fill="#54665A">F0F3EF</text>
+<rect x="247" y="377" width="13" height="13" rx="2" fill="#E4EBE2" stroke="#54665A" stroke-width="0.5"/>
+<text x="264" y="387" font-size="8" fill="#54665A">E4EBE2</text>
+<rect x="312" y="377" width="13" height="13" rx="2" fill="#FAFBF7" stroke="#54665A" stroke-width="0.5"/>
+<text x="329" y="387" font-size="8" fill="#54665A">FAFBF7</text>
+<rect x="377" y="377" width="13" height="13" rx="2" fill="#29372F" stroke="#54665A" stroke-width="0.5"/>
+<text x="394" y="387" font-size="8" fill="#54665A">29372F</text>
+<rect x="442" y="377" width="13" height="13" rx="2" fill="#35654B" stroke="#54665A" stroke-width="0.5"/>
+<text x="459" y="387" font-size="8" fill="#54665A">35654B</text>
+<rect x="507" y="377" width="13" height="13" rx="2" fill="#D5E5D6" stroke="#54665A" stroke-width="0.5"/>
+<text x="524" y="387" font-size="8" fill="#54665A">D5E5D6</text>
+<rect x="636" y="268" width="568" height="150" rx="10" fill="#19211D" stroke="#8B9299" stroke-width="0.6"/>
+<rect x="646" y="278" width="110" height="130" rx="6" fill="#222D26"/>
+<text x="658" y="302" font-size="15" font-weight="600" fill="#E1EADF">松烟青瓷</text>
+<text x="658" y="325" font-size="12" fill="#A6BAAA">深色 · celadon</text>
+<rect x="766" y="278" width="428" height="130" rx="6" fill="#202922"/>
+<text x="782" y="304" font-size="17" fill="#E1EADF">阅读，让文字成为主角。</text>
+<text x="782" y="327" font-size="12" fill="#A6BAAA">目录 · 次要信息 · 清晰的界面层次</text>
+<rect x="782" y="339" width="191" height="22" rx="3" fill="#354B3A"/>
+<text x="789" y="355" font-size="12" fill="#E1EADF">选中文本仍然清楚可读</text>
+<rect x="1042" y="340" width="134" height="28" rx="5" fill="#94C3A0"/>
+<text x="1062" y="359" font-size="12" fill="#19211D">格式化  ⌘⌥F</text>
+<rect x="782" y="377" width="13" height="13" rx="2" fill="#19211D" stroke="#A6BAAA" stroke-width="0.5"/>
+<text x="799" y="387" font-size="8" fill="#A6BAAA">19211D</text>
+<rect x="847" y="377" width="13" height="13" rx="2" fill="#222D26" stroke="#A6BAAA" stroke-width="0.5"/>
+<text x="864" y="387" font-size="8" fill="#A6BAAA">222D26</text>
+<rect x="912" y="377" width="13" height="13" rx="2" fill="#202922" stroke="#A6BAAA" stroke-width="0.5"/>
+<text x="929" y="387" font-size="8" fill="#A6BAAA">202922</text>
+<rect x="977" y="377" width="13" height="13" rx="2" fill="#E1EADF" stroke="#A6BAAA" stroke-width="0.5"/>
+<text x="994" y="387" font-size="8" fill="#A6BAAA">E1EADF</text>
+<rect x="1042" y="377" width="13" height="13" rx="2" fill="#94C3A0" stroke="#A6BAAA" stroke-width="0.5"/>
+<text x="1059" y="387" font-size="8" fill="#A6BAAA">94C3A0</text>
+<rect x="1107" y="377" width="13" height="13" rx="2" fill="#354B3A" stroke="#A6BAAA" stroke-width="0.5"/>
+<text x="1124" y="387" font-size="8" fill="#A6BAAA">354B3A</text>
+<rect x="36" y="440" width="568" height="150" rx="10" fill="#EDF2F5" stroke="#8B9299" stroke-width="0.6"/>
+<rect x="46" y="450" width="110" height="130" rx="6" fill="#E0E8EE"/>
+<text x="58" y="474" font-size="15" font-weight="600" fill="#253540">雾港海盐</text>
+<text x="58" y="497" font-size="12" fill="#526575">浅色 · seaSalt</text>
+<rect x="166" y="450" width="428" height="130" rx="6" fill="#F8FBFC"/>
+<text x="182" y="476" font-size="17" fill="#253540">阅读，让文字成为主角。</text>
+<text x="182" y="499" font-size="12" fill="#526575">目录 · 次要信息 · 清晰的界面层次</text>
+<rect x="182" y="511" width="191" height="22" rx="3" fill="#D5E5EF"/>
+<text x="189" y="527" font-size="12" fill="#253540">选中文本仍然清楚可读</text>
+<rect x="442" y="512" width="134" height="28" rx="5" fill="#386783"/>
+<text x="462" y="531" font-size="12" fill="#FFFFFF">格式化  ⌘⌥F</text>
+<rect x="182" y="549" width="13" height="13" rx="2" fill="#EDF2F5" stroke="#526575" stroke-width="0.5"/>
+<text x="199" y="559" font-size="8" fill="#526575">EDF2F5</text>
+<rect x="247" y="549" width="13" height="13" rx="2" fill="#E0E8EE" stroke="#526575" stroke-width="0.5"/>
+<text x="264" y="559" font-size="8" fill="#526575">E0E8EE</text>
+<rect x="312" y="549" width="13" height="13" rx="2" fill="#F8FBFC" stroke="#526575" stroke-width="0.5"/>
+<text x="329" y="559" font-size="8" fill="#526575">F8FBFC</text>
+<rect x="377" y="549" width="13" height="13" rx="2" fill="#253540" stroke="#526575" stroke-width="0.5"/>
+<text x="394" y="559" font-size="8" fill="#526575">253540</text>
+<rect x="442" y="549" width="13" height="13" rx="2" fill="#386783" stroke="#526575" stroke-width="0.5"/>
+<text x="459" y="559" font-size="8" fill="#526575">386783</text>
+<rect x="507" y="549" width="13" height="13" rx="2" fill="#D5E5EF" stroke="#526575" stroke-width="0.5"/>
+<text x="524" y="559" font-size="8" fill="#526575">D5E5EF</text>
+<rect x="636" y="440" width="568" height="150" rx="10" fill="#19232C" stroke="#8B9299" stroke-width="0.6"/>
+<rect x="646" y="450" width="110" height="130" rx="6" fill="#22303B"/>
+<text x="658" y="474" font-size="15" font-weight="600" fill="#DFE9EF">雾港海盐</text>
+<text x="658" y="497" font-size="12" fill="#A5B8C6">深色 · seaSalt</text>
+<rect x="766" y="450" width="428" height="130" rx="6" fill="#202B35"/>
+<text x="782" y="476" font-size="17" fill="#DFE9EF">阅读，让文字成为主角。</text>
+<text x="782" y="499" font-size="12" fill="#A5B8C6">目录 · 次要信息 · 清晰的界面层次</text>
+<rect x="782" y="511" width="191" height="22" rx="3" fill="#354D60"/>
+<text x="789" y="527" font-size="12" fill="#DFE9EF">选中文本仍然清楚可读</text>
+<rect x="1042" y="512" width="134" height="28" rx="5" fill="#98C0DC"/>
+<text x="1062" y="531" font-size="12" fill="#19232C">格式化  ⌘⌥F</text>
+<rect x="782" y="549" width="13" height="13" rx="2" fill="#19232C" stroke="#A5B8C6" stroke-width="0.5"/>
+<text x="799" y="559" font-size="8" fill="#A5B8C6">19232C</text>
+<rect x="847" y="549" width="13" height="13" rx="2" fill="#22303B" stroke="#A5B8C6" stroke-width="0.5"/>
+<text x="864" y="559" font-size="8" fill="#A5B8C6">22303B</text>
+<rect x="912" y="549" width="13" height="13" rx="2" fill="#202B35" stroke="#A5B8C6" stroke-width="0.5"/>
+<text x="929" y="559" font-size="8" fill="#A5B8C6">202B35</text>
+<rect x="977" y="549" width="13" height="13" rx="2" fill="#DFE9EF" stroke="#A5B8C6" stroke-width="0.5"/>
+<text x="994" y="559" font-size="8" fill="#A5B8C6">DFE9EF</text>
+<rect x="1042" y="549" width="13" height="13" rx="2" fill="#98C0DC" stroke="#A5B8C6" stroke-width="0.5"/>
+<text x="1059" y="559" font-size="8" fill="#A5B8C6">98C0DC</text>
+<rect x="1107" y="549" width="13" height="13" rx="2" fill="#354D60" stroke="#A5B8C6" stroke-width="0.5"/>
+<text x="1124" y="559" font-size="8" fill="#A5B8C6">354D60</text>
+<rect x="36" y="612" width="568" height="150" rx="10" fill="#F1EFF4" stroke="#8B9299" stroke-width="0.6"/>
+<rect x="46" y="622" width="110" height="130" rx="6" fill="#E6E0EC"/>
+<text x="58" y="646" font-size="15" font-weight="600" fill="#352F40">暮藤烟紫</text>
+<text x="58" y="669" font-size="12" fill="#685C75">浅色 · mistPurple</text>
+<rect x="166" y="622" width="428" height="130" rx="6" fill="#FBF9FD"/>
+<text x="182" y="648" font-size="17" fill="#352F40">阅读，让文字成为主角。</text>
+<text x="182" y="671" font-size="12" fill="#685C75">目录 · 次要信息 · 清晰的界面层次</text>
+<rect x="182" y="683" width="191" height="22" rx="3" fill="#E5DBEE"/>
+<text x="189" y="699" font-size="12" fill="#352F40">选中文本仍然清楚可读</text>
+<rect x="442" y="684" width="134" height="28" rx="5" fill="#72558D"/>
+<text x="462" y="703" font-size="12" fill="#FFFFFF">格式化  ⌘⌥F</text>
+<rect x="182" y="721" width="13" height="13" rx="2" fill="#F1EFF4" stroke="#685C75" stroke-width="0.5"/>
+<text x="199" y="731" font-size="8" fill="#685C75">F1EFF4</text>
+<rect x="247" y="721" width="13" height="13" rx="2" fill="#E6E0EC" stroke="#685C75" stroke-width="0.5"/>
+<text x="264" y="731" font-size="8" fill="#685C75">E6E0EC</text>
+<rect x="312" y="721" width="13" height="13" rx="2" fill="#FBF9FD" stroke="#685C75" stroke-width="0.5"/>
+<text x="329" y="731" font-size="8" fill="#685C75">FBF9FD</text>
+<rect x="377" y="721" width="13" height="13" rx="2" fill="#352F40" stroke="#685C75" stroke-width="0.5"/>
+<text x="394" y="731" font-size="8" fill="#685C75">352F40</text>
+<rect x="442" y="721" width="13" height="13" rx="2" fill="#72558D" stroke="#685C75" stroke-width="0.5"/>
+<text x="459" y="731" font-size="8" fill="#685C75">72558D</text>
+<rect x="507" y="721" width="13" height="13" rx="2" fill="#E5DBEE" stroke="#685C75" stroke-width="0.5"/>
+<text x="524" y="731" font-size="8" fill="#685C75">E5DBEE</text>
+<rect x="636" y="612" width="568" height="150" rx="10" fill="#231F29" stroke="#8B9299" stroke-width="0.6"/>
+<rect x="646" y="622" width="110" height="130" rx="6" fill="#2D2736"/>
+<text x="658" y="646" font-size="15" font-weight="600" fill="#EAE3F1">暮藤烟紫</text>
+<text x="658" y="669" font-size="12" fill="#B9AAC8">深色 · mistPurple</text>
+<rect x="766" y="622" width="428" height="130" rx="6" fill="#2A2432"/>
+<text x="782" y="648" font-size="17" fill="#EAE3F1">阅读，让文字成为主角。</text>
+<text x="782" y="671" font-size="12" fill="#B9AAC8">目录 · 次要信息 · 清晰的界面层次</text>
+<rect x="782" y="683" width="191" height="22" rx="3" fill="#4E3E60"/>
+<text x="789" y="699" font-size="12" fill="#EAE3F1">选中文本仍然清楚可读</text>
+<rect x="1042" y="684" width="134" height="28" rx="5" fill="#C5ACDF"/>
+<text x="1062" y="703" font-size="12" fill="#231F29">格式化  ⌘⌥F</text>
+<rect x="782" y="721" width="13" height="13" rx="2" fill="#231F29" stroke="#B9AAC8" stroke-width="0.5"/>
+<text x="799" y="731" font-size="8" fill="#B9AAC8">231F29</text>
+<rect x="847" y="721" width="13" height="13" rx="2" fill="#2D2736" stroke="#B9AAC8" stroke-width="0.5"/>
+<text x="864" y="731" font-size="8" fill="#B9AAC8">2D2736</text>
+<rect x="912" y="721" width="13" height="13" rx="2" fill="#2A2432" stroke="#B9AAC8" stroke-width="0.5"/>
+<text x="929" y="731" font-size="8" fill="#B9AAC8">2A2432</text>
+<rect x="977" y="721" width="13" height="13" rx="2" fill="#EAE3F1" stroke="#B9AAC8" stroke-width="0.5"/>
+<text x="994" y="731" font-size="8" fill="#B9AAC8">EAE3F1</text>
+<rect x="1042" y="721" width="13" height="13" rx="2" fill="#C5ACDF" stroke="#B9AAC8" stroke-width="0.5"/>
+<text x="1059" y="731" font-size="8" fill="#B9AAC8">C5ACDF</text>
+<rect x="1107" y="721" width="13" height="13" rx="2" fill="#4E3E60" stroke="#B9AAC8" stroke-width="0.5"/>
+<text x="1124" y="731" font-size="8" fill="#B9AAC8">4E3E60</text>
+<rect x="36" y="784" width="568" height="150" rx="10" fill="#EEF2F7" stroke="#8B9299" stroke-width="0.6"/>
+<rect x="46" y="794" width="110" height="130" rx="6" fill="#E0E7F0"/>
+<text x="58" y="818" font-size="15" font-weight="600" fill="#25334B">深海微光</text>
+<text x="58" y="841" font-size="12" fill="#52627B">浅色 · inkBlue</text>
+<rect x="166" y="794" width="428" height="130" rx="6" fill="#F8FAFE"/>
+<text x="182" y="820" font-size="17" fill="#25334B">阅读，让文字成为主角。</text>
+<text x="182" y="843" font-size="12" fill="#52627B">目录 · 次要信息 · 清晰的界面层次</text>
+<rect x="182" y="855" width="191" height="22" rx="3" fill="#D9E4F5"/>
+<text x="189" y="871" font-size="12" fill="#25334B">选中文本仍然清楚可读</text>
+<rect x="442" y="856" width="134" height="28" rx="5" fill="#375D9B"/>
+<text x="462" y="875" font-size="12" fill="#FFFFFF">格式化  ⌘⌥F</text>
+<rect x="182" y="893" width="13" height="13" rx="2" fill="#EEF2F7" stroke="#52627B" stroke-width="0.5"/>
+<text x="199" y="903" font-size="8" fill="#52627B">EEF2F7</text>
+<rect x="247" y="893" width="13" height="13" rx="2" fill="#E0E7F0" stroke="#52627B" stroke-width="0.5"/>
+<text x="264" y="903" font-size="8" fill="#52627B">E0E7F0</text>
+<rect x="312" y="893" width="13" height="13" rx="2" fill="#F8FAFE" stroke="#52627B" stroke-width="0.5"/>
+<text x="329" y="903" font-size="8" fill="#52627B">F8FAFE</text>
+<rect x="377" y="893" width="13" height="13" rx="2" fill="#25334B" stroke="#52627B" stroke-width="0.5"/>
+<text x="394" y="903" font-size="8" fill="#52627B">25334B</text>
+<rect x="442" y="893" width="13" height="13" rx="2" fill="#375D9B" stroke="#52627B" stroke-width="0.5"/>
+<text x="459" y="903" font-size="8" fill="#52627B">375D9B</text>
+<rect x="507" y="893" width="13" height="13" rx="2" fill="#D9E4F5" stroke="#52627B" stroke-width="0.5"/>
+<text x="524" y="903" font-size="8" fill="#52627B">D9E4F5</text>
+<rect x="636" y="784" width="568" height="150" rx="10" fill="#141E30" stroke="#8B9299" stroke-width="0.6"/>
+<rect x="646" y="794" width="110" height="130" rx="6" fill="#1D2A41"/>
+<text x="658" y="818" font-size="15" font-weight="600" fill="#E0E8F5">深海微光</text>
+<text x="658" y="841" font-size="12" fill="#A6B6D0">深色 · inkBlue</text>
+<rect x="766" y="794" width="428" height="130" rx="6" fill="#1A263B"/>
+<text x="782" y="820" font-size="17" fill="#E0E8F5">阅读，让文字成为主角。</text>
+<text x="782" y="843" font-size="12" fill="#A6B6D0">目录 · 次要信息 · 清晰的界面层次</text>
+<rect x="782" y="855" width="191" height="22" rx="3" fill="#344D73"/>
+<text x="789" y="871" font-size="12" fill="#E0E8F5">选中文本仍然清楚可读</text>
+<rect x="1042" y="856" width="134" height="28" rx="5" fill="#A6C2F1"/>
+<text x="1062" y="875" font-size="12" fill="#141E30">格式化  ⌘⌥F</text>
+<rect x="782" y="893" width="13" height="13" rx="2" fill="#141E30" stroke="#A6B6D0" stroke-width="0.5"/>
+<text x="799" y="903" font-size="8" fill="#A6B6D0">141E30</text>
+<rect x="847" y="893" width="13" height="13" rx="2" fill="#1D2A41" stroke="#A6B6D0" stroke-width="0.5"/>
+<text x="864" y="903" font-size="8" fill="#A6B6D0">1D2A41</text>
+<rect x="912" y="893" width="13" height="13" rx="2" fill="#1A263B" stroke="#A6B6D0" stroke-width="0.5"/>
+<text x="929" y="903" font-size="8" fill="#A6B6D0">1A263B</text>
+<rect x="977" y="893" width="13" height="13" rx="2" fill="#E0E8F5" stroke="#A6B6D0" stroke-width="0.5"/>
+<text x="994" y="903" font-size="8" fill="#A6B6D0">E0E8F5</text>
+<rect x="1042" y="893" width="13" height="13" rx="2" fill="#A6C2F1" stroke="#A6B6D0" stroke-width="0.5"/>
+<text x="1059" y="903" font-size="8" fill="#A6B6D0">A6C2F1</text>
+<rect x="1107" y="893" width="13" height="13" rx="2" fill="#344D73" stroke="#A6B6D0" stroke-width="0.5"/>
+<text x="1124" y="903" font-size="8" fill="#A6B6D0">344D73</text>
+<rect x="36" y="956" width="568" height="150" rx="10" fill="#F2F3F2" stroke="#8B9299" stroke-width="0.6"/>
+<rect x="46" y="966" width="110" height="130" rx="6" fill="#E6E9E7"/>
+<text x="58" y="990" font-size="15" font-weight="600" fill="#2E3532">月白极简</text>
+<text x="58" y="1013" font-size="12" fill="#59655F">浅色 · paper</text>
+<rect x="166" y="966" width="428" height="130" rx="6" fill="#FCFDFC"/>
+<text x="182" y="992" font-size="17" fill="#2E3532">阅读，让文字成为主角。</text>
+<text x="182" y="1015" font-size="12" fill="#59655F">目录 · 次要信息 · 清晰的界面层次</text>
+<rect x="182" y="1027" width="191" height="22" rx="3" fill="#DFE7E1"/>
+<text x="189" y="1043" font-size="12" fill="#2E3532">选中文本仍然清楚可读</text>
+<rect x="442" y="1028" width="134" height="28" rx="5" fill="#4D6659"/>
+<text x="462" y="1047" font-size="12" fill="#FFFFFF">格式化  ⌘⌥F</text>
+<rect x="182" y="1065" width="13" height="13" rx="2" fill="#F2F3F2" stroke="#59655F" stroke-width="0.5"/>
+<text x="199" y="1075" font-size="8" fill="#59655F">F2F3F2</text>
+<rect x="247" y="1065" width="13" height="13" rx="2" fill="#E6E9E7" stroke="#59655F" stroke-width="0.5"/>
+<text x="264" y="1075" font-size="8" fill="#59655F">E6E9E7</text>
+<rect x="312" y="1065" width="13" height="13" rx="2" fill="#FCFDFC" stroke="#59655F" stroke-width="0.5"/>
+<text x="329" y="1075" font-size="8" fill="#59655F">FCFDFC</text>
+<rect x="377" y="1065" width="13" height="13" rx="2" fill="#2E3532" stroke="#59655F" stroke-width="0.5"/>
+<text x="394" y="1075" font-size="8" fill="#59655F">2E3532</text>
+<rect x="442" y="1065" width="13" height="13" rx="2" fill="#4D6659" stroke="#59655F" stroke-width="0.5"/>
+<text x="459" y="1075" font-size="8" fill="#59655F">4D6659</text>
+<rect x="507" y="1065" width="13" height="13" rx="2" fill="#DFE7E1" stroke="#59655F" stroke-width="0.5"/>
+<text x="524" y="1075" font-size="8" fill="#59655F">DFE7E1</text>
+<rect x="636" y="956" width="568" height="150" rx="10" fill="#202321" stroke="#8B9299" stroke-width="0.6"/>
+<rect x="646" y="966" width="110" height="130" rx="6" fill="#2B302D"/>
+<text x="658" y="990" font-size="15" font-weight="600" fill="#E7ECE8">月白极简</text>
+<text x="658" y="1013" font-size="12" fill="#B3BEB6">深色 · paper</text>
+<rect x="766" y="966" width="428" height="130" rx="6" fill="#272C29"/>
+<text x="782" y="992" font-size="17" fill="#E7ECE8">阅读，让文字成为主角。</text>
+<text x="782" y="1015" font-size="12" fill="#B3BEB6">目录 · 次要信息 · 清晰的界面层次</text>
+<rect x="782" y="1027" width="191" height="22" rx="3" fill="#3E5045"/>
+<text x="789" y="1043" font-size="12" fill="#E7ECE8">选中文本仍然清楚可读</text>
+<rect x="1042" y="1028" width="134" height="28" rx="5" fill="#AEC7B7"/>
+<text x="1062" y="1047" font-size="12" fill="#202321">格式化  ⌘⌥F</text>
+<rect x="782" y="1065" width="13" height="13" rx="2" fill="#202321" stroke="#B3BEB6" stroke-width="0.5"/>
+<text x="799" y="1075" font-size="8" fill="#B3BEB6">202321</text>
+<rect x="847" y="1065" width="13" height="13" rx="2" fill="#2B302D" stroke="#B3BEB6" stroke-width="0.5"/>
+<text x="864" y="1075" font-size="8" fill="#B3BEB6">2B302D</text>
+<rect x="912" y="1065" width="13" height="13" rx="2" fill="#272C29" stroke="#B3BEB6" stroke-width="0.5"/>
+<text x="929" y="1075" font-size="8" fill="#B3BEB6">272C29</text>
+<rect x="977" y="1065" width="13" height="13" rx="2" fill="#E7ECE8" stroke="#B3BEB6" stroke-width="0.5"/>
+<text x="994" y="1075" font-size="8" fill="#B3BEB6">E7ECE8</text>
+<rect x="1042" y="1065" width="13" height="13" rx="2" fill="#AEC7B7" stroke="#B3BEB6" stroke-width="0.5"/>
+<text x="1059" y="1075" font-size="8" fill="#B3BEB6">AEC7B7</text>
+<rect x="1107" y="1065" width="13" height="13" rx="2" fill="#3E5045" stroke="#B3BEB6" stroke-width="0.5"/>
+<text x="1124" y="1075" font-size="8" fill="#B3BEB6">3E5045</text>
+</g></svg>

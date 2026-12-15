@@ -1,6 +1,6 @@
 # 轻阅文档导航
 
-维护日期：2026-12-13。当前 Mac 发布为 **0.6.7 / 构建 32**，Windows 发布为 **0.6.7 / Windows 构建 4**。长期分支为 `main`、`mac`、`windows`。
+维护日期：2026-12-15。本机 Mac 候选为 **0.6.7 / 构建 34**，当前公开 Mac Release 仍为 **构建 32**；Windows 发布为 **0.6.7 / Windows 构建 4**。长期分支为 `main`、`mac`、`windows`。
 
 构建 32 重构 Mac 书房、文件库、阅读工具栏与分组设置：共享导航、最近 5 份文档和线性进度、一个阅读 / JSON 预览、应用与取消。构建、测试和安装结果见[构建 32 记录](Mac0.6.7构建32页面重构-2026-12-13.md)，交付为本机应用包和 ZIP。当前 [Mac Release](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-macos-build32) 已公开；源码、安装包哈希及本地／远端整理见[发布与清理记录](发布与清理-2026-12-13.md)。此前 45 套回归属于[构建 31](Mac0.6.7构建31Tab两空格-2026-12-09.md)，不作为构建 32 的证据。Mac 与 Windows 各自验收。
 
@@ -16,6 +16,7 @@
 | [本地文件说明](本地文件说明.md) | 当前交付、用户文件、备份、运行数据与缓存的保留范围 |
 | [GitHub 与本地整理记录](GitHub与本地整理记录.md) | 当前发布整理状态及按日期保留的历史过程 |
 | [配色方案](配色方案.md) | 7 套主题与经典中性深灰令牌；实际值以源码目录为准 |
+| [界面与格式化改进方案](轻阅界面与格式化改进方案-2026-12-14.md) | Mac 构建 33 已实施；构建 34 增加窄窗 Markdown 表格布局回归 |
 
 公共功能契约维护在 [`main/docs/windows/README.md`](https://github.com/ljy-codes/qingyue/blob/main/docs/windows/README.md)。Windows 当前代码见 [`windows` 分支](https://github.com/ljy-codes/qingyue/tree/windows)，当前安装包见 [v0.6.7-windows](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows)。
 

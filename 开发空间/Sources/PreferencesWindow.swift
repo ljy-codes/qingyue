@@ -66,6 +66,7 @@ final class ThemeCardButton: NSButton {
         setAccessibilityHelp(themeID.detail)
         setAccessibilityIdentifier("preferences-theme-" + themeID.rawValue)
         toolTip = themeID.detail
+        setAccessibilityValue((dark ? "深色" : "浅色") + (selected ? "，已选中" : "，未选中"))
     }
     required init?(coder: NSCoder) { fatalError("init(coder:)") }
     @objc private func selectTheme() { onSelect?() }
@@ -73,7 +74,16 @@ final class ThemeCardButton: NSButton {
     func update(dark: Bool, selected: Bool) {
         self.dark = dark
         self.selected = selected
+        setAccessibilityValue((dark ? "深色" : "浅色") + (selected ? "，已选中" : "，未选中"))
         needsDisplay = true
+    }
+
+    var detailColor: NSColor {
+        let theme = ReaderTheme(id: themeID, dark: dark)
+        // Preserve the confirmed classic card; the refreshed cards keep their
+        // description readable when their selected surface changes.
+        if themeID == .classic { return theme.muted }
+        return theme.muted.readerEnsureContrast(against: selected ? theme.selection : theme.panel, target: 4.5)
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -83,7 +93,7 @@ final class ThemeCardButton: NSButton {
         (selected ? theme.selection : theme.panel).setFill(); path.fill()
         (selected ? theme.accent : theme.border).setStroke()
         path.lineWidth = selected ? 2 : 1; path.stroke()
-        let swatches = [theme.window, theme.editor, theme.accent, theme.text, theme.palette.string]
+        let swatches = themeID.swatches(dark: dark).map { NSColor(hex: $0) }
         let swatchWidth = max(1, (bounds.width - 24) / CGFloat(swatches.count))
         for (index, color) in swatches.enumerated() {
             color.setFill()
@@ -95,7 +105,7 @@ final class ThemeCardButton: NSButton {
             .font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: theme.text
         ]).draw(at: NSPoint(x: 12, y: 27))
         NSAttributedString(string: themeID.detail, attributes: [
-            .font: NSFont.systemFont(ofSize: 10), .foregroundColor: theme.muted
+            .font: NSFont.systemFont(ofSize: 10), .foregroundColor: detailColor
         ]).draw(in: NSRect(x: 12, y: 6, width: max(1, bounds.width - 24), height: 15))
     }
 }

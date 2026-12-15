@@ -6,6 +6,20 @@ import CryptoKit
 /// write the user's normal application preferences.
 enum ReaderDefaults {
     static let frameKey = "QingyueMainWindowFrame"
+    static let navigationVisibleKey = "pageNavigationVisible"
+    static let navigationVisibilityDidChange = Notification.Name("QingyuePageNavigationVisibilityDidChange")
+
+    static func navigationVisible(in defaults: UserDefaults) -> Bool {
+        defaults.object(forKey: navigationVisibleKey) as? Bool ?? true
+    }
+
+    static func setNavigationVisible(_ visible: Bool, in defaults: UserDefaults) {
+        guard navigationVisible(in: defaults) != visible else { return }
+        defaults.set(visible, forKey: navigationVisibleKey)
+        // Observers reread their own defaults rather than using the sender's
+        // value. Different test/data scopes must never share visibility state.
+        NotificationCenter.default.post(name: navigationVisibilityDidChange, object: nil)
+    }
 
     static func resolvedSupportDirectory(_ directory: URL? = nil) -> URL? {
         let selected = directory ?? ProcessInfo.processInfo.environment["QINGYUE_SUPPORT_DIRECTORY"]

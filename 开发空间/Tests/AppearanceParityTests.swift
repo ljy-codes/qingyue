@@ -32,7 +32,7 @@ struct AppearanceParityTests {
         expect(contrast(dark.muted, dark.panel) >= 4.5 && contrast(light.muted, light.panel) >= 4.5, "Auxiliary labels have sufficient contrast in both themes")
 
         let warm = ReaderTheme(dark: false, warmPaper: true)
-        expect(rgb(warm.main) == 0xE7EEF0 && rgb(warm.editor) == 0xFFF8E9 && rgb(warm.text) == 0x3C3026, "Warm paper uses the shared Windows palette")
+        expect(warm.id == .coffee && !warm.dark && rgb(warm.main) == 0xEDE6DB && rgb(warm.editor) == 0xFBF7F0 && rgb(warm.text) == 0x37302A, "Legacy WarmPaper migrates to the new light oat palette")
         expect(contrast(warm.text, warm.editor) >= 4.5, "Warm paper foreground remains legible")
         expect(AppIconTheme.allCases.map(\.label) == ["天空蓝", "樱花紫", "薄荷珊瑚", "蜜桃紫"], "Four Windows icon themes are available")
         expect(AppIconTheme.parse(nil) == .sky && AppIconTheme.parse("unknown") == .sky, "Old and invalid icon settings default to sky")
@@ -89,6 +89,7 @@ struct AppearanceParityTests {
         expect(changedState == nil, "Cancel discards a changed theme draft without publishing it")
         preferences.present(relativeTo: nil)
         expect(themePopup.indexOfSelectedItem == paperIndex, "Reopening settings restores the applied state after Cancel")
+        try checkThemeCards()
         try checkThemePreviews(preferences)
 
         var actions = 0
@@ -171,6 +172,35 @@ struct AppearanceParityTests {
         try bitmap.representation(using: .png, properties: [:])!.write(to: output)
     }
 
+    private static func checkThemeCards() throws {
+        for id in ReaderThemeID.allCases {
+            let card = ThemeCardButton(themeID: id, dark: false, selected: false)
+            card.frame = NSRect(x: 0, y: 0, width: 220, height: 72)
+            for dark in [false, true] {
+                for selected in [false, true] {
+                    card.update(dark: dark, selected: selected)
+                    let theme = ReaderTheme(id: id, dark: dark)
+                    let bitmap = try image(of: card)
+                    let expected = [theme.window, theme.editor, theme.accent, theme.text, theme.palette.string]
+                    for (index, color) in expected.enumerated() {
+                        let x = Int(12 + CGFloat(index) * (196.0 / 5) + 10)
+                        let matchingPixels = (0..<bitmap.pixelsHigh).filter { close(bitmap.colorAt(x: x, y: $0), color) }
+                        expect(matchingPixels.count >= 6,
+                               "\(id) \(dark) \(selected): native color strip renders the selected mode's actual role \(index)")
+                    }
+                    if id != .classic {
+                        expect(contrast(card.detailColor, selected ? theme.selection : theme.panel) >= 4.5,
+                               "\(id) \(dark) \(selected): theme card description stays readable")
+                    } else {
+                        expect(rgb(card.detailColor) == rgb(theme.muted), "Classic card description keeps its confirmed color")
+                    }
+                    expect(card.accessibilityValue() as? String == (dark ? "深色" : "浅色") + (selected ? "，已选中" : "，未选中"),
+                           "Theme card exposes its active mode and selection")
+                }
+            }
+        }
+    }
+
     private static func checkThemePreviews(_ preferences: PreferencesWindowController) throws {
         guard let window = preferences.window, let content = window.contentView else { fatalError("Missing preferences") }
         window.setContentSize(NSSize(width: 1180, height: 760))
@@ -201,7 +231,7 @@ struct AppearanceParityTests {
                 expect(panel.textView.string.contains("在山中喝茶") && panel.textView.string.contains("阅读不是逃离"), "Reading preview contains a title, body and quote")
                 expect(panel.imageCard?.image?.isValid == true && panel.imageCard?.isHidden == false && panel.imageCard!.frame.height > 0, "Reading preview contains a real offline sample image")
                 expect(panel.imageCard!.frame.maxY <= panel.textView.bounds.maxY + 1 && panel.imageCard!.frame.maxX <= panel.textView.bounds.maxX + 1, "Reading image stays inside its scrollable document")
-                if id == .classic { try savePreview(panel, name: dark ? "reading-preview-dark" : "reading-preview-light") }
+                try savePreview(panel, name: id == .classic ? (dark ? "reading-preview-dark" : "reading-preview-light") : "theme-\(id.rawValue)-reading-\(dark ? "dark" : "light")")
                 selectMode(1); verifyText(theme, context: context + " JSON")
                 expect(panel.imageCard?.image == nil && panel.imageCard?.isHidden == true, "JSON mode removes the reading image")
                 expect(panel.textView.string.components(separatedBy: "\n").count >= 4, "JSON preview retains multiple source lines")

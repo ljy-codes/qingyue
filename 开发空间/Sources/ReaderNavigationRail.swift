@@ -3,8 +3,11 @@ import AppKit
 /// Stable native navigation shared by the library, home, and document window.
 final class ReaderNavigationRail: NSView {
     var onAction: ((String) -> Void)?
+    var onClose: (() -> Void)?
     private let stack = NSStackView()
-    private let brand = NSTextField(labelWithString: "轻阅")
+    private let brand = NSTextField(labelWithString: "导航")
+    private let heading = NSStackView()
+    private lazy var closeButton = ActionButton("", symbol: "xmark") { [weak self] in self?.onClose?() }
     private let documentLabel = NSTextField(wrappingLabelWithString: "尚未打开文档")
     private var buttons: [String: ActionButton] = [:]
     private var theme = ReaderTheme(dark: true)
@@ -22,10 +25,20 @@ final class ReaderNavigationRail: NSView {
         setAccessibilityIdentifier("ReaderNavigationRail")
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 6
         stack.translatesAutoresizingMaskIntoConstraints = false; addSubview(stack)
-        brand.font = .systemFont(ofSize: 19, weight: .semibold)
+        brand.font = .systemFont(ofSize: 15, weight: .semibold)
         brand.translatesAutoresizingMaskIntoConstraints = false
-        stack.addArrangedSubview(brand)
-        stack.setCustomSpacing(24, after: brand)
+        heading.orientation = .horizontal; heading.alignment = .centerY; heading.spacing = 4
+        heading.addArrangedSubview(brand)
+        let spacer = NSView(); spacer.setContentHuggingPriority(.init(1), for: .horizontal)
+        heading.addArrangedSubview(spacer)
+        closeButton.controlHeight = 28; closeButton.horizontalPadding = 6
+        closeButton.widthAnchor.constraint(equalToConstant: 28).isActive = true
+        closeButton.setAccessibilityIdentifier("Navigation-close"); closeButton.identifier = NSUserInterfaceItemIdentifier("Navigation-close")
+        closeButton.setAccessibilityLabel("收起页面导航"); closeButton.toolTip = "收起页面导航"
+        heading.addArrangedSubview(closeButton)
+        stack.addArrangedSubview(heading)
+        heading.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        stack.setCustomSpacing(18, after: heading)
         for (key, title, symbol) in entries {
             let button = ActionButton(title, symbol: symbol) { [weak self] in self?.onAction?(key) }
             button.font = .systemFont(ofSize: 12, weight: .medium)
@@ -56,7 +69,7 @@ final class ReaderNavigationRail: NSView {
 
     func update(currentTitle: String?, selected: String, compact: Bool) {
         self.selected = selected; self.compact = compact
-        brand.stringValue = compact ? "阅" : "轻阅"
+        brand.isHidden = compact
         documentLabel.stringValue = currentTitle ?? "尚未打开文档"
         documentLabel.toolTip = currentTitle
         documentLabel.isHidden = compact
@@ -74,6 +87,8 @@ final class ReaderNavigationRail: NSView {
         self.theme = theme; wantsLayer = true
         layer?.backgroundColor = theme.panel.cgColor
         brand.textColor = theme.text
+        closeButton.fill = .clear; closeButton.ink = theme.muted.readerEnsureContrast(against: theme.panel, target: 4.5)
+        closeButton.hoverFill = theme.hover; closeButton.borderColor = .clear
         documentLabel.textColor = theme.muted.readerEnsureContrast(against: theme.panel, target: 4.5)
         for (key, button) in buttons {
             button.fill = key == selected ? theme.selection : .clear

@@ -38,6 +38,8 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
     private let root = ColorView()
     private let header = NSStackView()
     private let rail = ReaderNavigationRail()
+    private var railWidth: NSLayoutConstraint!
+    private var navigationToggle: ActionButton!
     private let scroll = NSScrollView()
     private let content = FlippedStackView()
     private let hero = HomeSurfaceView()
@@ -71,11 +73,11 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
         }
     }
 
-    init(supportDirectory: URL, defaults: UserDefaults = .standard, snapshotProvider: (() -> ReadingHomeSnapshot)? = nil) {
-        self.defaults = defaults; self.snapshotProvider = snapshotProvider
+    init(supportDirectory: URL, defaults: UserDefaults? = nil, snapshotProvider: (() -> ReadingHomeSnapshot)? = nil) {
+        self.defaults = defaults ?? ReaderDefaults.make(supportDirectory: supportDirectory); self.snapshotProvider = snapshotProvider
         fallbackStore = ReadingListStore(root: supportDirectory)
         fallbackAnnotations = AnnotationStore(root: supportDirectory)
-        rhythm = ReadingRhythm.stored(in: defaults).rawValue
+        rhythm = ReadingRhythm.stored(in: self.defaults).rawValue
         let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
         let visibleFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let available = NSWindow.contentRect(forFrameRect: visibleFrame, styleMask: style).size
@@ -93,7 +95,8 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
         frame.origin.y = min(max(frame.origin.y, visibleFrame.minY), visibleFrame.maxY - frame.height)
         window.setFrame(frame, display: false)
         reload()
-        NotificationCenter.default.addObserver(self, selector: #selector(defaultsChanged), name: UserDefaults.didChangeNotification, object: defaults)
+        NotificationCenter.default.addObserver(self, selector: #selector(defaultsChanged), name: UserDefaults.didChangeNotification, object: self.defaults)
+        NotificationCenter.default.addObserver(self, selector: #selector(navigationVisibilityChanged), name: ReaderDefaults.navigationVisibilityDidChange, object: nil)
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(defaultsChanged), name: NSNotification.Name("AppleInterfaceThemeChangedNotification"), object: nil)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:)") }
@@ -120,10 +123,28 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
     func reportStatus(_ message: String, isError: Bool = true) { statusMessage = message; localSaveFailure = isError ? message : nil; refreshContent() }
     override func showWindow(_ sender: Any?) { reload(); super.showWindow(sender); window?.makeKeyAndOrderFront(nil) }
     @objc private func defaultsChanged() { reload() }
+    @objc private func navigationVisibilityChanged() { updateNavigationLayout() }
+    func windowDidResize(_ notification: Notification) { updateNavigationLayout() }
+    private func setNavigationVisible(_ visible: Bool) {
+        ReaderDefaults.setNavigationVisible(visible, in: defaults)
+    }
+    private func updateNavigationLayout() {
+        guard railWidth != nil else { return }
+        let visible = ReaderDefaults.navigationVisible(in: defaults)
+        if !visible, let responder = window?.firstResponder as? NSView, responder.isDescendant(of: rail) {
+            window?.makeFirstResponder(continueButton)
+        }
+        let compact = root.bounds.width < 1100
+        rail.isHidden = !visible; railWidth.constant = visible ? (compact ? 60 : 148) : 0
+        rail.update(currentTitle: snapshot.currentTitle, selected: "home", compact: compact)
+        navigationToggle.setAccessibilityLabel(visible ? "收起页面导航" : "显示页面导航")
+        navigationToggle.toolTip = visible ? "收起页面导航" : "显示页面导航"
+    }
 
     private func buildInterface() {
         window?.contentView = root
         identify(rail, "HomeRail"); add(rail, to: root)
+        rail.onClose = { [weak self] in self?.setNavigationVisible(false) }
         rail.onAction = { [weak self] action in
             guard let self else { return }
             switch action {
@@ -138,6 +159,11 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
         }
         header.orientation = .horizontal; header.alignment = .centerY; header.spacing = 12
         identify(header, "HomeHeader"); add(header, to: root)
+        navigationToggle = action("", symbol: "sidebar.leading", id: "HomeNavigationToggle") { [weak self] in
+            guard let self else { return }; self.setNavigationVisible(!ReaderDefaults.navigationVisible(in: self.defaults))
+        }
+        navigationToggle.widthAnchor.constraint(equalToConstant: 32).isActive = true
+        header.addArrangedSubview(navigationToggle)
         let heading = label("书房", size: 23, weight: .semibold)
         header.addArrangedSubview(heading)
         let spacer = NSView(); spacer.setContentHuggingPriority(.init(1), for: .horizontal); header.addArrangedSubview(spacer)
@@ -178,8 +204,9 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
         pin(recentStack, in: recentSurface, inset: 18); append(recentSurface)
         footer.font = .systemFont(ofSize: 11); append(footer)
         retryButton = action("重试保存", id: "HomeRetry") { [weak self] in self?.retrySave() }; append(retryButton, fullWidth: false)
+        railWidth = rail.widthAnchor.constraint(equalToConstant: 148)
         NSLayoutConstraint.activate([
-            rail.leadingAnchor.constraint(equalTo: root.leadingAnchor), rail.topAnchor.constraint(equalTo: root.topAnchor), rail.bottomAnchor.constraint(equalTo: root.bottomAnchor), rail.widthAnchor.constraint(equalToConstant: 148),
+            rail.leadingAnchor.constraint(equalTo: root.leadingAnchor), rail.topAnchor.constraint(equalTo: root.topAnchor), rail.bottomAnchor.constraint(equalTo: root.bottomAnchor), railWidth,
             header.leadingAnchor.constraint(equalTo: rail.trailingAnchor, constant: 28), header.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -28), header.topAnchor.constraint(equalTo: root.topAnchor, constant: 22), header.heightAnchor.constraint(equalToConstant: 40),
             scroll.leadingAnchor.constraint(equalTo: header.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: header.trailingAnchor), scroll.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 20), scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -20),
             content.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor), content.topAnchor.constraint(equalTo: scroll.contentView.topAnchor), content.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor)
@@ -249,7 +276,7 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
         continueButton.hoverFill = actionFill.readerMixed(with: actionInk.readerRelativeLuminance > 0.5 ? .black : .white, fraction: 0.10).readerEnsureContrast(against: theme.editor, target: 3)
         progress.accent = theme.accent; progress.track = theme.panel2
         footer.textColor = localSaveFailure == nil && snapshot.warnings.isEmpty ? theme.muted : theme.unsaved.readerEnsureContrast(against: theme.window, target: 4.5)
-        rail.apply(theme: theme); rail.update(currentTitle: snapshot.currentTitle, selected: "home", compact: false)
+        rail.apply(theme: theme); updateNavigationLayout()
     }
     func setRhythm(_ mode: String, persist: Bool = true) {
         guard let selected = ReadingRhythm(rawValue: mode) else { return }

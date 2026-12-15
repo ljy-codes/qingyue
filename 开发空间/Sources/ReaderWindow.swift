@@ -73,6 +73,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     private var followSystemAppearance: Bool
     private var readingWidth: CGFloat
     private var showingSidebar = true
+    private var showingNavigation: Bool { ReaderDefaults.navigationVisible(in: preferenceDefaults) }
     private var searchVisible = false
     private var recent: [String] { get { preferenceDefaults.stringArray(forKey: "recent") ?? [] } set { preferenceDefaults.set(newValue, forKey: "recent") } }
     private var active: ReaderTab? { tabs.indices.contains(current) ? tabs[current] : nil }
@@ -92,6 +93,8 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     private var headerMenuLeading: NSLayoutConstraint!
     private var headerFullLeading: NSLayoutConstraint!
     private var sidebarToggleButton: ActionButton!
+    private var navigationToggleButton: ActionButton!
+    private var sidebarCloseButton: ActionButton!
     private var branding: NSStackView!
     private var focusHiddenActions: [NSView] = []
     private let titleLabel = NSTextField(labelWithString: "轻阅")
@@ -185,6 +188,9 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     private var readButton: ActionButton!
     private var wrapButton: ActionButton!
     private var formatButton: ActionButton!
+    private var formatOptionsMenu: WindowsPopupButton!
+    private var formatToolbarGroup: FormattingToolbarGroup!
+    private var lastFormattingSkips: [String] = []
     private var splitButton: ActionButton!
     private var structureButton: ActionButton!
     private var focusButton: ActionButton!
@@ -245,6 +251,8 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     init(supportDirectory: URL? = nil, defaults: UserDefaults? = nil, createsInitialDocument: Bool = true) {
         supportOverride = ReaderDefaults.resolvedSupportDirectory(supportDirectory)
         preferenceDefaults = defaults ?? ReaderDefaults.make(supportDirectory: supportDirectory)
+        showingSidebar = preferenceDefaults.object(forKey: "documentSidebarVisible") as? Bool ?? true
+        outlineMode = preferenceDefaults.object(forKey: "documentSidebarOutline") as? Bool ?? false
         self.createsInitialDocument = createsInitialDocument
         isolatesWindowPreferences = supportOverride != nil || preferenceDefaults !== UserDefaults.standard
         dark = preferenceDefaults.object(forKey: "dark") as? Bool ?? true
@@ -288,6 +296,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         }
         buildInterface()
         applyTheme()
+        updateModeControls()
         if isolatesWindowPreferences {
             if let savedFrame = preferenceDefaults.string(forKey: ReaderDefaults.frameKey) { win.setFrame(from: savedFrame) }
             else { win.center() }
@@ -302,6 +311,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: editorScroll.contentView)
         NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: previewScroll.contentView)
         NotificationCenter.default.addObserver(self, selector: #selector(becameActive), name: NSApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(navigationVisibilityChanged), name: ReaderDefaults.navigationVisibilityDidChange, object: nil)
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(systemAppearanceChanged), name: NSNotification.Name("AppleInterfaceThemeChangedNotification"), object: nil)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:)") }
@@ -348,10 +358,15 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             default: self.window?.makeKeyAndOrderFront(nil)
             }
         }
+        navigation.onClose = { [weak self] in self?.setNavigationVisible(false) }
         navigationWidth = navigation.widthAnchor.constraint(equalToConstant: 148)
         add(header, to: menuRow)
         add(windowMenuBar, to: menuRow)
         windowMenuBar.prepareMenu = { [weak self] _ in self?.refreshRecentMenu() }
+        navigationToggleButton = button("", symbol: "sidebar.leading") { [weak self] in self?.toggleNavigation(nil) }
+        navigationToggleButton.setAccessibilityIdentifier("ReaderNavigationToggle")
+        navigationToggleButton.widthAnchor.constraint(equalToConstant: 30).isActive = true
+        add(navigationToggleButton, to: header)
         sidebarToggleButton = button("", symbol: "sidebar.left") { [weak self] in self?.toggleSidebar(nil) }
         sidebarToggleButton.setAccessibilityLabel("显示或隐藏侧栏"); sidebarToggleButton.toolTip = "显示 / 隐藏侧栏 · ⌘B"
         sidebarToggleButton.setAccessibilityIdentifier("QingyueSidebarToggle")
@@ -407,7 +422,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             self.root.layoutSubtreeIfNeeded(); self.updateContextToolbar(); self.layoutDocumentPanes()
             if self.reading { self.updateReadingWidth(); self.scrollToSource(anchor) } else { self.updateWrap() }
         }
-        let sideTabs = NSStackView(); sideTabs.orientation = .horizontal; sideTabs.spacing = 0
+        let sideTabs = NSStackView(); sideTabs.orientation = .horizontal; sideTabs.alignment = .centerY; sideTabs.spacing = 8
         sideTabs.identifier = NSUserInterfaceItemIdentifier("ReaderSidebarSelector")
         sidebarRecentButton = button("最近打开") { [weak self] in self?.setSidebarOutline(false) }
         sidebarOutlineButton = button("文档目录") { [weak self] in self?.setSidebarOutline(true) }
@@ -415,7 +430,13 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         sidebarSelector.addItems(withTitles: ["文档目录", "最近打开"])
         sidebarSelector.selectItem(at: 1); sidebarSelector.target = self; sidebarSelector.action = #selector(sidebarSelectionChanged(_:))
         sidebarSelector.setAccessibilityIdentifier("ReaderSidebarSelector"); sidebarSelector.setAccessibilityLabel("侧栏内容")
-        sideTabs.addArrangedSubview(sidebarSelector); add(sideTabs, to: sidebar)
+        sidebarSelector.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        sidebarSelector.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        sidebarCloseButton = button("", symbol: "xmark") { [weak self] in self?.setSidebarVisible(false) }
+        sidebarCloseButton.controlHeight = 28; sidebarCloseButton.widthAnchor.constraint(equalToConstant: 28).isActive = true
+        sidebarCloseButton.setAccessibilityIdentifier("ReaderSidebarClose"); sidebarCloseButton.identifier = NSUserInterfaceItemIdentifier("ReaderSidebarClose")
+        sidebarCloseButton.setAccessibilityLabel("收起文档侧栏"); sidebarCloseButton.toolTip = "收起文档侧栏 · ⌘B"
+        sideTabs.addArrangedSubview(sidebarSelector); sideTabs.addArrangedSubview(sidebarCloseButton); add(sideTabs, to: sidebar)
         let recentScroll = NSScrollView(); recentScroll.contentView = FlippedClipView(); recentScroll.drawsBackground = false; recentScroll.hasVerticalScroller = true; recentScroll.autohidesScrollers = true
         recentStack.orientation = .vertical; recentStack.alignment = .leading; recentStack.spacing = 4; recentStack.translatesAutoresizingMaskIntoConstraints = false
         recentScroll.identifier = NSUserInterfaceItemIdentifier("ReaderSidebarScroll"); recentScroll.setAccessibilityIdentifier("ReaderSidebarScroll")
@@ -424,7 +445,19 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         sideNote.stringValue = "留一点空间给阅读。\n⌘O 打开 · ⌘R 阅读"; sideNote.font = .systemFont(ofSize: 11); add(sideNote, to: sidebar)
 
         add(toolsContainer, to: canvas); add(tools, to: toolsContainer)
-        formatButton = button("格式化") { [weak self] in self?.formatDocument(nil) }
+        formatButton = button("格式化文档", symbol: "text.alignleft") { [weak self] in self?.formatDocument(nil) }
+        formatButton.font = .systemFont(ofSize: 12, weight: .semibold)
+        formatButton.setAccessibilityIdentifier("ReaderFormat")
+        formatOptionsMenu = WindowsPopupButton(frame: .zero, pullsDown: true)
+        formatOptionsMenu.setAccessibilityIdentifier("ReaderFormatOptions")
+        formatOptionsMenu.setAccessibilityLabel("格式化操作")
+        let formattingMenu = NSMenu()
+        formattingMenu.addItem(NSMenuItem(title: "▾", action: nil, keyEquivalent: ""))
+        for (title, action) in [("预览更改…", #selector(previewFormatting(_:))), ("格式化选项…", #selector(showFormattingOptions(_:))), ("查看保留原因…", #selector(showFormattingSkips(_:)))] {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: ""); item.target = self; formattingMenu.addItem(item)
+        }
+        formatOptionsMenu.menu = formattingMenu
+        formatToolbarGroup = FormattingToolbarGroup(command: formatButton, menu: formatOptionsMenu)
         structureButton = button("JSON 结构") { [weak self] in self?.showJSONStructure(nil) }
         splitButton = button("分屏编辑") { [weak self] in self?.toggleSplitPreview(nil) }
         toolbarCopyButton = button("复制全文（含图片）") { [weak self] in self?.copyReadingFull(nil) }
@@ -458,7 +491,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         let find = button("查找", symbol: "magnifyingglass") { [weak self] in self?.showFind(nil) }
         find.setAccessibilityIdentifier("ReaderFind")
         settingsButton.title = "Aa"; settingsButton.image = nil; settingsButton.setAccessibilityIdentifier("ReaderTypography")
-        [directory, find, settingsButton, toolbarOptions!, formatButton!, structureButton!, splitButton!, markdownEditOptions!, markdownStateBadge].forEach { tools.addArrangedSubview($0) }
+        [directory, find, settingsButton, toolbarOptions!, formatToolbarGroup!, structureButton!, splitButton!, markdownEditOptions!, markdownStateBadge].forEach { tools.addArrangedSubview($0) }
         keepExternalButton = button("保留当前编辑") { [weak self] in self?.keepExternalEdits(nil) }
         acceptExternalButton = button("接纳磁盘版本") { [weak self] in self?.acceptExternalVersion(nil) }
         recheckExternalButton = button("重新检查") { [weak self] in self?.recheckExternalVersion(nil) }
@@ -517,7 +550,8 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             menuRow.topAnchor.constraint(equalTo: root.topAnchor), menuRow.leadingAnchor.constraint(equalTo: navigation.trailingAnchor), menuRow.trailingAnchor.constraint(equalTo: root.trailingAnchor), menuRowHeight,
             windowMenuBar.leadingAnchor.constraint(equalTo: menuRow.leadingAnchor, constant: 10), windowMenuBar.centerYAnchor.constraint(equalTo: menuRow.centerYAnchor), windowMenuBar.heightAnchor.constraint(equalToConstant: 28), menuBarWidth,
             header.topAnchor.constraint(equalTo: menuRow.topAnchor), headerMenuLeading, header.trailingAnchor.constraint(equalTo: menuRow.trailingAnchor), headerHeight,
-            sidebarToggleButton.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 12), sidebarToggleButton.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            navigationToggleButton.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 12), navigationToggleButton.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            sidebarToggleButton.leadingAnchor.constraint(equalTo: navigationToggleButton.trailingAnchor, constant: 4), sidebarToggleButton.centerYAnchor.constraint(equalTo: header.centerYAnchor),
             branding.leadingAnchor.constraint(equalTo: sidebarToggleButton.trailingAnchor, constant: 8), branding.centerYAnchor.constraint(equalTo: header.centerYAnchor),
             headerActions.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -12), headerActions.centerYAnchor.constraint(equalTo: header.centerYAnchor), headerActions.leadingAnchor.constraint(greaterThanOrEqualTo: branding.trailingAnchor, constant: 12),
             tabRow.topAnchor.constraint(equalTo: menuRow.bottomAnchor), tabRow.leadingAnchor.constraint(equalTo: navigation.trailingAnchor), tabRow.trailingAnchor.constraint(equalTo: root.trailingAnchor), tabsHeight,
@@ -532,7 +566,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             workspaceBody.topAnchor.constraint(equalTo: searchContainer.bottomAnchor), workspaceBody.leadingAnchor.constraint(equalTo: navigation.trailingAnchor), workspaceBody.trailingAnchor.constraint(equalTo: root.trailingAnchor), workspaceBody.bottomAnchor.constraint(equalTo: footer.topAnchor),
             sidebar.topAnchor.constraint(equalTo: workspaceBody.topAnchor), sidebar.bottomAnchor.constraint(equalTo: workspaceBody.bottomAnchor), sidebar.leadingAnchor.constraint(equalTo: workspaceBody.leadingAnchor), sidebarWidth,
             sidebarDivider.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor), sidebarDivider.topAnchor.constraint(equalTo: sidebar.topAnchor), sidebarDivider.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor), sidebarDivider.widthAnchor.constraint(equalToConstant: 5),
-            sideTabs.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 14), sideTabs.trailingAnchor.constraint(lessThanOrEqualTo: sidebar.trailingAnchor, constant: -14), sideTabs.topAnchor.constraint(equalTo: sidebar.topAnchor, constant: 18),
+            sideTabs.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 14), sideTabs.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -14), sideTabs.topAnchor.constraint(equalTo: sidebar.topAnchor, constant: 18),
             recentScroll.topAnchor.constraint(equalTo: sideTabs.bottomAnchor, constant: 12), recentScroll.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 14), recentScroll.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -14), recentScroll.bottomAnchor.constraint(equalTo: clearRecentButton.topAnchor, constant: -10),
             recentStack.leadingAnchor.constraint(equalTo: recentScroll.contentView.leadingAnchor), recentStack.topAnchor.constraint(equalTo: recentScroll.contentView.topAnchor), recentStack.widthAnchor.constraint(equalTo: recentScroll.contentView.widthAnchor),
             clearRecentButton.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 14), clearRecentButton.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -14), clearRecentButton.bottomAnchor.constraint(equalTo: sideNote.topAnchor, constant: -18),
@@ -596,6 +630,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         themeButton.title = followSystemAppearance ? "随系统" : (dark ? "明亮" : "深色")
         refreshTabs(); refreshRecent(); scheduleHighlight()
         if reading || active?.splitPreview == true { renderReading() }
+        updateFormattingControl()
         preferencesController?.update(state: preferencesState)
         onHomeStateChange?()
     }
@@ -670,11 +705,13 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard let action = item.action else { return true }
         if action == #selector(toggleSidebar(_:)) { item.state = showingSidebar ? .on : .off }
+        if action == #selector(toggleNavigation(_:)) { item.state = showingNavigation ? .on : .off }
         if action == #selector(toggleReading(_:)) { item.state = reading ? .on : .off }
         if action == #selector(toggleFocus(_:)) { item.state = focused ? .on : .off }
         if action == #selector(toggleWrap(_:)) { item.state = wrapping ? .on : .off }
         if action == #selector(toggleCurrentDraftRecovery(_:)) { item.state = active?.recoverDraft == true ? .on : .off }
         if modalDepth > 0 { return false }
+        if action == #selector(toggleNavigation(_:)) { return !focused || isHomePresented?() == true }
         if action == #selector(clearRecent(_:)) || action == #selector(showGuide(_:)) || action == #selector(showRestoreNotices(_:)) { return true }
         if restoringWorkspace { return false }
         let documentIndependent: Set<Selector> = [
@@ -689,7 +726,8 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             let manager = fieldUndo ?? active?.undo
             return action == #selector(undoEdit(_:)) ? manager?.canUndo == true : manager?.canRedo == true
         }
-        if action == #selector(formatDocument(_:)) { return active != nil && !reading && !shuttingDown }
+        if action == #selector(formatDocument(_:)) || action == #selector(previewFormatting(_:)) || action == #selector(showFormattingOptions(_:)) { return active != nil && !reading && !shuttingDown && !restoringWorkspace }
+        if action == #selector(showFormattingSkips(_:)) { return !lastFormattingSkips.isEmpty && !shuttingDown }
         if action == #selector(formatJSON(_:)) { return active?.kind == .json && !reading }
         let markdownEdits: Set<Selector> = [
             #selector(insertMarkdownTableRow(_:)), #selector(deleteMarkdownTableRow(_:)),
@@ -1068,6 +1106,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         updateReadingListProgress()
     }
     private func selectTab(_ index: Int, stash: Bool = true, userInitiated: Bool = false) {
+        lastFormattingSkips = []
         guard modalDepth == 0 else { return }
         guard tabs.indices.contains(index) else { return }
         formattingGeneration += 1
@@ -1378,6 +1417,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     @objc func recheckExternalVersion(_ sender: Any?) { if let tab = active { checkExternalFile(tab) } }
     func textDidChange(_ notification: Notification) {
         guard !changing, !reading, let tab = active else { return }
+        lastFormattingSkips = []
         tab.file.text = editor.string
         applyEditorTabLayout()
         tab.releasePresentation()
@@ -1500,9 +1540,42 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         preferenceDefaults.set(false, forKey: "followSystemAppearance"); preferenceDefaults.set(dark, forKey: "dark"); applyTheme()
     }
     @objc func toggleSidebar(_ sender: Any?) {
+        setSidebarVisible(!showingSidebar)
+    }
+    private func setSidebarVisible(_ visible: Bool) {
         let anchor = currentSourceOffset()
-        showingSidebar.toggle(); updateModeControls()
+        if !visible { returnFocusFromHiddenRegion(sidebar) }
+        showingSidebar = visible
+        preferenceDefaults.set(visible, forKey: "documentSidebarVisible")
+        updateModeControls()
         if reading { updateReadingWidth(); scrollToSource(anchor) } else { updateWrap() }
+    }
+    @objc func toggleNavigation(_ sender: Any?) {
+        guard !focused || isHomePresented?() == true else { return }
+        setNavigationVisible(!showingNavigation)
+    }
+    private func setNavigationVisible(_ visible: Bool) {
+        if !visible { returnFocusFromHiddenRegion(navigation) }
+        ReaderDefaults.setNavigationVisible(visible, in: preferenceDefaults)
+    }
+    @objc private func navigationVisibilityChanged() {
+        let anchor = currentSourceOffset()
+        if !showingNavigation { returnFocusFromHiddenRegion(navigation) }
+        updateModeControls()
+        if reading { updateReadingWidth(); scrollToSource(anchor) } else { updateWrap() }
+    }
+    private func returnFocusFromHiddenRegion(_ region: NSView) {
+        guard let responder = window?.firstResponder as? NSView, responder.isDescendant(of: region) else { return }
+        window?.makeFirstResponder(displayedTextView)
+    }
+    private func updateNavigationLayout() {
+        let visible = !focused && showingNavigation
+        navigation.isHidden = !visible
+        navigationWidth.constant = visible ? (root.bounds.width < 1100 ? 60 : 148) : 0
+        navigation.update(currentTitle: active?.file.title, selected: "document", compact: root.bounds.width < 1100)
+        navigationToggleButton.isEnabled = !focused
+        navigationToggleButton.setAccessibilityLabel(showingNavigation ? "收起页面导航" : "显示页面导航")
+        navigationToggleButton.toolTip = focused ? "退出专注后可显示页面导航" : (showingNavigation ? "收起页面导航" : "显示页面导航")
     }
     @objc func toggleFocus(_ sender: Any?) {
         let anchor = currentSourceOffset(); focused.toggle(); updateModeControls(); updateReadingWidth(); scrollToSource(anchor)
@@ -1517,8 +1590,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         canvasInsetLeading.isActive = !hideSidebar; canvasFullLeading.isActive = hideSidebar
         tabsHeight.constant = focused ? 0 : 34; tabRow.isHidden = focused
         headerHeight.constant = 40; branding.isHidden = false
-        navigation.isHidden = focused; navigationWidth.constant = focused ? 0 : (root.bounds.width < 1100 ? 60 : 148)
-        navigation.update(currentTitle: active?.file.title, selected: "document", compact: root.bounds.width < 1100)
+        updateNavigationLayout()
         focusButton.isHidden = !focused; saveButton.isHidden = reading
         saveButton.isEmphasized = !reading; readButton.isEmphasized = reading; formatButton.isEmphasized = false
         [saveButton!, readButton!, formatButton!].forEach { style($0) }
@@ -1541,9 +1613,11 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         updateMarkdownWritingState()
         returnPositionButton.isEnabled = active?.navigation.isEmpty == false
         navigation.update(currentTitle: active?.file.title, selected: "document", compact: root.bounds.width < 1100)
-        formatButton.title = kind == .plain ? "整理 TXT" : "格式化"
         formatButton.isHidden = reading
+        formatToolbarGroup.isHidden = reading
         formatButton.isEnabled = active != nil && !restoringWorkspace && !reading
+        formatOptionsMenu.isEnabled = formatButton.isEnabled
+        updateFormattingControl()
         presentationHint.stringValue = md ? (reading ? "Markdown 预览 · 需要修改时点击编辑原文" : active?.splitPreview == true ? "左侧编辑 · 右侧预览" : "Markdown 原文 · 可开启分屏编辑") : ""
         kindPopup.isHidden = reading; codecPopup.isHidden = reading; endingPopup.isHidden = reading; statusLeft.isHidden = false
         replaceBar.isHidden = !replacementVisible
@@ -1563,6 +1637,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     }
     private func updateContextToolbar() {
         let width = max(100, canvas.bounds.width - 24)
+        updateFormattingControl()
         let height = tools.arrange(width: width)
         if abs(toolsHeight.constant - (height + 16)) > 0.5 { toolsHeight.constant = height + 16 }
     }
@@ -1575,7 +1650,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         }
     }
     @objc private func sidebarSelectionChanged(_ sender: NSPopUpButton) { setSidebarOutline(sender.indexOfSelectedItem == 0) }
-    private func setSidebarOutline(_ value: Bool) { outlineMode = value; refreshRecent() }
+    private func setSidebarOutline(_ value: Bool) { outlineMode = value; preferenceDefaults.set(value, forKey: "documentSidebarOutline"); refreshRecent() }
     @objc func toggleWrap(_ sender: Any?) { wrapping.toggle(); preferenceDefaults.set(wrapping, forKey: "wrapping"); wrapButton.title = wrapping ? "自动换行 ✓" : "自动换行"; updateWrap() }
     private func updateWrap() {
         editorScroll.hasHorizontalScroller = !wrapping && !reading
@@ -1857,10 +1932,9 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     func windowDidResize(_ notification: Notification) {
         saveIsolatedWindowFrame()
         if navigationWidth != nil {
-            navigationWidth.constant = focused ? 0 : (root.bounds.width < 1100 ? 60 : 148)
-            navigation.update(currentTitle: active?.file.title, selected: "document", compact: root.bounds.width < 1100)
+            updateNavigationLayout()
         }
-        if sidebarWidth != nil { sidebarWidth.constant = min(sidebarWidth.constant, min(340, max(180, root.bounds.width - navigationWidth.constant - 420))) }
+        if sidebarWidth != nil { sidebarWidth.constant = min(max(180, CGFloat(preferenceDefaults.object(forKey: "documentSidebarWidth") as? Double ?? 196)), min(340, max(180, root.bounds.width - navigationWidth.constant - 420))) }
         if toolsHeight != nil { updateContextToolbar() }
         layoutDocumentPanes()
         guard reading, let anchor = liveResizeAnchor ?? active?.sourceAnchor else { updateWrap(); return }
@@ -1923,10 +1997,11 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     @objc private func kindChanged() {
         guard let tab = active else { return }
         formattingGeneration += 1
+        lastFormattingSkips = []
         let index = kindPopup.indexOfSelectedItem
         tab.automaticKind = index == 0
         if index > 0 { tab.kind = TextKind.allCases[index - 1] }
-        refreshAutomaticKind(tab); updateStatus()
+        refreshAutomaticKind(tab); updateModeControls(); updateStatus()
     }
     @objc private func codecChanged() {
         guard let file = active?.file else { return }
@@ -1948,12 +2023,8 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         do { tabs[current] = ReaderTab(try TextFile.open(url, codec: TextCodec.allCases[sender.tag])); selectTab(current, stash: false); writeRecovery() } catch { showError(error) }
     }
     @objc func formatJSON(_ sender: Any?) {
-        guard !reading, let tab = active, tab.kind == .json else { return }
-        do {
-            let result = try TextFeatures.formatJSON(editor.string)
-            let range = NSRange(location: 0, length: (editor.string as NSString).length)
-            if editor.shouldChangeText(in: range, replacementString: result) { editor.replaceCharacters(in: range, with: result); editor.didChangeText() }
-        } catch { showError(error) }
+        guard active?.kind == .json else { return }
+        formatDocument(sender)
     }
 
     private func applyMarkdownTableAction(_ action: MarkdownTableAction) {
@@ -2478,7 +2549,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         guard let offset = active?.navigation.popLast() else { return }
         scrollToSource(offset); returnPositionButton.isEnabled = active?.navigation.isEmpty == false; updateStatus("已返回跳转前位置")
     }
-    @objc private func sidebarModeChanged() { outlineMode = sidebarMode.selectedSegment == 0; refreshRecent() }
+    @objc private func sidebarModeChanged() { setSidebarOutline(sidebarMode.selectedSegment == 0) }
     private func refreshOutlineSidebar() {
         updateSidebarTabs()
         let headings = active?.rendered?.headings ?? []
@@ -2520,39 +2591,95 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         do { let controller = try JSONStructureController(text: tab.file.text, allowComments: tab.kind == .jsonc); retainResource(controller); controller.present(relativeTo: window) }
         catch { showError(error) }
     }
-    @objc func formatDocument(_ sender: Any?) {
+    private func updateFormattingControl() {
+        guard formatToolbarGroup != nil else { return }
+        let kind = active?.kind.rawValue ?? "plain"
+        let supported = ["markdown", "json", "jsonc", "xml"].contains(kind)
+        formatToolbarGroup.compact = canvas.bounds.width < 700
+        formatButton.title = kind == "plain" ? "整理 TXT" : supported ? (formatToolbarGroup.compact ? "格式化" : "格式化文档") : "整理空白"
+        formatButton.toolTip = (supported ? "整理当前文档；可一次撤销" : kind == "plain" ? "按所选规则整理 TXT；文章重排先预览" : "当前类型仅清理行尾空格与 Tab") + " · ⌘⌥F"
+        formatButton.setAccessibilityLabel(formatButton.title)
+        formatToolbarGroup.apply(theme: theme)
+    }
+    @objc func showFormattingOptions(_ sender: Any?) {
         guard !reading, !restoringWorkspace, !shuttingDown, modalDepth == 0, let tab = active else { return }
+        let controller = FormattingOptionsController(kind: tab.kind.rawValue, options: ReaderFormattingSettings.load(from: preferenceDefaults), theme: theme)
+        if runDocumentModal({ controller.run(relativeTo: window) }) {
+            ReaderFormattingSettings.save(controller.options, to: preferenceDefaults)
+            updateStatus("格式化选项已保存；下次整理时使用")
+        }
+    }
+    @objc func showFormattingSkips(_ sender: Any?) {
+        guard !lastFormattingSkips.isEmpty else { return }
+        let alert = NSAlert(); alert.messageText = "保留的区块"; alert.informativeText = lastFormattingSkips.joined(separator: "\n")
+        alert.addButton(withTitle: "知道了"); runDocumentModal { alert.runModal() }
+    }
+    @objc func previewFormatting(_ sender: Any?) { beginFormatting(previewChanges: true) }
+    @objc func formatDocument(_ sender: Any?) { beginFormatting(previewChanges: false) }
+    private func beginFormatting(previewChanges: Bool) {
+        guard !reading, !restoringWorkspace, !shuttingDown, modalDepth == 0, let tab = active else { return }
+        guard !editor.hasMarkedText() else { updateStatus("请先完成当前输入，再整理文本"); return }
         stashCurrent()
         formattingGeneration += 1
         let token = formattingGeneration
         let source = tab.file.text, kind = tab.kind.rawValue, id = tab.file.id
-        if source.utf16.count > 500_000 { updateStatus("格式化上限50万文本单元，请分段处理"); return }
-        operation?.cancelOperation(); let progress = ReaderOperation(title: "格式化 / 整理文本", parent: window); operation = progress
+        guard source.utf16.count <= TextFormatting.maximumLength else { updateStatus("超过当前全文处理上限（50万文本单元）"); return }
+        let options = ReaderFormattingSettings.load(from: preferenceDefaults)
+        let needsPreview = previewChanges || !["plain", "markdown", "json", "jsonc", "xml"].contains(kind) || (kind == "plain" && (options.indentParagraphs || options.joinWrappedLines))
+        operation?.cancelOperation()
+        let cancellation = FormattingCancellation()
+        let progress = ReaderOperation(title: "格式化 / 整理文本", parent: window); operation = progress
+        progress.onCancel = { [weak self] in
+            cancellation.cancel()
+            if self?.formattingGeneration == token { self?.updateStatus("已取消格式化") }
+        }
         progress.stage("正在分析排版…")
         fileOpenQueue.async { [weak self] in
-            let result = Result { try TextFormatting.format(source, kind: kind) }
+            let result = Result { try TextFormatting.analyze(source, kind: kind, options: options, cancelled: { cancellation.cancelled }) }
             DispatchQueue.main.async {
-                guard let self = self else { progress.finish(); return }
+                guard let self else { progress.finish(); return }
                 progress.finish()
-                guard !progress.cancelled, self.canApplyFormatting(id: id, source: source, kind: kind, token: token) else { return }
+                guard !cancellation.cancelled else { return }
+                guard self.canApplyFormatting(id: id, source: source, kind: kind, token: token) else {
+                    if self.formattingGeneration == token && self.active?.file.id == id { self.updateStatus("内容已变化，本次结果未应用") }
+                    return
+                }
                 switch result {
-                case .failure(let error): self.showError(error)
-                case .success(let text):
-                    guard !text.utf8.elementsEqual(source.utf8) else { self.updateStatus("当前内容无需整理"); return }
-                    if !["plain", "markdown", "json", "jsonc", "xml"].contains(kind) {
-                        let a = NSAlert(); a.messageText = "整理空白预览"; a.informativeText = "此类型没有专用格式化器，仅整理行尾空白与空行。确认后可撤销。"
-                        let view = NSTextView(frame: NSRect(x: 0, y: 0, width: 650, height: 320)); view.isEditable = false
-                        view.string = "整理前：\n" + String(source.prefix(6000)) + "\n\n整理后：\n" + String(text.prefix(6000))
-                        let scroll = NSScrollView(frame: view.frame); scroll.hasVerticalScroller = true; scroll.documentView = view; a.accessoryView = scroll
-                        a.addButton(withTitle: "应用"); a.addButton(withTitle: "取消")
-                        guard self.runDocumentModal({ a.runModal() }) == .alertFirstButtonReturn else { return }
+                case .failure(let error):
+                    if error is CancellationError { self.updateStatus("已取消格式化") } else { self.showError(error) }
+                case .success(let analysis):
+                    self.lastFormattingSkips = analysis.skipped.map { $0.reason }
+                    guard !analysis.text.utf8.elementsEqual(source.utf8) else {
+                        self.updateStatus(!analysis.skipped.isEmpty ? "可识别内容已符合规则，保留 \(analysis.skipped.count) 处复杂区块 · 格式化菜单可查看原因" : ["plain", "markdown", "json", "jsonc", "xml"].contains(kind) ? "当前内容已符合所选排版规则" : "当前仅支持清理行尾空白，未发现需清理的内容")
+                        return
                     }
-                    guard self.canApplyFormatting(id: id, source: source, kind: kind, token: token) else { return }
-                    let range = NSRange(location: 0, length: self.editor.string.utf16.count)
-                    self.editor.breakUndoCoalescing()
-                    if self.editor.shouldChangeText(in: range, replacementString: text) { self.editor.replaceCharacters(in: range, with: text); self.editor.didChangeText(); self.editor.breakUndoCoalescing() }
+                    if needsPreview {
+                        let preview = FormattingPreviewController(source: source, result: analysis, theme: self.theme)
+                        guard self.runDocumentModal({ preview.run(relativeTo: self.window) }) else { self.updateStatus("已取消格式化"); return }
+                    }
+                    guard self.canApplyFormatting(id: id, source: source, kind: kind, token: token) else { self.updateStatus("内容已变化，本次结果未应用"); return }
+                    self.applyFormatting(analysis, source: source)
                 }
             }
+        }
+    }
+    private func applyFormatting(_ result: TextFormatting.Analysis, source: String) {
+        guard let first = result.edits.first, let last = result.edits.last else { return }
+        let selection = editor.selectedRange(), anchor = currentSourceOffset()
+        let oldLength = source.utf16.count, newLength = result.text.utf16.count
+        let range = NSRange(location: first.range.location, length: NSMaxRange(last.range) - first.range.location)
+        let replacement = (result.text as NSString).substring(with: NSRange(location: range.location, length: range.length + newLength - oldLength))
+        editor.breakUndoCoalescing()
+        if editor.shouldChangeText(in: range, replacementString: replacement) {
+            editor.replaceCharacters(in: range, with: replacement); editor.didChangeText(); editor.breakUndoCoalescing()
+            let start = FormattingPositionMapper.map(selection.location, source: source, result: result)
+            let end = FormattingPositionMapper.map(NSMaxRange(selection), source: source, result: result, upstream: selection.length > 0)
+            editor.setSelectedRange(NSRange(location: start, length: max(0, end - start)))
+            scrollToSource(FormattingPositionMapper.map(anchor, source: source, result: result))
+            editor.setSelectedRange(NSRange(location: start, length: max(0, end - start)))
+            active?.undo.setActionName("格式化")
+            lastFormattingSkips = result.skipped.map { $0.reason }
+            updateStatus("已整理 \(result.changedCount) 处 · 可撤销" + (result.skipped.isEmpty ? "" : " · 保留 \(result.skipped.count) 处复杂区块（格式化菜单可查看原因）"))
         }
     }
     private func canApplyFormatting(id: UUID, source: String, kind: String, token: Int) -> Bool {

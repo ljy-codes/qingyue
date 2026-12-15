@@ -382,8 +382,8 @@ enum TextFeatures {
         switch kind {
         case .json, .jsonc:
             do {
-                let parser = try JSONSourceParser(text, allowComments: kind == .jsonc, allowTrailingComma: kind == .jsonc)
-                _ = try parser.run(render: false)
+                let parser = try JSONTokenParser(text, allowComments: kind == .jsonc)
+                _ = try parser.parse()
                 return nil
             } catch { return error.localizedDescription }
         case .yaml:
@@ -399,7 +399,7 @@ enum TextFeatures {
     /// Parses source tokens and emits the original value spellings. It never converts
     /// JSON numbers through Double/NSNumber, so large integers and exponent lexemes survive.
     static func formatJSON(_ text: String) throws -> String {
-        try JSONSourceParser(text, allowComments: false, allowTrailingComma: false).run(render: true)
+        try JSONTokenParser(text, allowComments: false).formatted()
     }
 
     static func headings(_ text: String) -> [(title: String, range: NSRange)] {
@@ -938,173 +938,243 @@ enum TextFeatures {
     }
 }
 
-/// A strict source parser shared by diagnostics and formatting. Tokens keep their
-/// exact original spelling; comments are accepted only by the JSONC diagnostic path.
-private final class JSONSourceParser {
-    private enum Kind { case string, number, literal, symbol }
-    private struct Token { let kind: Kind; let text: String; let offset: Int }
-    private let source: [UInt16]
-    private let allowTrailingComma: Bool
-    private var tokens: [Token] = []
-    private var position = 0
-    private var output: [String] = []
-    private var rendering = false
+/// Tokens retain their original spelling, including integer precision, exponent
+/// spelling, duplicate keys, string escapes and comment contents.
+struct JSONLexeme {
+    enum Kind { case symbol, string, value, comment }
+    let kind: Kind
+    let raw: String
+    let range: NSRange
+}
 
-    init(_ text: String, allowComments: Bool, allowTrailingComma: Bool) throws {
-        source = Array(text.utf16)
-        self.allowTrailingComma = allowTrailingComma
-        try tokenize(allowComments: allowComments)
+final class JSONStructureNode: NSObject {
+    enum Kind { case object, array, string, number, bool, null }
+    let key: String
+    let kind: Kind
+    let rawValue: String
+    let sourceRange: NSRange
+    let children: [JSONStructureNode]
+    var isContainer: Bool { kind == .object || kind == .array }
+    var summary: String {
+        switch kind {
+        case .object: return "{ \(children.count) 个字段 }"
+        case .array: return "[ \(children.count) 项 ]"
+        default: return rawValue
+        }
     }
-
-    func run(render: Bool) throws -> String {
-        rendering = render
-        position = 0
-        output.removeAll(keepingCapacity: true)
-        guard !tokens.isEmpty else { throw failure("JSON 内容为空", at: 0) }
-        try value(depth: 0)
-        guard position == tokens.count else { throw failure("值之后还有多余内容", at: tokens[position].offset) }
-        return output.joined()
+    init(key: String, kind: Kind, rawValue: String, sourceRange: NSRange, children: [JSONStructureNode] = []) {
+        self.key = key; self.kind = kind; self.rawValue = rawValue; self.sourceRange = sourceRange; self.children = children
     }
+    static func parse(_ text: String, allowComments: Bool) throws -> JSONStructureNode {
+        try JSONTokenParser(text, allowComments: allowComments, maximumLength: 2_000_000, maximumNodes: 10_000).parse()
+    }
+}
 
-    private func tokenize(allowComments: Bool) throws {
-        var index = 0
-        while index < source.count {
-            let unit = source[index]
-            if unit == 32 || unit == 9 || unit == 10 || unit == 13 { index += 1; continue }
+/// A bounded recursive-descent validator. It never stores JSON as a dictionary
+/// and never parses numbers as Double/NSNumber.
+final class JSONTokenParser {
+    static let maximumLength = 2_000_000
+    static let maximumNodes = 100_000
+    static let maximumDepth = 128
+    private let source: NSString
+    private let cancelled: () -> Bool
+
+    let tokens: [JSONLexeme]
+    private let semantic: [JSONLexeme]
+    private let allowComments: Bool
+    private let maximumNodes: Int
+    private var position = 0, nodes = 0
+
+    init(_ text: String, allowComments: Bool, maximumLength: Int = JSONTokenParser.maximumLength,
+         maximumNodes: Int = JSONTokenParser.maximumNodes, cancelled: @escaping () -> Bool = { false }) throws {
+        self.source = text as NSString; self.cancelled = cancelled
+        if cancelled() { throw CancellationError() }
+        guard text.utf16.count <= maximumLength else { throw TextFeatureError.invalidJSON("JSON 结构或格式化文本超过处理上限。") }
+        self.allowComments = allowComments; self.maximumNodes = maximumNodes
+        let units = Array(text.utf16), ns = text as NSString
+        var output: [JSONLexeme] = [], index = 0
+        func fail(_ detail: String) -> TextFeatureError { JSONTokenParser.failure(detail, source: ns, offset: index) }
+        func append(_ kind: JSONLexeme.Kind, _ start: Int) { output.append(JSONLexeme(kind: kind, raw: ns.substring(with: NSRange(location: start, length: index - start)), range: NSRange(location: start, length: index - start))) }
+        while index < units.count {
+            if index % 512 == 0 && cancelled() { throw CancellationError() }
+            let c = units[index]
+            if [9, 10, 13, 32].contains(c) { index += 1; continue }
             let start = index
-            if [UInt16(123), 125, 91, 93, 58, 44].contains(unit) {
-                index += 1
-                tokens.append(Token(kind: .symbol, text: spelling(start, index), offset: start))
-            } else if unit == 34 {
-                index += 1
-                var closed = false
-                while index < source.count {
-                    if source[index] == 34 { index += 1; closed = true; break }
-                    if source[index] < 32 { throw failure("字符串含未转义的控制字符", at: index) }
-                    if source[index] == 92 {
-                        index += 1
-                        guard index < source.count else { throw failure("字符串转义未完成", at: index) }
-                        if source[index] == 117 {
-                            for _ in 0..<4 {
-                                index += 1
-                                guard index < source.count, isHex(source[index]) else { throw failure("Unicode 转义需要 4 位十六进制数字", at: index) }
-                            }
-                        } else if ![UInt16(34), 92, 47, 98, 102, 110, 114, 116].contains(source[index]) {
-                            throw failure("无效的字符串转义", at: index)
-                        }
+            if [123, 125, 91, 93, 44, 58].contains(c) { index += 1; append(.symbol, start); continue }
+            if c == 34 {
+                index += 1; var closed = false
+                while index < units.count {
+                    if index % 512 == 0 && cancelled() { throw CancellationError() }
+                    let value = units[index]; index += 1
+                    if value == 34 { closed = true; break }
+                    if value < 32 { throw fail("字符串含未转义控制字符。") }
+                    if value == 92 {
+                        guard index < units.count else { throw fail("字符串转义不完整。") }
+                        let escape = units[index]; index += 1
+                        if escape == 117 {
+                            guard index + 4 <= units.count, units[index..<(index + 4)].allSatisfy({ (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0) }) else { throw fail("Unicode 转义无效。") }
+                            index += 4
+                        } else if ![34, 92, 47, 98, 102, 110, 114, 116].contains(escape) { throw fail("字符串转义无效。") }
                     }
-                    index += 1
                 }
-                guard closed else { throw failure("字符串缺少结束引号", at: start) }
-                tokens.append(Token(kind: .string, text: spelling(start, index), offset: start))
-            } else if unit == 45 || isDigit(unit) {
-                if unit == 45 { index += 1 }
-                guard index < source.count, isDigit(source[index]) else { throw failure("负号后需要数字", at: index) }
-                if source[index] == 48 {
-                    index += 1
-                    if index < source.count && isDigit(source[index]) { throw failure("JSON 数字不能带前导零", at: index) }
-                } else {
-                    while index < source.count && isDigit(source[index]) { index += 1 }
-                }
-                if index < source.count && source[index] == 46 {
-                    index += 1
-                    guard index < source.count, isDigit(source[index]) else { throw failure("小数点后需要数字", at: index) }
-                    while index < source.count && isDigit(source[index]) { index += 1 }
-                }
-                if index < source.count && (source[index] == 101 || source[index] == 69) {
-                    index += 1
-                    if index < source.count && (source[index] == 43 || source[index] == 45) { index += 1 }
-                    guard index < source.count, isDigit(source[index]) else { throw failure("指数部分需要数字", at: index) }
-                    while index < source.count && isDigit(source[index]) { index += 1 }
-                }
-                tokens.append(Token(kind: .number, text: spelling(start, index), offset: start))
-            } else if unit == 116 || unit == 102 || unit == 110 {
-                let literal = unit == 116 ? "true" : unit == 102 ? "false" : "null"
-                let units = Array(literal.utf16)
-                guard index + units.count <= source.count, Array(source[index..<(index + units.count)]) == units else { throw failure("无效的 JSON 值", at: index) }
-                index += units.count
-                tokens.append(Token(kind: .literal, text: literal, offset: start))
-            } else if unit == 47 && allowComments && index + 1 < source.count && (source[index + 1] == 47 || source[index + 1] == 42) {
-                let block = source[index + 1] == 42
-                index += 2
-                if block {
-                    var closed = false
-                    while index + 1 < source.count {
-                        if source[index] == 42 && source[index + 1] == 47 { index += 2; closed = true; break }
-                        index += 1
+                guard closed else { throw fail("字符串未闭合。") }; append(.string, start); continue
+            }
+            if c == 47 {
+                guard allowComments, index + 1 < units.count else { throw fail("标准 JSON 不接受注释。") }
+                if units[index + 1] == 47 {
+                    index += 2; while index < units.count && units[index] != 10 && units[index] != 13 { if index % 512 == 0 && cancelled() { throw CancellationError() }; index += 1 }
+                } else if units[index + 1] == 42 {
+                    index += 2
+                    while index + 1 < units.count && !(units[index] == 42 && units[index + 1] == 47) { if index % 512 == 0 && cancelled() { throw CancellationError() }; index += 1 }
+                    guard index + 1 < units.count else { throw fail("块注释未闭合。") }; index += 2
+                } else { throw fail("注释无效。") }
+                append(.comment, start); continue
+            }
+            while index < units.count && ![9, 10, 13, 32, 123, 125, 91, 93, 44, 58, 47].contains(units[index]) { if index % 512 == 0 && cancelled() { throw CancellationError() }; index += 1 }
+            guard index > start else { throw fail("无法识别的字符。") }
+            let value = ns.substring(with: NSRange(location: start, length: index - start))
+            let number = value.range(of: #"^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$"#, options: .regularExpression) != nil
+            guard number || ["true", "false", "null"].contains(value) else { throw fail("值无效：\(String(value.prefix(40)))") }
+            append(.value, start)
+        }
+        tokens = output; semantic = output.filter { $0.kind != .comment }
+    }
+
+    func parse() throws -> JSONStructureNode {
+        position = 0; nodes = 0
+        let node = try value(key: "根节点", depth: 0)
+        guard position == semantic.count else { throw error("根值之后有多余内容。") }
+        return node
+    }
+    private func error(_ detail: String) -> TextFeatureError {
+        Self.failure(detail, source: source, offset: position < semantic.count ? semantic[position].range.location : source.length)
+    }
+    private static func failure(_ detail: String, source: NSString, offset: Int) -> TextFeatureError {
+        let prefix = source.substring(to: min(max(0, offset), source.length))
+        let lines = prefix.components(separatedBy: "\n")
+        return .invalidJSON("第 \(lines.count) 行，第 \((lines.last ?? "").utf16.count + 1) 列：" + detail)
+    }
+    private func consume(_ spelling: String) -> Bool {
+        if position < semantic.count && semantic[position].raw == spelling { position += 1; return true }
+        return false
+    }
+    private func value(key: String, depth: Int) throws -> JSONStructureNode {
+        if cancelled() { throw CancellationError() }
+        guard depth <= Self.maximumDepth, nodes < maximumNodes else { throw error("嵌套超过 128 层或节点超过 \(maximumNodes) 个。") }
+        guard position < semantic.count else { throw error("缺少值。") }
+        nodes += 1
+        let token = semantic[position]; position += 1
+        if token.raw == "{" || token.raw == "[" {
+            let object = token.raw == "{", close = object ? "}" : "]"
+            var children: [JSONStructureNode] = []
+            if !consume(close) {
+                while true {
+                    let childKey: String
+                    if object {
+                        guard position < semantic.count, semantic[position].kind == .string else { throw error("对象字段名需要双引号。") }
+                        let keyToken = semantic[position]; position += 1
+                        childKey = Self.decodeString(keyToken.raw)
+                        guard consume(":") else { throw error("字段名后缺少冒号。") }
+                    } else { childKey = "[\(children.count)]" }
+                    children.append(try value(key: childKey, depth: depth + 1))
+                    if consume(close) { break }
+                    guard consume(",") else { throw error("值之间缺少逗号或容器没有闭合。") }
+                    if consume(close) {
+                        guard allowComments else { throw error("标准 JSON 不接受尾逗号。") }
+                        break
                     }
-                    guard closed else { throw failure("块注释缺少 */", at: start) }
-                } else {
-                    while index < source.count && source[index] != 10 && source[index] != 13 { index += 1 }
                 }
-            } else {
-                throw failure(unit == 47 ? "标准 JSON 不支持注释；可切换为 JSONC 查看" : "出现无效的 JSON 字符", at: index)
+            }
+            let end = semantic[position - 1].range
+            return JSONStructureNode(key: key, kind: object ? .object : .array, rawValue: token.raw, sourceRange: NSRange(location: token.range.location, length: NSMaxRange(end) - token.range.location), children: children)
+        }
+        let kind: JSONStructureNode.Kind
+        if token.kind == .string { kind = .string }
+        else if token.kind != .value { throw error("需要一个 JSON 值。") }
+        else if token.raw == "null" { kind = .null }
+        else if token.raw == "true" || token.raw == "false" { kind = .bool }
+        else { kind = .number }
+        return JSONStructureNode(key: key, kind: kind, rawValue: token.raw, sourceRange: token.range)
+    }
+    private static func decodeString(_ token: String) -> String {
+        if let data = ("[" + token + "]").data(using: .utf8), let result = try? JSONSerialization.jsonObject(with: data) as? [String], let value = result.first { return value }
+        return String(token.dropFirst().dropLast())
+    }
+
+    /// Validation, formatting and the structure view share this lexer/parser.
+    /// Formatting writes original token spelling rather than deserializing values.
+    func formatted(indentWidth: Int = 2, compactArrays: Bool = false,
+                   appendFinalNewline: Bool = false, preserveFinalNewline: Bool = false) throws -> String {
+        _ = try parse()
+        let width = indentWidth == 4 ? 4 : 2
+        var compact = Set<Int>()
+        if compactArrays {
+            var start: Int?
+            for (index, token) in tokens.enumerated() {
+                if cancelled() { throw CancellationError() }
+                if token.raw == "[" { start = index }
+                else if token.raw == "]", let begin = start {
+                    let values = tokens[(begin + 1)..<index]
+                    if values.allSatisfy({ $0.kind == .value || $0.kind == .string || $0.raw == "," }),
+                       values.filter({ $0.raw != "," }).count <= 8,
+                       values.reduce(2, { $0 + $1.raw.utf16.count + ($1.raw == "," ? 1 : 0) }) <= 60 { compact.insert(begin) }
+                    start = nil
+                } else if token.raw == "{" || token.kind == .comment { start = nil }
             }
         }
-    }
-
-    private func value(depth: Int) throws {
-        guard depth <= 256 else { throw failure("嵌套超过 256 层，已停止检查", at: currentOffset) }
-        guard position < tokens.count else { throw failure("需要一个 JSON 值", at: source.count) }
-        let token = tokens[position]
-        if token.kind != .symbol { emit(token.text); position += 1; return }
-        if token.text == "{" { try object(depth: depth) }
-        else if token.text == "[" { try array(depth: depth) }
-        else { throw failure("这里需要一个 JSON 值", at: token.offset) }
-    }
-
-    private func object(depth: Int) throws {
-        position += 1
-        emit("{")
-        if consume("}") { emit("}"); return }
-        emit("\n")
-        while true {
-            guard position < tokens.count, tokens[position].kind == .string else { throw failure("对象的键需要双引号字符串", at: currentOffset) }
-            indent(depth + 1)
-            emit(tokens[position].text); position += 1
-            try require(":", message: "对象的键后缺少冒号")
-            emit(": ")
-            try value(depth: depth + 1)
-            if consume("}") { emit("\n"); indent(depth); emit("}"); return }
-            try require(",", message: "对象成员之间缺少逗号或结束大括号")
-            if allowTrailingComma && consume("}") { emit("\n"); indent(depth); emit("}"); return }
-            emit(",\n")
+        var output = "", length = 0, depth = 0, lineStart = true
+        var containers: [Bool] = [], previousSemantic = ""
+        func newline() {
+            if !lineStart { output += "\n"; length += 1 }
+            lineStart = true
         }
-    }
-
-    private func array(depth: Int) throws {
-        position += 1
-        emit("[")
-        if consume("]") { emit("]"); return }
-        emit("\n")
-        while true {
-            indent(depth + 1)
-            try value(depth: depth + 1)
-            if consume("]") { emit("\n"); indent(depth); emit("]"); return }
-            try require(",", message: "数组元素之间缺少逗号或结束方括号")
-            if allowTrailingComma && consume("]") { emit("\n"); indent(depth); emit("]"); return }
-            emit(",\n")
+        func write(_ raw: String, space: Bool = false) throws {
+            if lineStart { output += String(repeating: " ", count: depth * width); length += depth * width; lineStart = false }
+            else if space && output.last != " " { output += " "; length += 1 }
+            output += raw; length += raw.utf16.count
+            guard length <= 4_000_000 else { throw TextFeatureError.invalidJSON("格式化输出过大，请缩小内容。") }
         }
-    }
-
-    private func consume(_ symbol: String) -> Bool {
-        guard position < tokens.count, tokens[position].kind == .symbol, tokens[position].text == symbol else { return false }
-        position += 1; return true
-    }
-    private func require(_ symbol: String, message: String) throws {
-        guard consume(symbol) else { throw failure(message, at: currentOffset) }
-    }
-    private var currentOffset: Int { position < tokens.count ? tokens[position].offset : source.count }
-    private func emit(_ text: String) { if rendering { output.append(text) } }
-    private func indent(_ depth: Int) { if rendering { output.append(String(repeating: "  ", count: depth)) } }
-    private func spelling(_ start: Int, _ end: Int) -> String { String(decoding: source[start..<end], as: UTF16.self) }
-    private func isDigit(_ unit: UInt16) -> Bool { unit >= 48 && unit <= 57 }
-    private func isHex(_ unit: UInt16) -> Bool { isDigit(unit) || unit >= 65 && unit <= 70 || unit >= 97 && unit <= 102 }
-    private func failure(_ message: String, at offset: Int) -> TextFeatureError {
-        var line = 1, column = 1
-        for unit in source.prefix(max(0, min(offset, source.count))) {
-            if unit == 10 { line += 1; column = 1 } else { column += 1 }
+        for (index, token) in tokens.enumerated() {
+            if cancelled() { throw CancellationError() }
+            if token.kind == .comment {
+                let previous = index > 0 ? tokens[index - 1] : nil
+                let sameLine = previous.map {
+                    !source.substring(with: NSRange(location: NSMaxRange($0.range), length: token.range.location - NSMaxRange($0.range))).contains("\n")
+                } ?? false
+                if !sameLine { newline() }
+                try write(token.raw, space: sameLine)
+                if token.raw.hasPrefix("//") || !sameLine { newline() }
+                continue
+            }
+            switch token.raw {
+            case "{", "[":
+                if previousSemantic == "{" || previousSemantic == "[", containers.last != true { newline() }
+                try write(token.raw)
+                containers.append(token.raw == "[" && compact.contains(index)); depth += 1
+            case "}", "]":
+                let wasCompact = containers.removeLast(); depth -= 1
+                let previous = index > 0 ? tokens[index - 1] : nil
+                if !wasCompact && !(previous?.raw == "{" || previous?.raw == "[") { newline() }
+                try write(token.raw)
+            case ",":
+                try write(",")
+                // A trailing comment stays attached to its original preceding value.
+                let trailingComment = index + 1 < tokens.count && tokens[index + 1].kind == .comment &&
+                    !source.substring(with: NSRange(location: NSMaxRange(token.range), length: tokens[index + 1].range.location - NSMaxRange(token.range))).contains("\n")
+                if containers.last == true { try write(" ") }
+                else if !trailingComment { newline() }
+            case ":": try write(": ")
+            default:
+                if previousSemantic == "{" || previousSemantic == "[", containers.last != true { newline() }
+                let afterBlockComment = index > 0 && tokens[index - 1].kind == .comment && !lineStart
+                try write(token.raw, space: afterBlockComment)
+            }
+            previousSemantic = token.raw
         }
-        return .invalidJSON("第 \(line) 行，第 \(column) 列：\(message)")
+        // A final line comment can have forced a newline. Keep it only if requested
+        // or present in the source; the lexical comment content remains untouched.
+        if output.last == "\n" { output.removeLast() }
+        if appendFinalNewline || (preserveFinalNewline && source.length > 0 && [10, 13].contains(source.character(at: source.length - 1))) { output += "\n" }
+        return output
     }
 }

@@ -5,7 +5,7 @@ import AppKit
 final class ReadingHomeCoordinator {
     let reader: ReaderWindow
     let home: ReadingHomeWindow
-    let library = ReadingLibraryWindow()
+    let library: ReadingLibraryWindow
     var chooseFiles: (() -> [URL]?)?
     private let supportDirectory: URL
     private var picker: QuickOpenController?
@@ -17,6 +17,7 @@ final class ReadingHomeCoordinator {
         self.supportDirectory = scope ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("LightReader")
         let reader = ReaderWindow(supportDirectory: scope, defaults: defaults, createsInitialDocument: false)
         self.reader = reader
+        library = ReadingLibraryWindow(defaults: reader.preferenceDefaults)
         home = ReadingHomeWindow(supportDirectory: self.supportDirectory, defaults: reader.preferenceDefaults, snapshotProvider: {
             ReadingHomeSnapshot(items: reader.homeReadings, annotations: reader.homeAnnotations, theme: reader.homeTheme, warnings: reader.homeWarnings)
         })

@@ -7,6 +7,7 @@ final class ReaderOperation: NSObject {
     private let started = Date()
     private var timer: Timer?
     private(set) var cancelled = false
+    var onCancel: (() -> Void)?
     init(title: String, parent: NSWindow?) {
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 390, height: 145), styleMask: [.titled], backing: .buffered, defer: false)
         super.init()
@@ -24,7 +25,7 @@ final class ReaderOperation: NSObject {
         }
     }
     func stage(_ text: String) { label.stringValue = text }
-    @objc func cancelOperation() { cancelled = true; finish() }
+    @objc func cancelOperation() { guard !cancelled else { return }; cancelled = true; onCancel?(); finish() }
     func finish() { timer?.invalidate(); timer = nil; panel.parent?.removeChildWindow(panel); panel.orderOut(nil) }
     deinit { timer?.invalidate() }
 }

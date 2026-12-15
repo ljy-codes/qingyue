@@ -1,0 +1,369 @@
+import AppKit
+
+/// The same isolated defaults domain as the document/session owns these rules.
+enum ReaderFormattingSettings {
+    static let key = "formattingOptions"
+    static func load(from defaults: UserDefaults) -> TextFormatting.Options {
+        let values = defaults.dictionary(forKey: key) ?? [:]
+        var options = TextFormatting.Options()
+        options.trimTrailingWhitespace = values["trimTrailingWhitespace"] as? Bool ?? true
+        options.collapseBlankLines = values["collapseBlankLines"] as? Bool ?? true
+        options.expandLeadingTabs = values["expandLeadingTabs"] as? Bool ?? true
+        options.indentParagraphs = values["indentParagraphs"] as? Bool ?? false
+        options.joinWrappedLines = values["joinWrappedLines"] as? Bool ?? false
+        options.indentWidth = (values["indentWidth"] as? Int) == 4 ? 4 : 2
+        options.compactArrays = values["compactArrays"] as? Bool ?? false
+        options.appendFinalNewline = values["appendFinalNewline"] as? Bool ?? false
+        return options
+    }
+    static func save(_ options: TextFormatting.Options, to defaults: UserDefaults) {
+        let values: [String: Any] = ["trimTrailingWhitespace": options.trimTrailingWhitespace,
+                      "collapseBlankLines": options.collapseBlankLines,
+                      "expandLeadingTabs": options.expandLeadingTabs,
+                      "indentParagraphs": options.indentParagraphs,
+                      "joinWrappedLines": options.joinWrappedLines,
+                      "indentWidth": options.indentWidth,
+                      "compactArrays": options.compactArrays,
+                      "appendFinalNewline": options.appendFinalNewline]
+        defaults.set(values, forKey: key)
+    }
+}
+
+final class FormattingCancellation {
+    private let lock = NSLock()
+    private var value = false
+    func cancel() { lock.lock(); value = true; lock.unlock() }
+    var cancelled: Bool { lock.lock(); defer { lock.unlock() }; return value }
+}
+
+/// A single toolbar item keeps the command, discoverable key, and menu together.
+final class FormattingToolbarGroup: NSView {
+    let command: ActionButton
+    let optionsButton: WindowsPopupButton
+    private let shortcut = NSTextField(labelWithString: "⌘⌥F")
+    var compact = false { didSet { shortcut.isHidden = compact; invalidateIntrinsicContentSize(); needsLayout = true } }
+    init(command: ActionButton, menu: WindowsPopupButton) {
+        self.command = command; self.optionsButton = menu
+        super.init(frame: .zero)
+        identifier = NSUserInterfaceItemIdentifier("ReaderFormatGroup")
+        command.controlHeight = 32
+        shortcut.font = .monospacedSystemFont(ofSize: 11, weight: .medium)
+        shortcut.setAccessibilityLabel("快捷键 Command Option F")
+        for view in [command, shortcut, optionsButton] { view.translatesAutoresizingMaskIntoConstraints = true; addSubview(view) }
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:)") }
+    func apply(theme: ReaderTheme) {
+        command.fill = theme.selection
+        command.ink = theme.accentText.readerEnsureContrast(against: theme.selection, target: 4.5)
+        command.hoverFill = theme.hover
+        // One foreground must remain legible on both button states.
+        command.ink = command.ink.readerEnsureContrast(against: theme.hover, target: 4.5)
+        command.borderColor = theme.accent.readerEnsureContrast(against: theme.selection, target: 3)
+        shortcut.textColor = theme.muted.readerEnsureContrast(against: theme.panel, target: 4.5)
+        optionsButton.applyTheme(theme)
+    }
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: command.intrinsicContentSize.width + 34 + (compact ? 0 : shortcut.intrinsicContentSize.width + 8), height: 32)
+    }
+    override var isFlipped: Bool { true }
+    override func layout() {
+        super.layout()
+        let keyWidth = compact ? 0 : shortcut.intrinsicContentSize.width + 8
+        let menuWidth: CGFloat = 30
+        let commandWidth = max(50, bounds.width - keyWidth - menuWidth - 4)
+        command.frame = NSRect(x: 0, y: 0, width: commandWidth, height: 32)
+        shortcut.frame = NSRect(x: commandWidth + 6, y: 8, width: max(0, keyWidth - 8), height: 18)
+        optionsButton.frame = NSRect(x: bounds.width - menuWidth, y: 0, width: menuWidth, height: 32)
+    }
+}
+
+private final class FormattingPanel: NSPanel {
+    var cancelAction: (() -> Void)?
+    override func cancelOperation(_ sender: Any?) { cancelAction?() }
+}
+
+class FormattingPanelController: NSWindowController, NSWindowDelegate {
+    let content = ColorView()
+    let column = NSStackView()
+    let theme: ReaderTheme
+    private var accepted = false
+    init(title: String, size: NSSize, theme: ReaderTheme) {
+        self.theme = theme
+        let panel = FormattingPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        panel.title = title; panel.isReleasedWhenClosed = false
+        super.init(window: panel)
+        panel.delegate = self; panel.contentView = content
+        panel.appearance = NSAppearance(named: theme.dark ? .darkAqua : .aqua)
+        panel.cancelAction = { [weak self] in self?.finish(false) }
+        content.color = theme.panel
+        column.orientation = .vertical; column.alignment = .leading; column.spacing = 12
+        column.translatesAutoresizingMaskIntoConstraints = false; content.addSubview(column)
+        NSLayoutConstraint.activate([
+            column.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
+            column.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
+            column.topAnchor.constraint(equalTo: content.topAnchor, constant: 18),
+            column.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -18)
+        ])
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:)") }
+    func label(_ value: String, size: CGFloat = 12, muted: Bool = false) -> NSTextField {
+        let label = NSTextField(wrappingLabelWithString: value)
+        label.font = .systemFont(ofSize: size); label.textColor = muted ? theme.muted : theme.text
+        label.setContentCompressionResistancePriority(.required, for: .vertical)
+        return label
+    }
+    func add(_ view: NSView, fullWidth: Bool = true) {
+        view.translatesAutoresizingMaskIntoConstraints = false
+        column.addArrangedSubview(view)
+        if fullWidth { view.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true }
+    }
+    func footer(acceptTitle: String) {
+        let row = NSStackView(); row.orientation = .horizontal; row.spacing = 10; row.alignment = .centerY
+        let spacer = NSView(); spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let cancel = ActionButton("取消") { [weak self] in self?.finish(false) }
+        cancel.identifier = NSUserInterfaceItemIdentifier("FormattingCancel"); cancel.setAccessibilityIdentifier("FormattingCancel")
+        let accept = ActionButton(acceptTitle) { [weak self] in self?.finish(true) }
+        accept.identifier = NSUserInterfaceItemIdentifier("FormattingApply"); accept.setAccessibilityIdentifier("FormattingApply")
+        for button in [cancel, accept] {
+            button.fill = button === accept ? theme.accent : theme.button
+            button.ink = button === accept ? theme.accentForeground : theme.text
+            button.hoverFill = button.fill; button.borderColor = theme.border
+        }
+        [spacer, cancel, accept].forEach { row.addArrangedSubview($0) }
+        add(row)
+    }
+    func run(relativeTo parent: NSWindow?) -> Bool {
+        guard let panel = window else { return false }
+        accepted = false
+        if let parent {
+            panel.setFrameOrigin(NSPoint(x: parent.frame.midX - panel.frame.width / 2, y: parent.frame.midY - panel.frame.height / 2))
+            if let screen = parent.screen {
+                var frame = panel.frame; let usable = screen.visibleFrame
+                frame.origin.x = min(max(frame.minX, usable.minX), max(usable.minX, usable.maxX - frame.width))
+                frame.origin.y = min(max(frame.minY, usable.minY), max(usable.minY, usable.maxY - frame.height))
+                panel.setFrame(frame, display: false)
+            }
+            parent.addChildWindow(panel, ordered: .above)
+        } else { panel.center() }
+        panel.makeKeyAndOrderFront(nil)
+        NSApp.runModal(for: panel)
+        parent?.removeChildWindow(panel); panel.orderOut(nil)
+        return accepted
+    }
+    private func finish(_ apply: Bool) { accepted = apply; NSApp.stopModal() }
+    func windowShouldClose(_ sender: NSWindow) -> Bool { finish(false); return false }
+}
+
+final class FormattingOptionsController: FormattingPanelController {
+    private var checks: [String: NSButton] = [:]
+    private let indent = NSPopUpButton()
+    private let initial: TextFormatting.Options
+    init(kind: String, options: TextFormatting.Options, theme: ReaderTheme) {
+        initial = options
+        let plain = ["plain", "txt"].contains(kind), json = ["json", "jsonc"].contains(kind)
+        super.init(title: "格式化选项", size: NSSize(width: 570, height: plain ? 440 : 310), theme: theme)
+        content.setAccessibilityIdentifier("FormattingOptions")
+        add(label("格式化选项", size: 18))
+        add(label("选项在下次点击格式化时使用；不会自动改动或保存文档。", muted: true))
+        if plain {
+            check("trimTrailingWhitespace", "清理行尾空格与 Tab", options.trimTrailingWhitespace)
+            check("collapseBlankLines", "连续空行合并为一行", options.collapseBlankLines)
+            check("expandLeadingTabs", "行首 Tab 按两列制表位转为空格", options.expandLeadingTabs)
+            check("indentParagraphs", "文章段首缩进两个全角空格（先预览）", options.indentParagraphs)
+            check("joinWrappedLines", "合并复制产生的断行（先预览）", options.joinWrappedLines)
+            add(label("断行合并保留连字符；空行、章节、列表、缩进或列对齐内容作为边界。诗歌和日志建议关闭。", muted: true))
+        } else if json {
+            let row = NSStackView(); row.orientation = .horizontal; row.spacing = 12
+            row.addArrangedSubview(label("缩进"))
+            indent.addItems(withTitles: ["2 个空格", "4 个空格"]); indent.selectItem(at: options.indentWidth == 4 ? 1 : 0)
+            indent.setAccessibilityIdentifier("FormattingIndentWidth"); row.addArrangedSubview(indent); add(row)
+            check("compactArrays", "紧凑排列短数组", options.compactArrays)
+        } else {
+            add(label(kind == "markdown" ? "按 Markdown 区块整理；代码、硬换行和复杂扩展语法保留。" : "保留当前类型的安全整理规则。", muted: true))
+        }
+        check("appendFinalNewline", "补齐末尾换行（关闭时保留原状态）", options.appendFinalNewline)
+        let spacer = NSView(); spacer.setContentHuggingPriority(.defaultLow, for: .vertical); add(spacer)
+        footer(acceptTitle: "保存选项")
+        window?.contentMinSize = NSSize(width: 510, height: plain ? 440 : 310)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:)") }
+    private func check(_ key: String, _ title: String, _ selected: Bool) {
+        let button = NSButton(checkboxWithTitle: title, target: nil, action: nil)
+        button.state = selected ? .on : .off; button.contentTintColor = theme.accent
+        button.attributedTitle = NSAttributedString(string: title, attributes: [
+            .font: NSFont.systemFont(ofSize: 13),
+            .foregroundColor: theme.text
+        ])
+        button.setAccessibilityIdentifier("FormattingOption-" + key); checks[key] = button; add(button)
+    }
+    var options: TextFormatting.Options {
+        var value = initial
+        if let control = checks["trimTrailingWhitespace"] { value.trimTrailingWhitespace = control.state == .on }
+        if let control = checks["collapseBlankLines"] { value.collapseBlankLines = control.state == .on }
+        if let control = checks["expandLeadingTabs"] { value.expandLeadingTabs = control.state == .on }
+        if let control = checks["indentParagraphs"] { value.indentParagraphs = control.state == .on }
+        if let control = checks["joinWrappedLines"] { value.joinWrappedLines = control.state == .on }
+        if let control = checks["compactArrays"] { value.compactArrays = control.state == .on; value.indentWidth = indent.indexOfSelectedItem == 1 ? 4 : 2 }
+        if let control = checks["appendFinalNewline"] { value.appendFinalNewline = control.state == .on }
+        return value
+    }
+}
+
+/// Explicit pages bound layout work while retaining every character of a result.
+struct FormattingPreviewPager {
+    let text: NSString
+    let ranges: [NSRange]
+    init(_ value: String, pageLength: Int = 24_000) {
+        text = value as NSString
+        var pages: [NSRange] = [], offset = 0
+        while offset < text.length {
+            let range = text.rangeOfComposedCharacterSequences(for: NSRange(location: offset, length: min(pageLength, text.length - offset)))
+            pages.append(range); offset = NSMaxRange(range)
+        }
+        ranges = pages.isEmpty ? [NSRange(location: 0, length: 0)] : pages
+    }
+    func page(_ index: Int) -> String { text.substring(with: ranges[min(max(0, index), ranges.count - 1)]) }
+}
+
+final class FormattingPreviewController: FormattingPanelController {
+    private let mode = NSSegmentedControl(labels: ["更改", "原文", "结果"], trackingMode: .selectOne, target: nil, action: nil)
+    private let textView = NSTextView()
+    private let pageLabel = NSTextField(labelWithString: "")
+    private var previous: ActionButton!
+    private var next: ActionButton!
+    private let pagers: [FormattingPreviewPager]
+    private var pageIndex = 0
+    init(source: String, result: TextFormatting.Analysis, theme: ReaderTheme) {
+        var diff = ""
+        let original = source as NSString
+        var cursor = 0, line = 1
+        for (index, edit) in result.edits.enumerated() {
+            line += original.substring(with: NSRange(location: cursor, length: edit.range.location - cursor)).filter { $0 == "\n" }.count
+            cursor = edit.range.location
+            let context = original.lineRange(for: edit.range)
+            let before = original.substring(with: context)
+            let local = NSRange(location: edit.range.location - context.location, length: edit.range.length)
+            let after = (before as NSString).replacingCharacters(in: local, with: edit.replacement)
+            diff += "—— 修改 \(index + 1) · 原文第 \(line) 行 ——\n整理前：\n" + before + "\n整理后：\n" + after + "\n\n"
+        }
+        if diff.isEmpty { diff = "当前内容无需更改。\n" }
+        if !result.skipped.isEmpty {
+            diff += "—— 保留的区块 ——\n"
+            for skip in result.skipped { diff += skip.reason + "\n" }
+        }
+        pagers = [FormattingPreviewPager(diff), FormattingPreviewPager(source), FormattingPreviewPager(result.text)]
+        let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1200, height: 800)
+        super.init(title: "格式化预览", size: NSSize(width: min(980, screen.width - 80), height: min(660, screen.height - 100)), theme: theme)
+        content.setAccessibilityIdentifier("FormattingPreview")
+        add(label("格式化预览 · \(result.changedCount) 处更改", size: 18))
+        add(label("\(result.skipped.isEmpty ? "" : "保留 \(result.skipped.count) 处复杂区块。")核对后应用完整结果；可一次撤销，保存时才写入文件。", muted: true))
+        mode.selectedSegment = 0; mode.target = self; mode.action = #selector(changePreviewMode(_:))
+        mode.setAccessibilityIdentifier("FormattingPreviewMode"); add(mode, fullWidth: false)
+        let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = true; scroll.borderType = .bezelBorder
+        textView.frame = NSRect(x: 0, y: 0, width: 900, height: 360)
+        textView.isEditable = false; textView.isSelectable = true; textView.isRichText = false
+        textView.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        textView.backgroundColor = theme.editor; textView.textColor = theme.text
+        textView.textContainerInset = NSSize(width: 12, height: 12)
+        textView.isVerticallyResizable = true; textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]; textView.textContainer?.widthTracksTextView = true
+        textView.textContainer?.containerSize = NSSize(width: 900, height: CGFloat.greatestFiniteMagnitude)
+        textView.setAccessibilityIdentifier("FormattingPreviewText")
+        scroll.documentView = textView; add(scroll)
+        scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 130).isActive = true
+        let row = NSStackView(); row.orientation = .horizontal; row.spacing = 10
+        previous = ActionButton("上一页") { [weak self] in self?.movePage(-1) }
+        next = ActionButton("下一页") { [weak self] in self?.movePage(1) }
+        previous.setAccessibilityIdentifier("FormattingPreviousPage"); next.setAccessibilityIdentifier("FormattingNextPage")
+        pageLabel.font = .systemFont(ofSize: 11); pageLabel.textColor = theme.muted
+        for button in [previous!, next!] { button.fill = theme.button; button.ink = theme.text; button.hoverFill = theme.hover; button.borderColor = theme.border }
+        [previous!, pageLabel, next!].forEach { row.addArrangedSubview($0) }; add(row)
+        footer(acceptTitle: "应用全部更改")
+        window?.contentMinSize = NSSize(width: min(640, screen.width - 80), height: min(450, screen.height - 100))
+        updatePage()
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:)") }
+    @objc private func changePreviewMode(_ sender: Any?) { pageIndex = 0; updatePage() }
+    private func movePage(_ delta: Int) { pageIndex += delta; updatePage() }
+    private func updatePage() {
+        let pager = pagers[max(0, mode.selectedSegment)]
+        pageIndex = min(max(0, pageIndex), pager.ranges.count - 1)
+        textView.string = pager.page(pageIndex)
+        textView.setSelectedRange(NSRange(location: 0, length: 0)); textView.scrollToBeginningOfDocument(nil)
+        pageLabel.stringValue = "第 \(pageIndex + 1) / \(pager.ranges.count) 页 · 分页展示，应用完整结果"
+        previous.isEnabled = pageIndex > 0; next.isEnabled = pageIndex + 1 < pager.ranges.count
+    }
+}
+
+/// Formatting normally changes whitespace only. Map through the actual edits,
+/// retaining the same non-whitespace UTF-16 position inside a rewritten block.
+enum FormattingPositionMapper {
+    static func map(_ offset: Int, source: String, result: TextFormatting.Analysis, upstream: Bool = false) -> Int {
+        let original = source as NSString
+        let anchor = min(max(0, offset), original.length)
+        var delta = 0
+        for edit in result.edits {
+            if anchor < edit.range.location { break }
+            if anchor > NSMaxRange(edit.range) || anchor == NSMaxRange(edit.range) && !upstream {
+                delta += edit.replacement.utf16.count - edit.range.length
+                continue
+            }
+            let old = original.substring(with: edit.range)
+            let local = anchor - edit.range.location
+            let before = Array(old.utf16), after = Array(edit.replacement.utf16)
+            if upstream && anchor == NSMaxRange(edit.range) {
+                let replacement = edit.replacement as NSString
+                var cursor = replacement.length
+                while cursor > 0 {
+                    let sequence = replacement.rangeOfComposedCharacterSequence(at: cursor - 1)
+                    let value = replacement.substring(with: sequence)
+                    if !value.unicodeScalars.allSatisfy({ CharacterSet.whitespacesAndNewlines.contains($0) }) {
+                        return edit.range.location + delta + NSMaxRange(sequence)
+                    }
+                    cursor = sequence.location
+                }
+            }
+            func space(_ unit: UInt16) -> Bool {
+                guard let scalar = UnicodeScalar(unit) else { return false }
+                return CharacterSet.whitespacesAndNewlines.contains(scalar)
+            }
+            if before.filter({ !space($0) }) == after.filter({ !space($0) }) {
+                let ordinal = before.prefix(local).filter { !space($0) }.count
+                var count = 0, previousEnd = 0, nextStart = after.count
+                for index in after.indices where !space(after[index]) {
+                    if count == ordinal { nextStart = index; break }
+                    previousEnd = index + 1; count += 1
+                }
+                var runStart = local, runEnd = local
+                while runStart > 0 && space(before[runStart - 1]) { runStart -= 1 }
+                while runEnd < before.count && space(before[runEnd]) { runEnd += 1 }
+                if runEnd > runStart {
+                    let newGap = max(0, nextStart - previousEnd)
+                    let within = local == runEnd ? newGap : min(local - runStart, newGap)
+                    return edit.range.location + delta + previousEnd + within
+                }
+                return edit.range.location + delta + nextStart
+            }
+            let replacement = edit.replacement as NSString
+            // Keep a unique literal token (including an emoji) anchored when
+            // table delimiters themselves gained non-whitespace characters.
+            var tokenStart = local, tokenEnd = local
+            while tokenStart > 0 && !space(before[tokenStart - 1]) { tokenStart -= 1 }
+            while tokenEnd < before.count && !space(before[tokenEnd]) { tokenEnd += 1 }
+            if tokenEnd > tokenStart {
+                let token = (old as NSString).substring(with: NSRange(location: tokenStart, length: tokenEnd - tokenStart))
+                let found = replacement.range(of: token, options: .literal)
+                if found.location != NSNotFound {
+                    let tail = NSRange(location: NSMaxRange(found), length: replacement.length - NSMaxRange(found))
+                    if replacement.range(of: token, options: .literal, range: tail).location == NSNotFound {
+                        return edit.range.location + delta + found.location + local - tokenStart
+                    }
+                }
+            }
+            let raw = TextAnchorMapper.map(oldText: old, newText: edit.replacement, oldAnchor: local)
+            let mapped = raw < replacement.length ? replacement.rangeOfComposedCharacterSequence(at: raw).location : replacement.length
+            return edit.range.location + delta + mapped
+        }
+        return min(max(0, anchor + delta), result.text.utf16.count)
+    }
+}

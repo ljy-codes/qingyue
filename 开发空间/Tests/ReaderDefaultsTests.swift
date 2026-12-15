@@ -44,14 +44,17 @@ struct ReaderDefaultsTests {
         first.set("/fixture/test-workspace", forKey: "workspaceRoot")
         first.set(["/fixture/favorite"], forKey: "workspaceFavorites")
         first.set("saved-frame", forKey: ReaderDefaults.frameKey)
+        ReaderDefaults.setNavigationVisible(false, in: first)
         let second = ReaderDefaults.make(supportDirectory: secondRoot)
-        for key in ["recent", "positions", "readerThemeID", "workspaceRoot", "workspaceFavorites", ReaderDefaults.frameKey] {
+        for key in ["recent", "positions", "readerThemeID", "workspaceRoot", "workspaceFavorites", ReaderDefaults.frameKey, ReaderDefaults.navigationVisibleKey] {
             try expect(second.object(forKey: key) == nil, "second data root remains separate: " + key)
         }
         let reopened = ReaderDefaults.make(supportDirectory: firstRoot.appendingPathComponent(".", isDirectory: true))
         try expect(reopened.stringArray(forKey: "recent") == ["/fixture/test-document.md"], "the same normalized data root restores its own recent files")
         try expect(reopened.string(forKey: "readerThemeID") == "Coffee", "the same root restores its own display settings")
         try expect(reopened.string(forKey: ReaderDefaults.frameKey) == "saved-frame", "window geometry is restored from the root's preferences")
+        try expect(!ReaderDefaults.navigationVisible(in: reopened), "the same root restores its collapsed page navigation")
+        try expect(ReaderDefaults.navigationVisible(in: second), "a separate root retains default visible navigation")
         try expect(standard.persistentDomain(forName: domain).map { baseline.isEqual(to: $0) } == true,
                    "isolated recent, positions, theme, workspace, favorites and frame writes leave normal preferences unchanged")
 

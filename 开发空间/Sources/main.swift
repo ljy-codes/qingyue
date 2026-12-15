@@ -71,7 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func commandPalette(_ sender: Any?) { ensureCoordinator().quickOpen() }
     @objc func about(_ sender: Any?) {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.6.7"
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "32"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "34"
         NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "轻阅旗舰版", .applicationVersion: version + " · Mac 构建 " + build, .credits: NSAttributedString(string: "轻量、本机、原生。\nTXT · JSON · YAML · Markdown · 配置文件")])
     }
     private func buildMenus(reader: ReaderWindow) {
