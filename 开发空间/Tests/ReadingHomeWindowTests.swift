@@ -65,7 +65,7 @@ struct ReadingHomeWindowTests {
             ReadingHomeChapter(title: "阅读札记", sourceAnchor: 0),
             ReadingHomeChapter(title: "茶与留白", sourceAnchor: 32)
         ], sourceLength: source.utf16.count)
-        var snapshot = ReadingHomeSnapshot(items: [item], annotations: [annotation, crossDocument], documents: [documentURL.path: document], theme: ReaderTheme(id: .inkBlue, dark: true), warnings: [])
+        var snapshot = ReadingHomeSnapshot(items: [item], annotations: [annotation, crossDocument], documents: [documentURL.path: document], theme: ReaderTheme(id: .inkBlue, dark: true), warnings: [], openDocumentText: [documentURL.path: source])
         let home = ReadingHomeWindow(supportDirectory: directory.appendingPathComponent("Support"), defaults: defaults)
         home.snapshotProvider = { snapshot }
         var openedItems: [ReadingListItem] = []
@@ -89,7 +89,11 @@ struct ReadingHomeWindowTests {
         try expect(progress.accessibilityLabel()?.contains("整本") == true, "progress has a descriptive accessible name")
         try expect(progress.bounds.height <= 8 && progress.bounds.width > 100, "whole-document progress is a compact linear indicator")
         try expect(progress.accessibilityValue() as? String == "42%", "linear progress exposes the actual percentage")
-        try expect(!text(root).contains(document.excerpt) && !text(root).contains(crossDocument.quote), "homepage displays metadata without rendering document excerpts")
+        try expect(text(root).contains(document.excerpt), "home preview shows the selected document excerpt")
+        try expect(!text(root).contains(crossDocument.quote), "home preview never shows an annotation from another document")
+        try expect(try region("HomeRecentProgress-" + item.id.uuidString, root).accessibilityValue() as? String == "42%", "recent document rows expose a whole-file progress meter")
+        let prefix = String(repeating: "开头内容😀\n", count: 100)
+        try expect(HomeExcerpt.make(prefix + "## 下一章\n继续阅读", anchor: prefix.utf16.count + 4) == "下一章  继续阅读", "preview follows UTF-16 source anchors past the first page")
         try button("继续阅读", root).performClick(nil)
         try expect(openedItems.last?.id == item.id && openedItems.last?.sourceAnchor == 18, "continue preserves the list record identity and source anchor")
 
@@ -106,7 +110,7 @@ struct ReadingHomeWindowTests {
                 let rect = control.convert(control.bounds, to: root)
                 try expect(rect.minX >= railFrame.minX - 1 && rect.maxX <= railFrame.maxX + 1, "rail controls fit their track at \(Int(size.width)) points")
             }
-            for regionID in ["HomeHero", "HomeProgress"] {
+            for regionID in ["HomeHero", "HomeProgress", "HomePreview"] {
                 let view = try region(regionID, root)
                 let rect = view.convert(view.bounds, to: root)
                 try expect(rect.minX >= -1 && rect.maxX <= root.bounds.maxX + 1 && rect.width > 0, "\(regionID) fits the available window width")

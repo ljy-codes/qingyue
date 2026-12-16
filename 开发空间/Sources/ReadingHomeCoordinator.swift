@@ -85,7 +85,7 @@ final class ReadingHomeCoordinator {
 
     func snapshot() -> ReadingHomeSnapshot {
         ReadingHomeSnapshot(items: reader.homeReadings, annotations: reader.homeAnnotations,
-                            theme: reader.homeTheme, warnings: reader.homeWarnings + transientWarnings, unavailablePaths: reader.homeUnavailablePaths, currentTitle: reader.homeCurrentTitle)
+                            theme: reader.homeTheme, warnings: reader.homeWarnings + transientWarnings, unavailablePaths: reader.homeUnavailablePaths, currentTitle: reader.homeCurrentTitle, openDocumentText: reader.homeOpenDocumentText)
     }
 
     func showHome() {

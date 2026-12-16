@@ -10,9 +10,25 @@ struct ReadingHomeSnapshot {
     var warnings: [String] = []
     var unavailablePaths: Set<String> = []
     var currentTitle: String? = nil
+    var openDocumentText: [String: String] = [:]
 }
 
-/// Home presents stored metadata. Opening a document remains the reader's job.
+enum HomeExcerpt {
+    static func make(_ source: String, anchor: Int) -> String {
+        let text = source as NSString
+        guard text.length > 0 else { return "" }
+        let point = min(max(0, anchor), text.length - 1)
+        let start = max(0, point - 110)
+        let previous = text.rangeOfCharacter(from: .newlines, options: .backwards, range: NSRange(location: start, length: point - start))
+        let offset = previous.location == NSNotFound ? start : NSMaxRange(previous)
+        let range = text.rangeOfComposedCharacterSequences(for: NSRange(location: offset, length: min(460, text.length - offset)))
+        let lines = text.substring(with: range).split(whereSeparator: { $0.isNewline }).map {
+            $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "^#{1,6} +", with: "", options: .regularExpression)
+        }
+        return String(lines.filter { !$0.isEmpty }.joined(separator: "  ").prefix(190))
+    }
+}
+
 final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
     var onOpenFile: (() -> Void)?
     var onOpenItem: ((ReadingListItem) -> Void)?
@@ -47,6 +63,12 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
     private let heroTitle = NSTextField(wrappingLabelWithString: "打开下一份好文档")
     private let heroMeta = NSTextField(labelWithString: "")
     private let heroStatus = NSTextField(wrappingLabelWithString: "")
+    private var previewGeneration = 0
+    private let previewQueue = DispatchQueue(label: "qingyue.home.preview", qos: .utility)
+    private let previewSurface = HomeSurfaceView()
+    private let previewLabel = NSTextField(labelWithString: "上次读到这里")
+    private let previewText = NSTextField(wrappingLabelWithString: "")
+    private let previewLine = NSTextField(labelWithString: "")
     private let progress = HomeProgressView()
     private let recentRows = NSStackView()
     private let footer = NSTextField(wrappingLabelWithString: "")
@@ -192,7 +214,21 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
         removeButton = action("移除记录", id: "HomeRemove") { [weak self] in self?.removeSelected() }
         for button in [continueButton!, relocateButton!, removeButton!] { actions.addArrangedSubview(button) }
         heroStack.addArrangedSubview(actions)
-        fill(heroStack, excluding: [actions]); pin(heroStack, in: hero, inset: 22); append(hero)
+        fill(heroStack, excluding: [actions])
+        let heroColumns = NSStackView(); heroColumns.orientation = .horizontal; heroColumns.alignment = .centerY; heroColumns.spacing = 28
+        heroColumns.addArrangedSubview(heroStack)
+        heroStack.widthAnchor.constraint(equalTo: heroColumns.widthAnchor, multiplier: 0.48, constant: -14).isActive = true
+        identify(previewSurface, "HomePreview")
+        identify(previewText, "HomeExcerpt")
+        previewText.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        previewLabel.font = .systemFont(ofSize: 11, weight: .semibold)
+        previewText.font = .systemFont(ofSize: 13); previewText.maximumNumberOfLines = 4; previewText.lineBreakMode = .byWordWrapping
+        previewLine.font = .systemFont(ofSize: 10)
+        let previewStack = vertical(10); previewStack.addArrangedSubview(previewLabel); previewStack.addArrangedSubview(previewText); previewStack.addArrangedSubview(previewLine); fill(previewStack)
+        pin(previewStack, in: previewSurface, inset: 16)
+        previewSurface.heightAnchor.constraint(greaterThanOrEqualToConstant: 128).isActive = true
+        heroColumns.addArrangedSubview(previewSurface); previewSurface.widthAnchor.constraint(equalTo: heroColumns.widthAnchor, multiplier: 0.52, constant: -14).isActive = true
+        pin(heroColumns, in: hero, inset: 22); append(hero)
         let recentStack = vertical(8)
         let recentHeader = NSStackView(); recentHeader.orientation = .horizontal; recentHeader.alignment = .centerY
         recentHeader.addArrangedSubview(label("最近阅读", size: 14, weight: .semibold))
@@ -227,6 +263,7 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
         continueButton.isEnabled = item != nil && exists; continueButton.title = item?.completed == true ? "重新打开" : "继续阅读"
         relocateButton.isHidden = item == nil || exists; removeButton.isHidden = item == nil || exists
         progress.progress = item?.progress ?? 0
+        updatePreview(exists ? item : nil)
         progress.setAccessibilityLabel("整本阅读进度"); progress.setAccessibilityValue("\(percent)%")
         updateRecentRows()
         var messages = [localSaveFailure ?? statusMessage].compactMap { $0 } + retainedWarnings
@@ -234,6 +271,36 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
         footer.stringValue = messages.isEmpty ? "阅读记录与摘录保存在本机" : messages.joined(separator: "\n")
         retryButton.isHidden = !messages.contains { $0.contains("保存失败") || $0.contains("尚未写入") }
         applyTheme(); window?.contentView?.layoutSubtreeIfNeeded()
+    }
+
+    private func updatePreview(_ item: ReadingListItem?) {
+        previewGeneration += 1
+        let generation = previewGeneration
+        previewLine.stringValue = item?.lastLine.map { "第 \(max(1, $0)) 行" } ?? ""
+        guard let item else {
+            previewText.stringValue = selectedItem == nil ? "打开文档后，这里会显示阅读片段。" : "文件暂不可用，阅读记录仍保留。"
+            return
+        }
+        if let buffer = snapshot.openDocumentText[item.path] {
+            showExcerpt(HomeExcerpt.make(buffer, anchor: item.sourceAnchor))
+        } else if let document = snapshot.documents[item.path] {
+            showExcerpt(HomeExcerpt.make(document.excerpt, anchor: 0))
+        } else {
+            previewText.stringValue = "正在读取片段…"
+            let url = URL(fileURLWithPath: item.path)
+            previewQueue.async { [weak self] in
+                guard DispatchQueue.main.sync(execute: { self?.previewGeneration == generation }) else { return }
+                let excerpt = (try? TextFile.open(url)).map { HomeExcerpt.make($0.text, anchor: item.sourceAnchor) }
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.previewGeneration == generation else { return }
+                    self.showExcerpt(excerpt ?? "")
+                }
+            }
+        }
+    }
+
+    private func showExcerpt(_ excerpt: String) {
+        previewText.stringValue = excerpt.isEmpty ? "暂无可预览的正文。" : excerpt
     }
 
     private func updateRecentRows() {
@@ -255,8 +322,18 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
             name.setContentHuggingPriority(.defaultLow, for: .horizontal); name.toolTip = item.path
             name.setAccessibilityLabel(name.title + (exists ? "，整本进度 \(Int((item.progress * 100).rounded()))%" : "，文件不存在或无法读取"))
             row.addArrangedSubview(name)
+            name.widthAnchor.constraint(equalTo: row.widthAnchor, multiplier: 0.40).isActive = true
+            let date = label(DateFormatter.localizedString(from: item.lastOpenedAt ?? item.updatedAt, dateStyle: .short, timeStyle: .none), size: 11, muted: true)
+            date.widthAnchor.constraint(equalToConstant: 84).isActive = true
+            row.addArrangedSubview(date)
+            let ext = URL(fileURLWithPath: item.path).pathExtension.uppercased()
+            let badge = label(ext.isEmpty ? "文档" : String(ext.prefix(6)), size: 10, muted: true)
+            badge.alignment = .center; badge.widthAnchor.constraint(equalToConstant: 48).isActive = true; row.addArrangedSubview(badge)
+            let progressTrack = HomeProgressView(); progressTrack.progress = exists ? item.progress : 0; progressTrack.alphaValue = exists ? 1 : 0; progressTrack.setAccessibilityLabel(name.title); progressTrack.setAccessibilityValue("\(Int((item.progress * 100).rounded()))%"); identify(progressTrack, "HomeRecentProgress-" + item.id.uuidString)
+            progressTrack.heightAnchor.constraint(equalToConstant: 4).isActive = true; progressTrack.widthAnchor.constraint(greaterThanOrEqualToConstant: 80).isActive = true
+            progressTrack.setContentHuggingPriority(.defaultLow, for: .horizontal); row.addArrangedSubview(progressTrack)
             let position = label(exists ? "\(Int((item.progress * 100).rounded()))%" : "文件不可用", size: 11, muted: true)
-            position.widthAnchor.constraint(equalToConstant: 90).isActive = true; position.alignment = .right; row.addArrangedSubview(position)
+            position.widthAnchor.constraint(equalToConstant: 84).isActive = true; position.alignment = .right; row.addArrangedSubview(position)
             addRow(row)
         }
     }
@@ -264,6 +341,10 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
         let theme = snapshot.theme; window?.appearance = NSAppearance(named: theme.dark ? .darkAqua : .aqua)
         root.color = theme.window; hero.color = theme.editor; hero.borderColor = theme.border
         recentSurface.color = theme.panel; recentSurface.borderColor = theme.border
+        previewSurface.color = theme.editor.readerMixed(with: theme.window, fraction: 0.6); previewSurface.borderColor = theme.border
+        previewLabel.textColor = theme.accentText.readerEnsureContrast(against: theme.editor, target: 5)
+        previewText.textColor = theme.text.readerEnsureContrast(against: theme.editor, target: 5)
+        previewLine.textColor = theme.muted.readerEnsureContrast(against: theme.editor, target: 5)
         for field in fields { field.textColor = theme.text }
         for field in mutedFields { field.textColor = theme.muted.readerEnsureContrast(against: field.isDescendant(of: hero) ? theme.editor : theme.panel, target: 4.5) }
         for button in buttons { button.fill = .clear; button.ink = theme.text; button.hoverFill = theme.hover; button.borderColor = theme.border; button.cornerRadius = 7 }
@@ -275,6 +356,7 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
         continueButton.fill = actionFill; continueButton.ink = actionInk; continueButton.borderColor = .clear
         continueButton.hoverFill = actionFill.readerMixed(with: actionInk.readerRelativeLuminance > 0.5 ? .black : .white, fraction: 0.10).readerEnsureContrast(against: theme.editor, target: 3)
         progress.accent = theme.accent; progress.track = theme.panel2
+        for meter in descendants(of: recentRows).compactMap({ $0 as? HomeProgressView }) { meter.accent = theme.accent; meter.track = theme.panel2 }
         footer.textColor = localSaveFailure == nil && snapshot.warnings.isEmpty ? theme.muted : theme.unsaved.readerEnsureContrast(against: theme.window, target: 4.5)
         rail.apply(theme: theme); updateNavigationLayout()
     }
@@ -309,6 +391,7 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
     private func append(_ view: NSView, fullWidth: Bool = true) { content.addArrangedSubview(view); if fullWidth { view.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true } }
     private func fill(_ stack: NSStackView, excluding: [NSView] = []) { for child in stack.arrangedSubviews where !excluding.contains(where: { $0 === child }) { child.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true } }
     private func pin(_ view: NSView, in parent: NSView, inset: CGFloat) { add(view, to: parent); NSLayoutConstraint.activate([view.leadingAnchor.constraint(equalTo: parent.leadingAnchor, constant: inset), view.trailingAnchor.constraint(equalTo: parent.trailingAnchor, constant: -inset), view.topAnchor.constraint(equalTo: parent.topAnchor, constant: inset), view.bottomAnchor.constraint(equalTo: parent.bottomAnchor, constant: -inset)]) }
+    private func descendants(of view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + descendants(of: $0) } }
     private func addRow(_ view: NSView) { recentRows.addArrangedSubview(view); view.widthAnchor.constraint(equalTo: recentRows.widthAnchor).isActive = true }
 }
 
