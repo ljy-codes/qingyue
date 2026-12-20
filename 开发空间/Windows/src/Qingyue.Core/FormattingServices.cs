@@ -25,6 +25,15 @@ internal static class FormattingServices
         };
     }
 
+    internal static string Format(string text, TextKind kind, TextFormattingOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        CheckInput(text);
+        if (kind == TextKind.Plain)
+            return FormatPlain(text, options);
+        return Format(text, kind);
+    }
+
     internal static string NormalizeWhitespace(string text)
     {
         CheckInput(text);
@@ -53,6 +62,83 @@ internal static class FormattingServices
             output.Append(line[position..]);
         }
         return output.ToString();
+    }
+
+    private static string FormatPlain(string text, TextFormattingOptions options)
+    {
+        string normalized = Lf(text);
+        var lines = new List<string>();
+        bool previousBlank = false;
+        foreach (string raw in normalized.Split('\n'))
+        {
+            string line = options.TrimTrailingWhitespace ? raw.TrimEnd(' ', '\t') : raw;
+            bool blank = string.IsNullOrWhiteSpace(line);
+            if (options.CollapseBlankLines && blank && previousBlank) continue;
+            previousBlank = blank;
+            if (options.ExpandLeadingTabs)
+            {
+                int columns = 0, position = 0;
+                while (position < line.Length && line[position] is ' ' or '\t')
+                {
+                    columns += line[position++] == '\t' ? 2 - columns % 2 : 1;
+                }
+                line = new string(' ', columns) + line[position..];
+            }
+            lines.Add(line);
+        }
+        var headings = PlainHeading.Scan(lines);
+        var output = new List<string>();
+        var counters = new List<int>();
+        for (int index = 0; index < lines.Count; index++)
+        {
+            if (options.Outline && headings.TryGetValue(index, out var heading))
+            {
+                if (heading.Level == 1 && options.HeadingGap && output.Count > 0 && !string.IsNullOrWhiteSpace(output[^1]))
+                    output.Add(string.Empty);
+                if (counters.Count < heading.Level)
+                    while (counters.Count < heading.Level) counters.Add(1);
+                else
+                {
+                    counters[heading.Level - 1]++;
+                    counters.RemoveRange(heading.Level, counters.Count - heading.Level);
+                }
+                var numbers = options.Renumber ? counters : heading.Parts;
+                output.Add(heading.Format(options.OutlineWidth, numbers));
+            }
+            else output.Add(lines[index]);
+        }
+        if (options.JoinWrappedLines)
+        {
+            var joined = new List<string>();
+            foreach (string line in output)
+            {
+                if (joined.Count > 0 && Joinable(joined[^1]) && Joinable(line) &&
+                    LeadingIndent(joined[^1]) == LeadingIndent(line) && !SentenceEnd(joined[^1]))
+                {
+                    string left = joined[^1].TrimEnd(), right = line.Trim();
+                    bool word = left.Length > 0 && right.Length > 0 &&
+                        char.IsLetterOrDigit(left[^1]) && char.IsLetterOrDigit(right[0]);
+                    joined[^1] = left + (word ? " " : string.Empty) + right;
+                }
+                else joined.Add(line);
+            }
+            output = joined;
+        }
+        if (options.IndentParagraphs)
+            for (int i = 0; i < output.Count; i++)
+                if (Joinable(output[i]) && (i == 0 || string.IsNullOrWhiteSpace(output[i - 1])))
+                    output[i] = "　　" + output[i].Trim();
+        return string.Join('\n', output);
+    }
+
+    private static string LeadingIndent(string text) => new(text.TakeWhile(c => c is ' ' or '\t' or '　').ToArray());
+    private static bool SentenceEnd(string text) => ".!?。！？：:；;".Contains(text.TrimEnd().LastOrDefault());
+    private static bool Joinable(string text)
+    {
+        string body = text.Trim();
+        return body.Length > 0 && PlainHeading.Parse(body) is null && !text.Contains('\t') && !body.Contains("  ") &&
+            !body.Contains('|') && !body.StartsWith("　　", StringComparison.Ordinal) && !body.StartsWith('#') && !body.StartsWith('>') &&
+            !body.StartsWith("- ", StringComparison.Ordinal) && !body.StartsWith("* ", StringComparison.Ordinal);
     }
 
     private static string FormatMarkdown(string text)

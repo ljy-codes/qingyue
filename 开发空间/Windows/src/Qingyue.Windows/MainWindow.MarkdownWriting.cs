@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Qingyue.Core;
 using DocumentList = System.Windows.Documents.List;
@@ -52,16 +53,83 @@ public partial class MainWindow
     {
         e.Handled = true;
         if (exitInProgress || modalDepth > 0 || CurrentTab is not { } tab) return;
+        if (sender is FrameworkElement { Tag: "GridTable" }) { OpenGridTableEditor(); return; }
         try
         {
-            bool changed = sender is FrameworkElement { Tag: string action } &&
-                (action == "PasteTable" ? tab.MarkdownWriter.PasteTable(Clipboard.GetText())
-                    : Enum.TryParse<MarkdownTableAction>(action, out var command) && tab.MarkdownWriter.ExecuteTable(command));
+            bool changed = false;
+            if (sender is FrameworkElement { Tag: string action })
+            {
+                if (action == "PasteTable") changed = tab.MarkdownWriter.PasteTable(Clipboard.GetText());
+                else if (action == "NormalizeTable")
+                {
+                    var edit = MarkdownTableEditing.Normalize(tab.Editor.Text, tab.Editor.SelectionStart, tab.Editor.SelectionLength);
+                    if (edit is not null) { tab.MarkdownWriter.ApplyExternal(edit); changed = true; }
+                }
+                else if (Enum.TryParse<MarkdownTableAction>(action, out var command))
+                    changed = tab.MarkdownWriter.ExecuteTable(command);
+            }
             if (!changed) StatusText.Text = "表格操作未执行：请将光标置于表格内；粘贴表格需包含制表符，最多 32 列、1024 单元格。";
             RefreshMarkdownWriting();
         }
         catch (Exception ex) when (SharingFailure(ex))
         { StatusText.Text = "表格操作未完成：" + ex.Message; }
+    }
+
+    private void OpenGridTableEditor()
+    {
+        if (CurrentTab is not { Kind: TextKind.Markdown } tab || !tab.MarkdownWriter.CanEdit) return;
+        var snapshot = MarkdownTableEditing.Snapshot(tab.Editor.Text, tab.Editor.SelectionStart);
+        if (snapshot is null) { StatusText.Text = "请把光标置于有效 Markdown 表格内。"; return; }
+        var dialog = Dialogs.Shell(this, "网格编辑表格", 820);
+        dialog.MinWidth = 520; dialog.MinHeight = 320; dialog.ResizeMode = ResizeMode.CanResize;
+        var host = new DockPanel { Margin = new Thickness(16) };
+        var hint = new TextBlock { Text = "第 1 行为表头；应用后写回 Markdown 源文，Ctrl+Z 可撤销。",
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
+        hint.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush"); DockPanel.SetDock(hint, Dock.Top); host.Children.Add(hint);
+        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var grid = new Grid();
+        int rows = snapshot.Rows.Count, columns = Math.Max(1, snapshot.Rows.Max(row => row.Count));
+        for (int column = 0; column < columns; column++) grid.ColumnDefinitions.Add(new ColumnDefinition { MinWidth = 100, Width = new GridLength(1, GridUnitType.Star) });
+        var fields = new TextBox[rows, columns];
+        for (int row = 0; row < rows; row++)
+        {
+            grid.RowDefinitions.Add(new RowDefinition { MinHeight = 32, Height = GridLength.Auto });
+            for (int column = 0; column < columns; column++)
+            {
+                var field = new TextBox { Text = column < snapshot.Rows[row].Count ? snapshot.Rows[row][column] : string.Empty,
+                    Margin = new Thickness(1), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Padding = new Thickness(6, 4, 6, 4) };
+                if (row == 0) { field.FontWeight = FontWeights.SemiBold; field.SetResourceReference(Control.BackgroundProperty, "SelectionBrush"); }
+                Grid.SetRow(field, row); Grid.SetColumn(field, column); grid.Children.Add(field); fields[row, column] = field;
+            }
+        }
+        scroll.Content = grid; host.Children.Add(scroll);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        actions.Children.Add(new Button { Content = "取消", IsCancel = true, MinWidth = 82, Margin = new Thickness(0, 0, 10, 0) });
+        var apply = new Button { Content = "应用表格", IsDefault = true, MinWidth = 92 };
+        apply.SetResourceReference(Control.BackgroundProperty, "AccentBrush"); apply.Foreground = Brushes.White;
+        apply.Click += (_, _) =>
+        {
+            var values = Enumerable.Range(0, rows).Select(row => (IReadOnlyList<string>)Enumerable.Range(0, columns)
+                .Select(column => EscapeTableCell(fields[row, column].Text)).ToArray()).ToArray();
+            string replacement = MarkdownTableEditing.AlignedTableText(values, snapshot.Alignments, false, snapshot.LineEnding);
+            var edit = new MarkdownEdit(snapshot.Start, snapshot.Length, replacement, snapshot.Start + 2, 0);
+            tab.MarkdownWriter.ApplyExternal(edit); dialog.DialogResult = true;
+            StatusText.Text = "已应用网格表格 · Ctrl+Z 可撤销";
+        };
+        actions.Children.Add(apply); DockPanel.SetDock(actions, Dock.Bottom); host.Children.Add(actions);
+        dialog.Content = host; dialog.ShowDialog();
+    }
+
+    private static string EscapeTableCell(string value)
+    {
+        var output = new System.Text.StringBuilder(); bool slash = false;
+        foreach (char character in value.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\n', ' ').Replace('\r', ' '))
+        {
+            if (character == '|' && !slash) output.Append("\\|"); else output.Append(character);
+            slash = character == '\\' && !slash;
+            if (character != '\\') slash = false;
+        }
+        return output.ToString().Trim();
     }
 
     private void MarkdownLocateClick(object sender, RoutedEventArgs e)

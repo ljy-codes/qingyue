@@ -88,6 +88,7 @@ public partial class MainWindow
                 case "lines": settings.LineNumbers = !settings.LineNumbers; ApplyEditorSettings(); break;
                 case "theme": ApplyTheme(!settings.Dark); break;
                 case "appearance": ShowReadingAppearance(); break;
+                case "formatOptions": ShowFormattingOptions(); break;
                 case "fontUp": settings.FontSize = Math.Min(30, settings.FontSize + 1); ApplyEditorSettings(); break;
                 case "fontDown": settings.FontSize = Math.Max(10, settings.FontSize - 1); ApplyEditorSettings(); break;
                 case "find": ShowSearch(false); break;

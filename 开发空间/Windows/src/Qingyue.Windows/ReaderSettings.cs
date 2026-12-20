@@ -21,6 +21,15 @@ public sealed class ReaderSettings
     public double ParagraphSpacing { get; set; } = 13;
     public string IconTheme { get; set; } = AppIconTheme.Default.ToString();
     public string ReadingRhythm { get; set; } = "quiet";
+    public bool FormattingOutline { get; set; } = true;
+    public bool FormattingHeadingGap { get; set; } = true;
+    public bool FormattingRenumber { get; set; }
+    public bool FormattingContinueNumbers { get; set; } = true;
+    public bool FormattingTrimTrailingWhitespace { get; set; } = true;
+    public bool FormattingCollapseBlankLines { get; set; } = true;
+    public bool FormattingExpandLeadingTabs { get; set; } = true;
+    public bool FormattingIndentParagraphs { get; set; }
+    public bool FormattingJoinWrappedLines { get; set; }
     public double Width { get; set; } = 1180;
     public double Height { get; set; } = 760;
     public DateTimeOffset? LastUpdateCheckUtc { get; set; }
@@ -70,6 +79,19 @@ public sealed class ReaderSettings
 
     public ReadingPresentation ToPresentation() =>
         new ReadingPresentation(ReadingFontCatalog.Normalize(FontFamily), FontSize, LineHeight, ParagraphSpacing).Normalize();
+
+    public TextFormattingOptions ToFormattingOptions() => new()
+    {
+        Outline = FormattingOutline,
+        HeadingGap = FormattingHeadingGap,
+        Renumber = FormattingRenumber,
+        ContinueNumbers = FormattingContinueNumbers,
+        TrimTrailingWhitespace = FormattingTrimTrailingWhitespace,
+        CollapseBlankLines = FormattingCollapseBlankLines,
+        ExpandLeadingTabs = FormattingExpandLeadingTabs,
+        IndentParagraphs = FormattingIndentParagraphs,
+        JoinWrappedLines = FormattingJoinWrappedLines
+    };
 
     public void Save(string root)
     {

@@ -599,6 +599,18 @@ public sealed class ReadingModel
             catch (JsonException) { /* Invalid edited documents still display verbatim. */ }
             return headings;
         }
+        if (kind == TextKind.Plain)
+        {
+            var plainLines = Lines(text);
+            var outline = PlainHeading.Scan(plainLines.Select(line => line.Text).ToArray());
+            foreach (var (index, heading) in outline.OrderBy(item => item.Key))
+            {
+                if (headings.Count == MaximumHeadings) break;
+                headings.Add(new(heading.Title.Length == 0 ? heading.Number : heading.Title,
+                    plainLines[index].Start, plainLines[index].Start, heading.Level));
+            }
+            if (headings.Count > 0) return headings;
+        }
         foreach (var line in Lines(text))
         {
             if (headings.Count == MaximumHeadings) break;

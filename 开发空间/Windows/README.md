@@ -1,6 +1,6 @@
 # 轻阅 Windows 开发与交付
 
-当前 **0.6.7 / Windows 构建 4**，.NET 10 + WPF。Mac 参考版本为 0.6.7 / 构建 31。Core 不依赖第三方 NuGet 包。
+当前 **0.6.7 / Windows 构建 5**，.NET 10 + WPF。Mac 参考版本为 0.6.7 / 构建 31。Core 不依赖第三方 NuGet 包。
 
 ## 构建
 
@@ -20,7 +20,7 @@ pwsh -File 开发空间/Windows/scripts/build-installer.ps1 -SkipPublish
 - `轻阅-Windows-x64/`：完整自包含应用目录。
 - `轻阅-0.6.7-Windows构建4-x64-setup.exe`：安装器。
 
-本次部署到 `D:\专用工具\轻阅\应用`，根目录仅保留当前安装器及用户样本。自包含目录和便携 ZIP 是可重建的中间产物，不另作当前下载入口。[Windows 0.6.7 / 构建 4 Release](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows) 只提供 `qingyue-windows-0.6.7-build4-x64-setup.exe`，与远端根目录安装器逐字节相同。构建脚本生成产物，不自动安装或签名；安装器第三方许可见 [installer/UPSTREAM.md](installer/UPSTREAM.md)。
+本次部署到 `D:\专用工具\轻阅\应用`，根目录仅保留当前安装器及用户样本。自包含目录和便携 ZIP 是可重建的中间产物，不另作当前下载入口。[Windows 0.6.7 / 构建 4 Release](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows-build5) 只提供 `qingyue-windows-0.6.7-build4-x64-setup.exe`，与远端根目录安装器逐字节相同。构建脚本生成产物，不自动安装或签名；安装器第三方许可见 [installer/UPSTREAM.md](installer/UPSTREAM.md)。
 
 ## 本轮实现
 

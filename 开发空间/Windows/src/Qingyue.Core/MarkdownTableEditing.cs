@@ -8,6 +8,12 @@ public enum MarkdownTableAction
     AlignLeft, AlignCenter, AlignRight, InsertTable
 }
 
+public enum MarkdownTableAlignment { Left, Center, Right }
+public sealed record MarkdownTableSnapshot(
+    IReadOnlyList<IReadOnlyList<string>> Rows,
+    IReadOnlyList<MarkdownTableAlignment> Alignments,
+    int Start, int Length, string LineEnding);
+
 /// <summary>
 /// Conservative, source-preserving Markdown table commands. All positions are UTF-16 offsets.
 /// Null means the caller should leave the source alone. Navigation can return a selection-only edit.
@@ -25,6 +31,121 @@ public static class MarkdownTableEditing
         public int Columns => Rows[0].Cells.Count;
         // A delimiter row is syntax, not a row of data cells.
         public int CellCount => (Rows.Count - 1) * Columns;
+    }
+
+    /// <summary>Render a rectangular table with display-width-aware alignment.</summary>
+    public static string AlignedTableText(IReadOnlyList<IReadOnlyList<string>> rows,
+        IReadOnlyList<MarkdownTableAlignment>? alignments = null,
+        bool trailingNewline = true, string lineEnding = "\n")
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        lineEnding = lineEnding is "\r\n" or "\r" ? lineEnding : "\n";
+        int columns = Math.Max(1, rows.Count == 0 ? 0 : rows.Max(row => row?.Count ?? 0));
+        MarkdownTableAlignment Alignment(int column) =>
+            alignments is { Count: > 0 } && column < alignments.Count ? alignments[column] : MarkdownTableAlignment.Left;
+        string Clean(string? value) => (value ?? string.Empty)
+            .Replace("\r\n", " ", StringComparison.Ordinal).Replace('\n', ' ').Replace('\r', ' ').Trim();
+        var cleaned = rows.Select(row => Enumerable.Range(0, columns)
+            .Select(column => column < row.Count ? Clean(row[column]) : string.Empty).ToArray()).ToArray();
+        var widths = Enumerable.Range(0, columns).Select(column => Alignment(column) switch
+        {
+            MarkdownTableAlignment.Center => 5,
+            MarkdownTableAlignment.Right => 4,
+            _ => 3
+        }).ToArray();
+        foreach (var row in cleaned)
+            for (int column = 0; column < columns; column++)
+                widths[column] = Math.Max(widths[column], DisplayWidth(row[column]));
+        string Cell(string value, int column)
+        {
+            int padding = Math.Max(0, widths[column] - DisplayWidth(value));
+            return Alignment(column) switch
+            {
+                MarkdownTableAlignment.Right => new string(' ', padding) + value,
+                MarkdownTableAlignment.Center => new string(' ', padding / 2) + value + new string(' ', padding - padding / 2),
+                _ => value + new string(' ', padding)
+            };
+        }
+        string Row(IReadOnlyList<string> values) => "| " + string.Join(" | ",
+            Enumerable.Range(0, columns).Select(column => Cell(column < values.Count ? values[column] : string.Empty, column))) + " |";
+        string Divider() => "| " + string.Join(" | ", Enumerable.Range(0, columns).Select(column =>
+        {
+            int width = widths[column];
+            return Alignment(column) switch
+            {
+                MarkdownTableAlignment.Center => ":" + new string('-', Math.Max(3, width - 2)) + ":",
+                MarkdownTableAlignment.Right => new string('-', Math.Max(3, width - 1)) + ":",
+                _ => new string('-', width)
+            };
+        })) + " |";
+        string divider = Divider();
+        if (cleaned.Length == 0) return "|  |" + lineEnding + "|---|" + (trailingNewline ? lineEnding : string.Empty);
+        string output = string.Join(lineEnding, new[] { Row(cleaned[0]), divider }.Concat(cleaned.Skip(1).Select(Row)));
+        return output + (trailingNewline ? lineEnding : string.Empty);
+    }
+
+    /// <summary>Normalize the table containing the caret while keeping its row and cell selection.</summary>
+    public static MarkdownEdit? Normalize(string text, int start, int length)
+    {
+        Validate(text, start, length);
+        if (!Boundary(text, start) || !Boundary(text, start + length) || InCode(text, start, length)) return null;
+        var table = FindTable(text, start);
+        if (table is null) return null;
+        var alignments = table.Rows[1].Cells.Select(cell => AlignmentOf(text, cell)).ToArray();
+        string newline = Newline(text, table.Rows[0].Line);
+        var rows = table.Rows.Where((_, index) => index != 1)
+            .Select(row => (IReadOnlyList<string>)row.Cells.Select(cell => ContentText(text, cell)).ToArray()).ToArray();
+        string body = AlignedTableText(rows, alignments, trailingNewline: false, newline);
+        string indent = table.Rows[0].Indent;
+        string replacement = indent.Length == 0 ? body : string.Join(newline, body.Split(new[] { newline }, StringSplitOptions.None).Select(line => indent + line));
+        int rowIndex = table.Rows.FindIndex(row => start >= row.Line.Start && start <= row.Line.End);
+        int column = ColumnAt(table.Rows[Math.Max(0, rowIndex)], start);
+        int renderedRowIndex = rowIndex <= 0 ? 0 : rowIndex - 1;
+        int caret = table.Start + replacement.Length;
+        int currentRow = 0;
+        for (int offset = 0; offset <= replacement.Length;)
+        {
+            var line = ReadLine(replacement, offset);
+            if (currentRow == renderedRowIndex)
+            {
+                var parsed = ParseRow(replacement, line);
+                if (parsed is not null && column < parsed.Cells.Count)
+                {
+                    var content = TrimmedCell(parsed.Cells[column], replacement);
+                    caret = table.Start + content.Start;
+                }
+                break;
+            }
+            if (line.Next <= offset || line.Next >= replacement.Length) break;
+            offset = line.Next; currentRow++;
+        }
+        return new(table.Start, table.End - table.Start, replacement, caret, 0);
+    }
+
+    public static MarkdownTableSnapshot? Snapshot(string text, int start)
+    {
+        Validate(text, start, 0);
+        if (!Boundary(text, start) || InCode(text, start, 0)) return null;
+        var table = FindTable(text, start);
+        if (table is null) return null;
+        var alignments = table.Rows[1].Cells.Select(cell => AlignmentOf(text, cell)).ToArray();
+        var rows = table.Rows.Where((_, index) => index != 1)
+            .Select(row => (IReadOnlyList<string>)row.Cells.Select(cell => ContentText(text, cell)).ToArray()).ToArray();
+        return new(rows, alignments, table.Start, table.End - table.Start, Newline(text, table.Rows[0].Line));
+    }
+
+    /// <summary>Shift+Enter inserts a literal HTML line break inside a Markdown cell.</summary>
+    public static MarkdownEdit? InsertCellBreak(string text, int start, int length)
+    {
+        Validate(text, start, length);
+        if (!Boundary(text, start) || !Boundary(text, start + length) || InCode(text, start, length)) return null;
+        var table = FindTable(text, start);
+        if (table is null) return null;
+        int rowIndex = table.Rows.FindIndex(row => start >= row.Line.Start && start <= row.Line.End);
+        if (rowIndex < 0 || rowIndex == 1) return null;
+        var row = table.Rows[rowIndex];
+        if (!row.Cells.Any(cell => start >= cell.Start && start + length <= cell.End)) return null;
+        return new(start, length, "<br>", start + 4, 0);
     }
 
     public static MarkdownEdit? Apply(string text, int start, int length, MarkdownTableAction action)
@@ -380,6 +501,36 @@ public static class MarkdownTableEditing
             foreach (char c in content) if (c != '-') return false;
         }
         return true;
+    }
+
+    private static MarkdownTableAlignment AlignmentOf(string text, Cell cell)
+    {
+        string value = text[cell.Start..cell.End].Trim();
+        bool left = value.StartsWith(':');
+        bool right = value.EndsWith(':');
+        return left && right ? MarkdownTableAlignment.Center : right ? MarkdownTableAlignment.Right : MarkdownTableAlignment.Left;
+    }
+
+    private static string ContentText(string text, Cell cell)
+    {
+        var content = Content(text, cell);
+        return content.End > content.Start ? text[content.Start..content.End] : string.Empty;
+    }
+
+    private static Cell TrimmedCell(Cell cell, string text) => Content(text, cell);
+
+    private static int DisplayWidth(string text)
+    {
+        int width = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            int value = rune.Value;
+            bool wide = value is >= 0x1100 and <= 0x115F or >= 0x2E80 and <= 0xA4CF or
+                >= 0xAC00 and <= 0xD7A3 or >= 0xF900 and <= 0xFAFF or
+                >= 0x1F000 and <= 0x1FAFF;
+            width += wide ? 2 : 1;
+        }
+        return width;
     }
 
     private static Line At(string text, int position)

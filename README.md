@@ -1,11 +1,11 @@
 # 轻阅 · Windows
 
-本地文本阅读与编辑工具，当前 **0.6.7 / Windows 构建 4**，使用 .NET 10 + WPF 原生界面。本轮以 Mac 0.6.7 / 构建 31 为参考更新 Windows 实现。
+本地文本阅读与编辑工具，当前 **0.6.7 / Windows 构建 5**，使用 .NET 10 + WPF 原生界面。本轮以 Mac 0.6.7 / 构建 31 为参考更新 Windows 实现。
 
-- [当前 Windows 安装包（0.6.7 / 构建 4）](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows)
+- [当前 Windows 安装包（0.6.7 / 构建 4）](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows-build5)
 - [Windows 使用说明](操作指导/Windows使用说明.md)
 - [构建、测试与安装器](开发空间/Windows/README.md)
-- [构建 4 页面重构验收](docs/verification/Windows0.6.7构建4页面重构-2026-12-13.md)
+- [Windows 构建 5 源码对齐与验证](docs/verification/Windows0.6.7构建5源码对齐-2026-12-20.md)
 - [构建 3 续读修复验收](docs/verification/Windows0.6.7构建3续读修复-2026-12-13.md)
 - [构建 2 界面与图片验收](docs/verification/Windows0.6.7构建2-2026-12-12.md)
 

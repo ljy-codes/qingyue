@@ -131,6 +131,10 @@ public static class TextServices
     /// <summary>Formats supported kinds, returning LF text. Use NormalizeWhitespace explicitly for other kinds.</summary>
     public static string Format(string text, TextKind kind) => FormattingServices.Format(text, kind);
 
+    /// <summary>Formats with explicit TXT/article options. Other languages retain their safe formatter.</summary>
+    public static string FormatWithOptions(string text, TextKind kind, TextFormattingOptions options) =>
+        FormattingServices.Format(text, kind, options);
+
     /// <summary>Explicit cleanup only: LF and trailing spaces/tabs. Indentation and blank-line counts survive.
     /// This is not syntax-aware and can change whitespace inside multiline literals.</summary>
     public static string NormalizeWhitespace(string text) => FormattingServices.NormalizeWhitespace(text);

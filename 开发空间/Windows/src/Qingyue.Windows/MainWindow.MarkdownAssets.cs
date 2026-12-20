@@ -15,6 +15,15 @@ public partial class MainWindow
     {
         DataObject.AddPastingHandler(tab.Editor, (_, e) =>
         {
+            if (tab.MarkdownWriter.CanEdit && CurrentTab == tab &&
+                e.SourceDataObject.GetDataPresent(DataFormats.UnicodeText, false) &&
+                e.SourceDataObject.GetData(DataFormats.UnicodeText) is string pasted && pasted.Contains('\t') &&
+                tab.Editor.SelectionLength == 0 && tab.MarkdownWriter.PasteTable(pasted))
+            {
+                e.CancelCommand();
+                StatusText.Text = "已粘贴 Markdown 表格 · Ctrl+Z 可撤销";
+                return;
+            }
             if (!tab.MarkdownWriter.CanEdit || CurrentTab != tab ||
                 !e.SourceDataObject.GetDataPresent(DataFormats.Bitmap, false) ||
                 HasTextualClipboardData(e.SourceDataObject)) return;

@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Media;
 using Qingyue.Core;
 
 namespace Qingyue.Windows;
@@ -117,7 +118,8 @@ public partial class MainWindow
         if (tab.IsReading || tab.Editor.IsReadOnly) return;
         string original = tab.File.Text;
         bool formatSupported = LanguageCatalog.CanFormat(tab.Kind);
-        string formatted = formatSupported ? TextServices.Format(original, tab.Kind)
+        string formatted = formatSupported ? TextServices.FormatWithOptions(original, tab.Kind,
+            tab.Kind == TextKind.Plain ? settings.ToFormattingOptions() : new TextFormattingOptions { Outline = false })
             : TextServices.NormalizeWhitespace(original);
         if (formatted == original)
         {
@@ -138,6 +140,50 @@ public partial class MainWindow
         finally { tab.Editor.EndChange(); }
         RefreshCurrent(); tab.Editor.Focus();
         StatusText.Text = "已格式化 · Ctrl+Z 可一次撤销 · Ctrl+S 保存原文件";
+    }
+
+    private void ShowFormattingOptions()
+    {
+        var dialog = Dialogs.Shell(this, "格式化选项", 520);
+        var panel = new StackPanel { Margin = new Thickness(24) };
+        panel.Children.Add(new TextBlock { Text = "整理 TXT", FontSize = 20, FontWeight = FontWeights.SemiBold });
+        panel.Children.Add(new TextBlock { Text = "选项只在下一次格式化时使用，不会自动修改或保存文档。",
+            Margin = new Thickness(0, 8, 0, 18), TextWrapping = TextWrapping.Wrap });
+        CheckBox Add(string text, bool value)
+        {
+            var check = new CheckBox { Content = text, IsChecked = value, Margin = new Thickness(0, 0, 0, 10) };
+            panel.Children.Add(check); return check;
+        }
+        var outline = Add("整理多级数字标题", settings.FormattingOutline);
+        var gap = Add("一级标题前留空行", settings.FormattingHeadingGap);
+        var renumber = Add("整理标题时重新编号", settings.FormattingRenumber);
+        var continueNumbers = Add("回车续号，Tab 调整标题层级", settings.FormattingContinueNumbers);
+        var trim = Add("清理行尾空格与 Tab", settings.FormattingTrimTrailingWhitespace);
+        var collapse = Add("连续空行合并为一行", settings.FormattingCollapseBlankLines);
+        var expand = Add("行首 Tab 按两列制表位转为空格", settings.FormattingExpandLeadingTabs);
+        var indent = Add("段首增加两个全角空格", settings.FormattingIndentParagraphs);
+        var join = Add("合并复制正文的断行（先预览）", settings.FormattingJoinWrappedLines);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 12, 0, 0) };
+        buttons.Children.Add(new Button { Content = "取消", IsCancel = true, Margin = new Thickness(0, 0, 10, 0), MinWidth = 86 });
+        var apply = new Button { Content = "保存选项", IsDefault = true, MinWidth = 86 };
+        apply.SetResourceReference(Control.BackgroundProperty, "AccentBrush"); apply.Foreground = Brushes.White;
+        apply.Click += (_, _) =>
+        {
+            settings.FormattingOutline = outline.IsChecked == true;
+            settings.FormattingHeadingGap = gap.IsChecked == true;
+            settings.FormattingRenumber = renumber.IsChecked == true;
+            settings.FormattingContinueNumbers = continueNumbers.IsChecked == true;
+            settings.FormattingTrimTrailingWhitespace = trim.IsChecked == true;
+            settings.FormattingCollapseBlankLines = collapse.IsChecked == true;
+            settings.FormattingExpandLeadingTabs = expand.IsChecked == true;
+            settings.FormattingIndentParagraphs = indent.IsChecked == true;
+            settings.FormattingJoinWrappedLines = join.IsChecked == true;
+            dialog.DialogResult = true;
+            SchedulePersist();
+        };
+        buttons.Children.Add(apply); panel.Children.Add(buttons); dialog.Content = panel;
+        Modal(() => dialog.ShowDialog());
     }
 }
 

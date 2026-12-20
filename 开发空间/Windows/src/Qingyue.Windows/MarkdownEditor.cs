@@ -92,6 +92,8 @@ internal sealed class MarkdownEditor
         return true;
     }
 
+    internal void ApplyExternal(MarkdownEdit edit) => Apply(edit);
+
     internal bool InsertImage(string markdown)
     {
         if (!CanEdit) return false;
@@ -120,8 +122,34 @@ internal sealed class MarkdownEditor
 
     private void KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Handled || composing || tab.Kind != TextKind.Markdown) return;
+        if (e.Handled || composing || tab.Kind is not (TextKind.Markdown or TextKind.Plain)) return;
         ModifierKeys modifiers = Keyboard.Modifiers;
+        if (e.Key == Key.Enter && modifiers == ModifierKeys.Shift && CanEdit)
+        {
+            var breakEdit = MarkdownTableEditing.InsertCellBreak(tab.Editor.Text,
+                tab.Editor.SelectionStart, tab.Editor.SelectionLength);
+            if (breakEdit is not null)
+            {
+                Apply(breakEdit);
+                e.Handled = true;
+                return;
+            }
+        }
+        if (tab.Kind == TextKind.Plain && CanEdit)
+        {
+            MarkdownEditAction? headingAction = (e.Key, modifiers) switch
+            {
+                (Key.Enter, ModifierKeys.None) => MarkdownEditAction.Enter,
+                (Key.Tab, ModifierKeys.None) => MarkdownEditAction.Indent,
+                (Key.Tab, ModifierKeys.Shift) => MarkdownEditAction.Outdent,
+                _ => null
+            };
+            if (headingAction is { } headingCommand && PlainHeading.Edit(tab.Editor.Text, tab.Editor.SelectionStart,
+                tab.Editor.SelectionLength, headingCommand) is { } headingEdit)
+            {
+                Apply(headingEdit); e.Handled = true; return;
+            }
+        }
         MarkdownTableAction? tableAction = (e.Key, modifiers) switch
         {
             (Key.Tab, ModifierKeys.None) => MarkdownTableAction.NextCell,

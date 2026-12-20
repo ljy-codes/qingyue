@@ -236,6 +236,7 @@
         <Separator/>
         <MenuItem Header="检查当前文档" Tag="validate" Click="MenuAction"/>
         <MenuItem Header="格式化 / 整理文本" Tag="format" Click="MenuAction" InputGestureText="Ctrl+Alt+F"/>
+        <MenuItem Header="格式化选项…" Tag="formatOptions" Click="MenuAction"/>
       </MenuItem>
       <MenuItem Header="搜索(_S)">
         <MenuItem Header="查找…" InputGestureText="Ctrl+F" Tag="find" Click="MenuAction"/>
@@ -589,6 +590,8 @@
                 <MenuItem Header="表格 ▾" AutomationProperties.Name="Markdown表格编辑">
                   <MenuItem Header="插入表格" Tag="InsertTable" Click="MarkdownTableClick"/>
                   <MenuItem Header="粘贴为表格" Tag="PasteTable" Click="MarkdownTableClick" ToolTip="将 Excel 等复制的制表符文本转换为 Markdown 表格"/>
+                  <MenuItem Header="网格编辑" Tag="GridTable" Click="MarkdownTableClick" ToolTip="在表格网格中编辑并写回 Markdown 源文"/>
+                  <MenuItem Header="整理当前表格" Tag="NormalizeTable" Click="MarkdownTableClick" ToolTip="按中文和 Emoji 显示宽度对齐表格"/>
                   <Separator/>
                   <MenuItem Header="下一单元格" Tag="NextCell" Click="MarkdownTableClick" InputGestureText="Tab"/>
                   <MenuItem Header="上一单元格" Tag="PreviousCell" Click="MarkdownTableClick" InputGestureText="Shift+Tab"/>

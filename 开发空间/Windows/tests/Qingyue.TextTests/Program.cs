@@ -99,6 +99,22 @@ var tests = new List<(string Name, Action Run)>
         Equal("\n内容\n", FormatKind("\r\n\r\n内容 \r\n\r\n", TextKind.Plain));
         Equal("", FormatKind("", TextKind.Plain));
     }),
+    ("current Mac parity TXT outline and table editing", () =>
+    {
+        string source = "1  第一章\n1.1  小节\n正文\n2  第二章";
+        string formatted = TextServices.FormatWithOptions(source, TextKind.Plain,
+            new TextFormattingOptions { Outline = true, HeadingGap = true, Renumber = true });
+        Check(formatted.Contains("1  第一章") && formatted.Contains("  1.1  小节") && formatted.Contains("2  第二章"),
+            "数字标题保留层级并可重新编号");
+        const string table = "| A | B |\n| --- | --- |\n| 中 | 😀 |";
+        int tableCaret = table.IndexOf('中');
+        var snapshot = MarkdownTableEditing.Snapshot(table, tableCaret);
+        Check(snapshot is not null && snapshot.Rows.Count == 2 && snapshot.Alignments.Count == 2, "表格快照保留行列与对齐");
+        var breakEdit = MarkdownTableEditing.InsertCellBreak(table, tableCaret, 0);
+        Check(breakEdit is not null && breakEdit.Text == "<br>", "Shift+Enter 在单元格内写入 br");
+        var normalized = MarkdownTableEditing.Normalize(table, tableCaret, 0);
+        Check(normalized is not null && normalized.Text.Contains("😀"), "表格规范化保留 Emoji 源文");
+    }),
     ("format/jsonc comments trailing commas and data survive", () =>
     {
         const string input = "//前言\r\n{/*保留*/\"中\":123456789012345678901234567890,\"中\":1e400,\"s\":\"//不是注释 /* x */\",//行尾\r\n\"list\":[-0,],} //尾注";
