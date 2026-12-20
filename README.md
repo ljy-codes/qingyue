@@ -1,14 +1,14 @@
 # 轻阅 Qingyue · Mac 旗舰版
 
-本地文本阅读与编辑工具，当前发布为 **旗舰版 0.6.7 / Mac 构建 32**，macOS 13+，universal（x86_64 + arm64）。
+本地文本阅读与编辑工具，当前发布为 **旗舰版 0.6.7 / Mac 构建 35**，macOS 13+，universal（x86_64 + arm64）。
 
-- [Mac 使用说明](操作指导/使用说明.md) · [当前文档导航](docs/README.md) · [构建 32 页面重构与验收](docs/Mac0.6.7构建32页面重构-2026-12-13.md)。
-- [下载 Mac 构建 32](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-macos-build32) · [发布与清理记录](docs/发布与清理-2026-12-13.md)。每个平台仅保留一个当前安装交付附件。
+- [Mac 使用说明](操作指导/使用说明.md) · [当前文档导航](docs/README.md) · [构建 35 格式化、表格与主题对齐](docs/Mac0.6.7构建35格式化表格主题对齐-2026-12-20.md)。
+- [下载 Mac 构建 35](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-macos-build35) · [发布与清理记录](docs/发布与清理-2026-12-13.md)。每个平台仅保留一个当前安装交付附件。
 - [下载 Windows 0.6.7 / 构建 4](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows) · [Windows 独立验收](https://github.com/ljy-codes/qingyue/blob/windows/docs/verification/Windows0.6.7构建4页面重构-2026-12-13.md)。
 
-本轮更新 Mac 页面与操作层级，构建、测试和安装结果以[构建 32 记录](docs/Mac0.6.7构建32页面重构-2026-12-13.md)为准。历史构建的通过结果不作为本构建的验证证据；Mac 与 Windows 分别交付、分别验收。
+本轮更新 Mac 页面与操作层级，构建、测试和产物结果以[构建 35 记录](docs/Mac0.6.7构建35格式化表格主题对齐-2026-12-20.md)为准。历史构建的通过结果不作为本构建的验证证据；Mac 与 Windows 分别交付、分别验收。
 
-## 构建 32 更新
+## 构建 35 更新
 
 书房、文件库与文档窗口共用导航，提供“书房、文件、摘录与批注、当前文档、设置、快速打开”。书房用紧凑续读卡和细线进度条呈现上次位置，下方显示最近 5 份文档；完整文件库统一浏览最近打开、已固定和工作区，支持名称或路径搜索、类型筛选，并保留筛选、选择和滚动位置。
 
@@ -34,6 +34,6 @@ bash 开发空间/scripts/check-artifact.sh
 
 长期分支为 `main`、`mac`、`windows`。`mac` 维护 Mac 源码与验收，`main` 维护[公共功能契约](https://github.com/ljy-codes/qingyue/blob/main/docs/windows/README.md)，`windows` 维护 Windows 实现与发布。跨平台差异见[功能对照表](docs/功能对照表.md)，Mac 测试结果不能替代 Windows 测试。
 
-本机应用位置为 `/Applications/轻阅.app`，构建 32 交付位于 `交付产品/轻阅-macOS-0.6.7/轻阅.app` 与相邻交付 ZIP。安装结果见本构建记录；用户文件和备份的保留范围见[本地文件说明](docs/本地文件说明.md)。
+本机应用位置为 `/Applications/轻阅.app`，构建 35 交付位于 `交付产品/轻阅-macOS-0.6.7/轻阅.app` 与相邻交付 ZIP。用户文件和备份的保留范围见[本地文件说明](docs/本地文件说明.md)。
 
 交付采用 ad-hoc 签名；Developer ID、公证和 Apple Silicon 实机不在本机自动回归的通过范围。

@@ -98,15 +98,35 @@ struct ReadingDocument {
         // editor's two-column tab stops and zero additional line/paragraph spacing.
         paragraph.lineSpacing = plain ? 0 : structured ? min(spacing, 4) : spacing
         paragraph.paragraphSpacing = plain || structured ? 0 : min(48, max(0, paragraphSpacing.isFinite ? paragraphSpacing : 13))
+        // TXT remains literal. Markdown tables are parsed only in the Markdown
+        // branch above; pipe text in a TXT document must keep its source layout.
         let rendered = NSTextStorage(string: text, attributes: [.font: font, .foregroundColor: palette.foreground, .paragraphStyle: paragraph])
         if rich && structured { TextFeatures.highlight(rendered, kind: kind, palette: palette, font: font) }
+        if rich && plain { TextFeatures.highlight(rendered, kind: kind, palette: palette, font: font) }
         let all = NSRange(location: 0, length: source.length)
-        let mapped = source.length == 0 ? [] : [ReadingSegment(sourceRange: all, displayRange: all)]
-        if source.length > 0 { rendered.addAttribute(sourceRangeAttribute, value: NSValue(range: all), range: all) }
+        var mapped: [ReadingSegment] = []
+        rendered.enumerateAttribute(Self.sourceRangeAttribute, in: NSRange(location: 0, length: rendered.length)) { value, display, _ in
+            guard let raw = (value as? NSValue)?.rangeValue else { return }
+            mapped.append(ReadingSegment(sourceRange: raw, displayRange: display))
+        }
+        if mapped.isEmpty && source.length > 0 {
+            rendered.addAttribute(sourceRangeAttribute, value: NSValue(range: all), range: NSRange(location: 0, length: rendered.length))
+            mapped = [ReadingSegment(sourceRange: all, displayRange: NSRange(location: 0, length: rendered.length))]
+        }
         let nodes = rich ? literalHeadings(text, kind: kind) : []
+        let literalPresentation = kind != .markdown || !rich
+        let first = ReadingDocument(attributedText: NSAttributedString(attributedString: rendered), segments: mapped, headings: [], sourceText: source, identityMapping: literalPresentation)
+        let mappedHeadings: [ReadingHeading] = nodes.map { node in
+            if literalPresentation {
+                return ReadingHeading(title: node.title, sourceRange: node.range, displayRange: node.range)
+            }
+            let start = first.displayRange(forSourceOffset: node.range.location).location
+            let end = first.displayRange(forSourceOffset: NSMaxRange(node.range)).location
+            return ReadingHeading(title: node.title, sourceRange: node.range, displayRange: NSRange(location: start, length: max(0, end - start)))
+        }
         return ReadingDocument(attributedText: NSAttributedString(attributedString: rendered), segments: mapped,
-                               headings: nodes.map { ReadingHeading(title: $0.title, sourceRange: $0.range, displayRange: $0.range) },
-                               sourceText: source, identityMapping: true)
+                               headings: mappedHeadings,
+                               sourceText: source, identityMapping: literalPresentation)
     }
 
     /// Rebuild block positions after attachments or native diagrams replace
@@ -184,9 +204,15 @@ struct ReadingDocument {
         }
         guard let expression = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return [] }
         var output: [(String, NSRange)] = []
+        let outline = kind == .plain ? PlainHeading.scan(text.components(separatedBy: "\n")) : [:]
+        var index = 0
         text.enumerateSubstrings(in: text.startIndex..<text.endIndex, options: .byLines) { substring, range, _, stop in
+            defer { index += 1 }
             let line = substring ?? "", ns = line as NSString
-            if expression.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) != nil {
+            if let h = outline[index] {
+                output.append((h.formatted(width: 2), NSRange(range, in: text)))
+                if output.count >= headingLimit { stop = true }
+            } else if expression.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) != nil {
                 output.append((String(line.trimmingCharacters(in: .whitespaces).prefix(160)), NSRange(range, in: text)))
                 if output.count >= headingLimit { stop = true }
             }

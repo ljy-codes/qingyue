@@ -474,6 +474,15 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         markdownEditOptions.font = .systemFont(ofSize: 12); markdownEditOptions.setAccessibilityLabel("Markdown 编辑")
         let markdownMenu = NSMenu()
         markdownMenu.addItem(NSMenuItem(title: "Markdown 编辑 ▾", action: nil, keyEquivalent: ""))
+        for (tag, title) in ["插入表格…", "插入多级标题", "插入分隔线", "插入日期时间"].enumerated() {
+            let item = markdownMenu.addItem(withTitle: title, action: #selector(insertBlock(_:)), keyEquivalent: "")
+            item.tag = tag; item.target = self
+        }
+        let gridEditor = markdownMenu.addItem(withTitle: "网格编辑当前表格…", action: #selector(openGridTableEditor(_:)), keyEquivalent: "")
+        gridEditor.target = self
+        let normalizeTable = markdownMenu.addItem(withTitle: "整理当前表格源码", action: #selector(normalizeCurrentTable(_:)), keyEquivalent: "")
+        normalizeTable.target = self
+        markdownMenu.addItem(.separator())
         for (title, action) in [("插入表格行", #selector(insertMarkdownTableRow(_:))), ("删除表格行", #selector(deleteMarkdownTableRow(_:))), ("插入表格列", #selector(insertMarkdownTableColumn(_:))), ("删除表格列", #selector(deleteMarkdownTableColumn(_:))), ("左对齐当前列", #selector(alignMarkdownTableLeft(_:))), ("居中当前列", #selector(alignMarkdownTableCenter(_:))), ("右对齐当前列", #selector(alignMarkdownTableRight(_:))), ("粘贴 TSV 为表格", #selector(pasteMarkdownTable(_:))), ("插入图片…", #selector(insertMarkdownImage(_:)))] {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: ""); item.target = self; markdownMenu.addItem(item)
         }
@@ -515,25 +524,43 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         editor.isAutomaticQuoteSubstitutionEnabled = false; editor.isAutomaticDashSubstitutionEnabled = false; editor.isAutomaticTextReplacementEnabled = false; editor.isAutomaticSpellingCorrectionEnabled = false; editor.isAutomaticLinkDetectionEnabled = false; editor.isContinuousSpellCheckingEnabled = false; editor.isAutomaticDataDetectionEnabled = false; editor.isGrammarCheckingEnabled = false; editor.usesFindBar = false
         editor.textContainerInset = NSSize(width: 18, height: 20); editor.isVerticallyResizable = true; editor.isHorizontallyResizable = false; editor.autoresizingMask = [.width]; editor.minSize = .zero; editor.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         editor.delegate = self; editor.setAccessibilityLabel("文本编辑区"); editor.cancelHandler = { [weak self] in self?.cancelFind() }; editor.filesDropped = { [weak self] in self?.openURLs($0) }
+        editor.tableMenu = { [weak self] offset in
+            guard let self, self.canEditTable, MarkdownTableEditing.table(in: self.editor.string, at: offset) != nil else { return nil }
+            let menu = NSMenu()
+            for item in self.markdownEditOptions.menu?.items ?? [] where item.action != nil && item.action != #selector(insertBlock(_:)) && item.action != #selector(insertMarkdownImage(_:)) {
+                if let copy = item.copy() as? NSMenuItem { menu.addItem(copy) }
+            }
+            return menu
+        }
         editor.tableEditHandler = { [weak self] selection, backward in
-            guard let self, !self.reading, self.active?.kind == .markdown else { return nil }
+            guard let self, self.canEditTable else { return nil }
             return MarkdownTableEditing.edit(text: self.editor.string, selection: selection, action: .tab(backward: backward))
         }
         editor.tableNewlineHandler = { [weak self] selection in
-            guard let self, !self.reading, self.active?.kind == .markdown else { return nil }
+            guard let self, self.canEditTable else { return nil }
             return MarkdownTableEditing.edit(text: self.editor.string, selection: selection, action: .insertRow)
         }
+        editor.tableSoftBreakHandler = { [weak self] selection in
+            guard let self, self.canEditTable else { return nil }
+            return MarkdownTableEditing.insertCellBreak(text: self.editor.string, selection: selection)
+        }
         editor.listEditHandler = { [weak self] selection, action in
-            guard let self, !self.reading, self.active?.kind == .markdown else { return nil }
+            guard let self, self.canEditTable else { return nil }
+            if self.active?.kind == .plain {
+                let options = ReaderFormattingSettings.load(from: self.preferenceDefaults)
+                return options.continueNumbers ? TextFormatting.headingEdit(self.editor.string, selection: selection, action: action, width: options.outlineWidth) : nil
+            }
             return MarkdownListEditing.edit(text: self.editor.string, selection: selection, action: action)
         }
         editor.imagesDropped = { [weak self] urls in self?.insertMarkdownImages(urls) ?? false }
         editor.imagePasteHandler = { [weak self] in self?.pasteMarkdownImage() ?? false }
+        editor.pasteTable = { [weak self] in self?.pasteTable(explicit: false) ?? false }
+        editor.openTableGrid = { [weak self] in self?.openGridTableEditor(nil) }
         editor.registerForDraggedTypes([.fileURL, .png, .tiff])
         editorScroll.hasVerticalScroller = true; editorScroll.hasHorizontalScroller = false; editorScroll.autohidesScrollers = true; editorScroll.borderType = .noBorder; editorScroll.documentView = editor; editorScroll.contentView.postsBoundsChangedNotifications = true
         ruler = LineNumberRuler(editor: editor, scroll: editorScroll); add(ruler, to: canvas)
         documentSplit.isVertical = true; documentSplit.dividerStyle = .thin; documentSplit.delegate = self; documentSplit.addSubview(editorScroll); documentSplit.addSubview(previewScroll); editorScroll.translatesAutoresizingMaskIntoConstraints = true; previewScroll.translatesAutoresizingMaskIntoConstraints = true; add(documentSplit, to: canvas)
-        previewScroll.hasVerticalScroller = true; previewScroll.autohidesScrollers = true; previewScroll.documentView = preview; previewScroll.contentView.postsBoundsChangedNotifications = true
+        previewScroll.hasVerticalScroller = true; previewScroll.hasHorizontalScroller = true; previewScroll.autohidesScrollers = true; previewScroll.documentView = preview; previewScroll.contentView.postsBoundsChangedNotifications = true
         preview.copyReading = { [weak self] in self?.copyReadingRange($0) }; preview.menuBuilder = { [weak self] in self?.readingContextMenu(offset: $0) ?? NSMenu() }; preview.openAttachment = { [weak self] in self?.showAttachment($0) }
         preview.isEditable = false; preview.isSelectable = true; preview.isRichText = true; preview.textContainerInset = NSSize(width: 32, height: 26); preview.autoresizingMask = [.width]; preview.isVerticallyResizable = true; preview.setAccessibilityLabel("阅读区"); preview.delegate = self; preview.textContainer?.widthTracksTextView = true
         sidebarWidth = sidebar.widthAnchor.constraint(equalToConstant: min(340, max(180, preferenceDefaults.object(forKey: "documentSidebarWidth") as? Double ?? 196))); rulerWidth = ruler.widthAnchor.constraint(equalToConstant: showLineNumbers ? 48 : 0)
@@ -628,7 +655,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         ruler.ink = theme.muted; ruler.background = theme.panel; ruler.savedInk = theme.saved; ruler.unsavedInk = theme.unsaved; ruler.needsDisplay = true
         for b in buttons { style(b) }
         themeButton.title = followSystemAppearance ? "随系统" : (dark ? "明亮" : "深色")
-        refreshTabs(); refreshRecent(); scheduleHighlight()
+        refreshTabs(); refreshRecent(); scheduleHighlight(immediate: true)
         if reading || active?.splitPreview == true { renderReading() }
         updateFormattingControl()
         preferencesController?.update(state: preferencesState)
@@ -733,9 +760,10 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             #selector(insertMarkdownTableRow(_:)), #selector(deleteMarkdownTableRow(_:)),
             #selector(insertMarkdownTableColumn(_:)), #selector(deleteMarkdownTableColumn(_:)),
             #selector(alignMarkdownTableLeft(_:)), #selector(alignMarkdownTableCenter(_:)), #selector(alignMarkdownTableRight(_:)),
-            #selector(toggleMarkdownTask(_:)), #selector(pasteMarkdownTable(_:)), #selector(insertMarkdownImage(_:))
+            #selector(insertBlock(_:)), #selector(pasteMarkdownTable(_:))
         ]
-        if markdownEdits.contains(action) { return active?.kind == .markdown && !reading }
+        if markdownEdits.contains(action) { return canEditTable }
+        if action == #selector(toggleMarkdownTask(_:)) || action == #selector(insertMarkdownImage(_:)) { return active?.kind == .markdown && !reading }
         if action == #selector(copyCurrentPath(_:)) || action == #selector(revealCurrentFile(_:)) || action == #selector(reloadDocument(_:)) || action == #selector(reopenEncoding(_:)) { return active?.file.url != nil }
         if action == #selector(selectNumberedTab(_:)) { return !tabs.isEmpty && (item.tag == 8 || item.tag < tabs.count) }
         if action == #selector(moveCurrentTabLeft(_:)) { return current > 0 }
@@ -1127,7 +1155,8 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         codecPopup.selectItem(at: TextCodec.allCases.firstIndex(of: tab.file.codec) ?? 0)
         endingPopup.selectItem(at: [.lf, .crlf, .cr, .mixed].firstIndex(of: tab.file.lineEnding) ?? 0)
         ruler.updateLines(editor.string)
-        updateWrap(); refreshTabs(); updateStatus(); scheduleHighlight()
+        if reading { editor.clearTableVisuals() }
+        updateWrap(); refreshTabs(); updateStatus(); scheduleHighlight(immediate: !reading)
         updateModeControls()
         if let path = tab.file.url?.standardizedFileURL.path, let pending = pendingFileOffsets[path] {
             tab.sourceAnchor = min(max(0, pending), tab.file.text.utf16.count)
@@ -1426,7 +1455,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         updateChangeMarks()
         if !lineIndexUpdated { ruler.updateLines(editor.string) }
         lineIndexUpdated = false; ruler.needsDisplay = true
-        refreshTabs(); updateStatus(); scheduleHighlight(); scheduleRecovery(); scheduleSearch(); scheduleSelectionHighlight()
+        refreshTabs(); updateStatus(); scheduleHighlight(delay: isCursorInPipeLine() ? 0.05 : 0.3); scheduleRecovery(); scheduleSearch(); scheduleSelectionHighlight()
     }
     func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
         guard textView === editor else { return false }
@@ -1514,25 +1543,50 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         statusLeft.toolTip = file.url?.path
         formatButton.isEnabled = active != nil && !restoringWorkspace && !reading
     }
-    private func scheduleHighlight() {
+    private func isCursorInPipeLine() -> Bool {
+        guard canEditTable, editor.string.contains("|") else { return false }
+        let ns = editor.string as NSString
+        let loc = min(editor.selectedRange().location, ns.length)
+        let line = ns.substring(with: ns.lineRange(for: NSRange(location: loc, length: 0)))
+        return line.contains("|") || editor.activeEditorTable(at: loc) != nil
+    }
+    private func applyHighlightNow() {
+        guard !reading, let tab = active, let storage = editor.textStorage, !editor.hasMarkedText() else { return }
+        changing = true
+        if storage.length <= 200_000 {
+            let font = editorFont()
+            TextFeatures.highlight(storage, kind: tab.kind, palette: theme.palette, font: font)
+            if tab.kind == .markdown {
+                let tables = TextFeatures.applyEditorTables(to: storage, kind: tab.kind, palette: theme.palette, font: font)
+                editor.updateTableVisuals(tables, theme: theme)
+            } else {
+                editor.clearTableVisuals()
+            }
+            if let diagnostic = TextFeatures.diagnostic(tab.file.text, kind: tab.kind) { updateStatus(diagnostic) }
+        } else {
+            storage.removeAttribute(.kern, range: NSRange(location: 0, length: storage.length))
+            storage.addAttributes([.font: editorFont(), .foregroundColor: theme.text], range: NSRange(location: 0, length: storage.length))
+            editor.clearTableVisuals()
+            updateStatus("大文本模式 · 已暂停高亮与实时检查")
+        }
+        editor.typingAttributes = [.font: editorFont(), .foregroundColor: theme.text]
+        applyEditorTabLayout()
+        changing = false
+        paintSearchMatches()
+        editor.updateTableActionBar()
+    }
+    private func scheduleHighlight(delay: TimeInterval = 0.3, immediate: Bool = false) {
         highlightTask?.cancel(); generation += 1
+        if immediate {
+            applyHighlightNow()
+            return
+        }
         let token = generation
         let task = DispatchWorkItem { [weak self] in
-            guard let self = self, self.generation == token, !self.reading, let tab = self.active, let storage = self.editor.textStorage, !self.editor.hasMarkedText() else { return }
-            self.changing = true
-            if storage.length <= 200_000 {
-                TextFeatures.highlight(storage, kind: tab.kind, palette: self.theme.palette, font: self.editorFont())
-                if let diagnostic = TextFeatures.diagnostic(tab.file.text, kind: tab.kind) { self.updateStatus(diagnostic) }
-            } else {
-                storage.addAttributes([.font: self.editorFont(), .foregroundColor: self.theme.text], range: NSRange(location: 0, length: storage.length))
-                self.updateStatus("大文本模式 · 已暂停高亮与实时检查")
-            }
-            self.editor.typingAttributes = [.font: self.editorFont(), .foregroundColor: self.theme.text]
-            self.applyEditorTabLayout()
-            self.changing = false
-            self.paintSearchMatches()
+            guard let self = self, self.generation == token else { return }
+            self.applyHighlightNow()
         }
-        highlightTask = task; DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: task)
+        highlightTask = task; DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: task)
     }
     @objc func systemAppearanceChanged() { if followSystemAppearance { applyTheme() } }
     @objc func toggleTheme(_ sender: Any?) {
@@ -1607,7 +1661,12 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         structureButton.isHidden = !json
         toolbarCopyButton.isHidden = true
         toolbarOptions.isHidden = false
+        // Markdown has source-structure commands. TXT stays a literal editor;
+        // its old generic insertion dropdown is intentionally not shown.
         markdownEditOptions.isHidden = !md || reading
+        markdownEditOptions.menu?.items.first?.title = "Markdown 编辑 ▾"
+        markdownEditOptions.setAccessibilityLabel("Markdown 编辑")
+        markdownEditOptions.menu?.items.last?.isHidden = !md
         presentationHint.isHidden = true
         markdownStateBadge.isHidden = !md || reading; markdownWritingHint.isHidden = true
         updateMarkdownWritingState()
@@ -1850,8 +1909,12 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         formattingGeneration += 1
         stashCurrent(); reading.toggle(); tab.isReading = reading; tab.sourceAnchor = anchor
         updateModeControls()
-        if reading || active?.splitPreview == true { renderReading() }
-        else { tab.releasePresentation(); installedPresentation = nil; preview.textStorage?.setAttributedString(NSAttributedString(string: "")); editor.font = editorFont(); applyEditorTabLayout(); updateWrap(); scheduleHighlight() }
+        if reading || active?.splitPreview == true {
+            if reading { editor.clearTableVisuals() }
+            renderReading()
+        } else {
+            tab.releasePresentation(); installedPresentation = nil; preview.textStorage?.setAttributedString(NSAttributedString(string: "")); editor.font = editorFont(); applyEditorTabLayout(); updateWrap(); scheduleHighlight(immediate: true)
+        }
         scrollToSource(anchor); scheduleSearch(); scheduleSelectionHighlight()
         window?.makeFirstResponder(reading ? preview : editor); updateStatus()
     }
@@ -1911,7 +1974,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             : min(max(100, available - 48), readingWidth)
         let margin = literal ? editor.textContainerInset.width : max(24, (available - width) / 2)
         preview.textContainerInset = NSSize(width: margin, height: literal ? editor.textContainerInset.height : 26)
-        preview.setFrameSize(NSSize(width: available, height: max(previewScroll.contentSize.height, preview.frame.height)))
+        preview.setFrameSize(NSSize(width: max(available, width + margin * 2), height: max(previewScroll.contentSize.height, preview.frame.height)))
         preview.textContainer?.widthTracksTextView = false
         preview.textContainer?.containerSize = NSSize(width: width, height: CGFloat.greatestFiniteMagnitude)
         if let storage = preview.textStorage {
@@ -1937,7 +2000,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         if sidebarWidth != nil { sidebarWidth.constant = min(max(180, CGFloat(preferenceDefaults.object(forKey: "documentSidebarWidth") as? Double ?? 196)), min(340, max(180, root.bounds.width - navigationWidth.constant - 420))) }
         if toolsHeight != nil { updateContextToolbar() }
         layoutDocumentPanes()
-        guard reading, let anchor = liveResizeAnchor ?? active?.sourceAnchor else { updateWrap(); return }
+        guard reading, let anchor = liveResizeAnchor ?? active?.sourceAnchor else { updateWrap(); editor.updateTableActionBar(); editor.needsDisplay = true; return }
         updateReadingWidth(); scrollToSource(anchor)
     }
     func windowDidMove(_ notification: Notification) { saveIsolatedWindowFrame() }
@@ -2027,12 +2090,93 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         formatDocument(sender)
     }
 
-    private func applyMarkdownTableAction(_ action: MarkdownTableAction) {
-        guard !reading, active?.kind == .markdown else { updateStatus("请先进入 Markdown 原文编辑"); return }
-        guard let edit = MarkdownTableEditing.edit(text: editor.string, selection: editor.selectedRange(), action: action) else {
-            updateStatus("当前光标不在 Markdown 表格内"); return
+    private var canEditTable: Bool {
+        !reading && !restoringWorkspace && !shuttingDown && active?.kind == .markdown
+    }
+    @objc private func insertBlock(_ sender: NSMenuItem) {
+        guard canEditTable, let tab = active, !editor.hasMarkedText() else { return }
+        var value: String
+        var firstCell = false
+        switch sender.tag {
+        case 0:
+            let panel = TableSizePanel(theme: theme)
+            guard runDocumentModal({ panel.run(relativeTo: window) }), tab === active, canEditTable else { return }
+            value = panel.template; firstCell = true
+        case 1:
+            let indent = String(repeating: " ", count: ReaderFormattingSettings.load(from: preferenceDefaults).outlineWidth)
+            value = tab.kind == .markdown ? "# 1  标题\n## 1.1  子标题" : "1  标题\n\(indent)1.1  子标题"
+        case 2: value = "---"
+        default: value = DateFormatter.localizedString(from: Date(), dateStyle: .medium, timeStyle: .short)
         }
-        editor.applyExternalEdit(edit); scheduleSplitRender(); scheduleHighlight(); updateStatus("已更新 Markdown 表格 · ⌘Z 撤销")
+        let range = editor.selectedRange(), source = editor.string as NSString
+        let prefix = sender.tag != 3 && range.location > 0 && source.character(at: range.location - 1) != 10 ? "\n" : ""
+        let replacement = prefix + value + (sender.tag == 3 || value.hasSuffix("\n") ? "" : "\n")
+        let cursor = range.location + (firstCell ? prefix.utf16.count + 2 : replacement.utf16.count)
+        editor.applyExternalEdit(TextEditResult(range: range, replacement: replacement, selection: NSRange(location: cursor, length: firstCell ? 3 : 0)))
+        scheduleHighlight(immediate: true)
+        window?.makeFirstResponder(editor)
+    }
+    @objc private func openGridTableEditor(_ sender: Any?) {
+        guard canEditTable, let tab = active else { return }
+        let location = editor.selectedRange().location
+        let source = editor.string
+        let found: (range: NSRange, rows: [[String]], alignments: [NSTextAlignment])? = {
+            guard let layout = editor.activeEditorTable(at: location) else { return nil }
+            return (layout.range, layout.cellTexts, layout.alignments)
+        }()
+        guard let target = found else {
+            updateStatus("请把光标放在表格内"); return
+        }
+        let expectedRange = target.range
+        let expectedSnapshot = (source as NSString).substring(with: expectedRange)
+        let mappedAlignments: [MarkdownTableAlignment] = target.alignments.map { align in
+            switch align {
+            case .center: return .center
+            case .right: return .right
+            default: return .left
+            }
+        }
+        let lineEnding = expectedSnapshot.contains("\r\n") ? "\r\n" : "\n"
+        let controller = GridTableEditorController(rows: target.rows, theme: theme) { [weak self, weak tab] rows in
+            guard let self, let tab, self.active === tab, self.canEditTable else { return }
+            let currentText = self.editor.string as NSString
+            guard NSMaxRange(expectedRange) <= currentText.length,
+                  currentText.substring(with: expectedRange) == expectedSnapshot else {
+                self.updateStatus("表格内容已变化，请重新打开网格编辑"); return
+            }
+            let columnCount = max(1, rows.map(\.count).max() ?? 1)
+            let finalAlignments = (0..<columnCount).map { $0 < mappedAlignments.count ? mappedAlignments[$0] : .left }
+            let escapedRows = rows.map { row in
+                row.map { cell -> String in
+                    var out = ""
+                    var prevBackslash = false
+                    for ch in cell {
+                        if ch == "|" && !prevBackslash { out.append("\\|") }
+                        else { out.append(ch) }
+                        prevBackslash = (ch == "\\") && !prevBackslash
+                    }
+                    return out
+                }
+            }
+            let replacement = MarkdownTableEditing.alignedTableText(rows: escapedRows, alignments: finalAlignments, trailingNewline: false, lineEnding: lineEnding)
+            self.editor.applyExternalEdit(TextEditResult(range: expectedRange, replacement: replacement, selection: NSRange(location: expectedRange.location + 2, length: 0)))
+            self.scheduleSplitRender(); self.scheduleHighlight(immediate: true); self.updateStatus("已应用网格表格 · ⌘Z 撤销")
+        }
+        retainResource(controller)
+        controller.showWindow(nil); controller.window?.makeKeyAndOrderFront(nil)
+    }
+    @objc private func normalizeCurrentTable(_ sender: Any?) {
+        guard canEditTable, let edit = MarkdownTableEditing.normalize(text: editor.string, selection: editor.selectedRange()) else {
+            updateStatus("请把光标放在表格内"); return
+        }
+        editor.applyExternalEdit(edit); scheduleSplitRender(); scheduleHighlight(immediate: true); updateStatus("已整理表格源码 · ⌘Z 撤销")
+    }
+    private func applyMarkdownTableAction(_ action: MarkdownTableAction) {
+        guard canEditTable else { return }
+        guard let edit = MarkdownTableEditing.edit(text: editor.string, selection: editor.selectedRange(), action: action) else {
+            updateStatus("当前光标不在有效表格内"); return
+        }
+        editor.applyExternalEdit(edit); scheduleSplitRender(); scheduleHighlight(immediate: true); updateStatus("已更新表格 · ⌘Z 撤销")
     }
     @objc func insertMarkdownTableRow(_ sender: Any?) { applyMarkdownTableAction(.insertRow) }
     @objc func deleteMarkdownTableRow(_ sender: Any?) { applyMarkdownTableAction(.deleteRow) }
@@ -2047,8 +2191,25 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         editor.applyExternalEdit(edit); scheduleSplitRender(); scheduleHighlight(); updateStatus("已切换任务状态 · ⌘Z 撤销")
     }
     @objc func pasteMarkdownTable(_ sender: Any?) {
-        guard !reading, active?.kind == .markdown, let value = NSPasteboard.general.string(forType: .string), let rendered = MarkdownTableEditing.markdownTable(fromTSV: value) else { updateStatus("剪贴板没有可转换的 TSV 表格"); return }
-        let range = editor.selectedRange(); let edit = TextEditResult(range: range, replacement: rendered, selection: NSRange(location: range.location + rendered.utf16.count, length: 0)); editor.applyExternalEdit(edit); scheduleSplitRender(); scheduleHighlight(); updateStatus("已粘贴 Markdown 表格 · ⌘Z 撤销")
+        if !pasteTable(explicit: true) { updateStatus("剪贴板没有可转换的 TSV 表格") }
+    }
+    private func pasteTable(explicit: Bool) -> Bool {
+        guard canEditTable, !editor.hasMarkedText() else { return false }
+        let board = NSPasteboard.general
+        let tsv = NSPasteboard.PasteboardType("public.utf8-tab-separated-values-text")
+        let range = editor.selectedRange(), text = editor.string as NSString
+        if !explicit {
+            guard range.length == 0, text.lineRange(for: range).length <= 1,
+                  board.types?.contains(tsv) == true || board.string(forType: .html)?.localizedCaseInsensitiveContains("<table") == true else { return false }
+        }
+        guard let value = board.string(forType: tsv) ?? board.string(forType: .string), explicit || value.contains("\t"),
+              let rendered = MarkdownTableEditing.markdownTable(fromTSV: value) else { return false }
+        let prefix = range.location > 0 && text.character(at: range.location - 1) != 10 ? "\n" : ""
+        let replacement = prefix + rendered
+        let edit = TextEditResult(range: range, replacement: replacement, selection: NSRange(location: range.location + replacement.utf16.count, length: 0))
+        guard editor.applyExternalEdit(edit) else { return false }
+        scheduleSplitRender(); scheduleHighlight(immediate: true); updateStatus("已粘贴表格 · ⌘Z 撤销")
+        return true
     }
     @objc func insertMarkdownImage(_ sender: Any?) {
         guard !reading, active?.kind == .markdown else { updateStatus("请先进入 Markdown 原文编辑"); return }
@@ -2625,7 +2786,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         let source = tab.file.text, kind = tab.kind.rawValue, id = tab.file.id
         guard source.utf16.count <= TextFormatting.maximumLength else { updateStatus("超过当前全文处理上限（50万文本单元）"); return }
         let options = ReaderFormattingSettings.load(from: preferenceDefaults)
-        let needsPreview = previewChanges || !["plain", "markdown", "json", "jsonc", "xml"].contains(kind) || (kind == "plain" && (options.indentParagraphs || options.joinWrappedLines))
+        let needsPreview = previewChanges || !["plain", "markdown", "json", "jsonc", "xml"].contains(kind) || (kind == "plain" && (options.indentParagraphs || options.joinWrappedLines || options.renumber))
         operation?.cancelOperation()
         let cancellation = FormattingCancellation()
         let progress = ReaderOperation(title: "格式化 / 整理文本", parent: window); operation = progress

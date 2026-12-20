@@ -469,6 +469,17 @@ final class EditorTextView: NSTextView {
         if let edit = listEditHandler?(selectedRange(), .newline) { applyEdit(edit); return }
         applyEdit(TextEditing.newline(text: string, selection: selectedRange()))
     }
+    override func keyDown(with event: NSEvent) {
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let isReturn = event.keyCode == 36 || event.keyCode == 76 ||
+            event.charactersIgnoringModifiers == "\r" || event.charactersIgnoringModifiers == "\n"
+        if isReturn, modifiers.contains(.shift), !hasMarkedText(),
+           let edit = tableSoftBreakHandler?(selectedRange()) {
+            applyEdit(edit)
+            return
+        }
+        super.keyDown(with: event)
+    }
     @discardableResult private func applyEdit(_ edit: TextEditResult?) -> Bool {
         guard let edit = edit, isEditable, !hasMarkedText() else { return false }
         if edit.range.length == 0 && edit.replacement.isEmpty {
@@ -483,8 +494,290 @@ final class EditorTextView: NSTextView {
     }
     var tableEditHandler: ((NSRange, Bool) -> TextEditResult?)?
     var tableNewlineHandler: ((NSRange) -> TextEditResult?)?
+    var tableSoftBreakHandler: ((NSRange) -> TextEditResult?)?
+    var tableMenu: ((Int) -> NSMenu?)?
+    var pasteTable: (() -> Bool)?
+    var openTableGrid: (() -> Void)?
+
+    private(set) var editorTables: [TextFeatures.EditorTableLayout] = []
+    private var tableTheme: ReaderTheme?
+    private var tableActionBar: NSView?
+    private var tableGridButton: ActionButton?
+
+    func updateTableVisuals(_ tables: [TextFeatures.EditorTableLayout], theme: ReaderTheme) {
+        editorTables = tables
+        tableTheme = theme
+        styleTableActionBar(theme: theme)
+        updateTableActionBar()
+        needsDisplay = true
+    }
+
+    func clearTableVisuals() {
+        editorTables = []
+        tableActionBar?.isHidden = true
+        needsDisplay = true
+    }
+
+    func activeEditorTable(at offset: Int? = nil) -> TextFeatures.EditorTableLayout? {
+        let location = offset ?? selectedRange().location
+        return editorTables.first { location >= $0.range.location && location <= NSMaxRange($0.range) }
+    }
+
+    override var typingAttributes: [NSAttributedString.Key: Any] {
+        get {
+            var attrs = super.typingAttributes
+            attrs.removeValue(forKey: .kern)
+            return attrs
+        }
+        set {
+            var cleaned = newValue
+            cleaned.removeValue(forKey: .kern)
+            super.typingAttributes = cleaned
+        }
+    }
+
+    override func setSelectedRange(_ charRange: NSRange, affinity: NSSelectionAffinity, stillSelecting stillSelectingFlag: Bool) {
+        super.setSelectedRange(charRange, affinity: affinity, stillSelecting: stillSelectingFlag)
+        if !stillSelectingFlag {
+            updateTableActionBar()
+            if !editorTables.isEmpty { needsDisplay = true }
+        }
+    }
+
+    func updateTableActionBar() {
+        guard isEditable, !isHidden, openTableGrid != nil,
+              let table = activeEditorTable(),
+              let theme = tableTheme,
+              let rect = tableBoundingRect(for: table) else {
+            tableActionBar?.isHidden = true
+            return
+        }
+        ensureTableActionBar(theme: theme)
+        guard let bar = tableActionBar else { return }
+        let barSize = bar.fittingSize
+        let width = max(96, ceil(barSize.width))
+        let height = max(28, ceil(barSize.height))
+        var x: CGFloat
+        var y: CGFloat
+        if rect.maxX + 10 + width <= bounds.width - 6 {
+            x = rect.maxX + 10
+            y = rect.minY
+        } else if rect.minY >= height + 6 {
+            x = max(rect.minX, rect.maxX - width)
+            y = rect.minY - height - 4
+        } else {
+            x = max(rect.minX, rect.maxX - width)
+            y = rect.maxY + 4
+        }
+        x = min(max(4, x), max(4, bounds.width - width - 4))
+        bar.frame = NSRect(x: floor(x), y: floor(y), width: width, height: height)
+        bar.isHidden = false
+    }
+
+    private func ensureTableActionBar(theme: ReaderTheme) {
+        if tableActionBar != nil { styleTableActionBar(theme: theme); return }
+        let container = NSView()
+        container.wantsLayer = true
+        container.layer?.cornerRadius = 7
+        container.layer?.borderWidth = 0.75
+        container.setAccessibilityIdentifier("EditorTableActionBar")
+
+        func makeButton(_ title: String, id: String, handler: @escaping () -> Void) -> ActionButton {
+            let b = ActionButton(title, action: handler)
+            b.font = .systemFont(ofSize: 11.5, weight: .medium)
+            b.controlHeight = 22
+            b.horizontalPadding = 8
+            b.cornerRadius = 5
+            b.setAccessibilityIdentifier(id)
+            b.setAccessibilityLabel(title)
+            b.translatesAutoresizingMaskIntoConstraints = false
+            return b
+        }
+
+        let grid = makeButton("网格编辑", id: "EditorTableGridButton") { [weak self] in self?.openTableGrid?() }
+        let stack = NSStackView(views: [grid])
+        stack.orientation = .horizontal
+        stack.spacing = 4
+        stack.edgeInsets = NSEdgeInsets(top: 3, left: 5, bottom: 3, right: 5)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: container.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            grid.heightAnchor.constraint(equalToConstant: 22),
+            grid.widthAnchor.constraint(greaterThanOrEqualToConstant: 82)
+        ])
+        addSubview(container)
+        tableActionBar = container
+        tableGridButton = grid
+        styleTableActionBar(theme: theme)
+    }
+
+    private func styleTableActionBar(theme: ReaderTheme) {
+        guard let bar = tableActionBar else { return }
+        bar.layer?.backgroundColor = theme.panel.withAlphaComponent(0.96).cgColor
+        bar.layer?.borderColor = theme.border.withAlphaComponent(0.85).cgColor
+        if let grid = tableGridButton {
+            grid.fill = theme.accent.withAlphaComponent(theme.dark ? 0.30 : 0.16)
+            grid.hoverFill = theme.accent.withAlphaComponent(theme.dark ? 0.44 : 0.24)
+            grid.borderColor = theme.accent.withAlphaComponent(0.70)
+            grid.ink = theme.text
+            grid.needsDisplay = true
+        }
+    }
+
+    private func pipeAdvanceWidth() -> CGFloat {
+        let baseFont = font ?? NSFont.monospacedSystemFont(ofSize: 14, weight: .regular)
+        return ("|" as NSString).size(withAttributes: [.font: baseFont]).width
+    }
+
+    private func glyphX(at charIndex: Int, layoutManager: NSLayoutManager, origin: NSPoint) -> (x: CGFloat, lineRect: NSRect)? {
+        guard let storage = textStorage, charIndex >= 0, charIndex < storage.length else { return nil }
+        let glyphIndex = layoutManager.glyphIndexForCharacter(at: charIndex)
+        guard glyphIndex < layoutManager.numberOfGlyphs else { return nil }
+        let lineRect = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil).offsetBy(dx: origin.x, dy: origin.y)
+        let loc = layoutManager.location(forGlyphAt: glyphIndex)
+        return (lineRect.minX + loc.x, lineRect)
+    }
+
+    private func tableBoundingRect(for table: TextFeatures.EditorTableLayout) -> NSRect? {
+        guard let lm = layoutManager, let storage = textStorage,
+              NSMaxRange(table.range) <= storage.length,
+              let firstRow = table.rows.first, let lastRow = table.rows.last,
+              let firstPipe = firstRow.pipes.first, let lastPipe = firstRow.pipes.last else { return nil }
+        let origin = textContainerOrigin
+        let pipeW = pipeAdvanceWidth()
+        guard let headStart = glyphX(at: firstPipe, layoutManager: lm, origin: origin),
+              let headEnd = glyphX(at: lastPipe, layoutManager: lm, origin: origin),
+              let tailStart = glyphX(at: lastRow.lineRange.location, layoutManager: lm, origin: origin) else { return nil }
+        var minX = headStart.x - 2
+        var maxX = headEnd.x + pipeW + 2
+        for row in table.rows {
+            if let p0 = row.pipes.first, let g0 = glyphX(at: p0, layoutManager: lm, origin: origin) { minX = min(minX, g0.x - 2) }
+            if let pN = row.pipes.last, let gN = glyphX(at: pN, layoutManager: lm, origin: origin) { maxX = max(maxX, gN.x + pipeW + 2) }
+        }
+        let minY = headStart.lineRect.minY
+        let maxY = tailStart.lineRect.maxY
+        guard maxX > minX + 12, maxY > minY + 4 else { return nil }
+        return NSRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+    }
+
+    override func drawBackground(in rect: NSRect) {
+        super.drawBackground(in: rect)
+        guard !editorTables.isEmpty, let theme = tableTheme,
+              let lm = layoutManager, let tc = textContainer, let storage = textStorage, storage.length > 0 else { return }
+        let origin = textContainerOrigin
+        let containerRect = rect.offsetBy(dx: -origin.x, dy: -origin.y)
+        let visibleGlyphs = lm.glyphRange(forBoundingRect: containerRect, in: tc)
+        let visibleChars = lm.characterRange(forGlyphRange: visibleGlyphs, actualGlyphRange: nil)
+        let pipeW = pipeAdvanceWidth()
+        let activeLocation = selectedRange().location
+
+        for table in editorTables {
+            guard NSMaxRange(table.range) <= storage.length else { continue }
+            guard NSMaxRange(table.range) >= visibleChars.location && table.range.location <= NSMaxRange(visibleChars) else { continue }
+            guard let firstRow = table.rows.first, table.rows.count >= 2,
+                  firstRow.pipes.count >= 2 else { continue }
+
+            var rowRects: [NSRect] = []
+            var wrapped = false
+            var minX = CGFloat.greatestFiniteMagnitude
+            var maxX: CGFloat = 0
+            for row in table.rows {
+                guard let firstPipe = row.pipes.first, let lastPipe = row.pipes.last,
+                      let g0 = glyphX(at: firstPipe, layoutManager: lm, origin: origin),
+                      let gN = glyphX(at: lastPipe, layoutManager: lm, origin: origin) else { wrapped = true; break }
+                if abs(g0.lineRect.minY - gN.lineRect.minY) > 1.5 { wrapped = true; break }
+                rowRects.append(g0.lineRect)
+                minX = min(minX, g0.x - 2)
+                maxX = max(maxX, gN.x + pipeW + 2)
+            }
+            guard !wrapped, rowRects.count == table.rows.count, maxX > minX + 12 else { continue }
+            let tableRect = NSRect(x: floor(minX), y: floor(rowRects[0].minY),
+                                   width: ceil(maxX - minX), height: ceil(rowRects[rowRects.count - 1].maxY - rowRects[0].minY))
+            guard tableRect.intersects(rect) else { continue }
+
+            let isActive = activeLocation >= table.range.location && activeLocation <= NSMaxRange(table.range)
+
+            NSGraphicsContext.saveGraphicsState()
+            let outerPath = NSBezierPath(roundedRect: tableRect, xRadius: 5, yRadius: 5)
+            outerPath.addClip()
+
+            // Subtle card surface
+            let cardTint = theme.dark ? NSColor.white.withAlphaComponent(0.025) : NSColor.black.withAlphaComponent(0.015)
+            cardTint.setFill()
+            tableRect.fill()
+
+            // Header tint
+            let headerRect = NSRect(x: tableRect.minX, y: rowRects[0].minY, width: tableRect.width, height: rowRects[0].height)
+            theme.accent.withAlphaComponent(theme.dark ? 0.14 : 0.10).setFill()
+            headerRect.fill()
+
+            // Subtle delimiter row tint & alternating data rows
+            if rowRects.count > 1 {
+                let delimRect = NSRect(x: tableRect.minX, y: rowRects[1].minY, width: tableRect.width, height: rowRects[1].height)
+                (theme.dark ? NSColor.white.withAlphaComponent(0.015) : NSColor.black.withAlphaComponent(0.01)).setFill()
+                delimRect.fill()
+            }
+            for rowIndex in stride(from: 3, to: rowRects.count, by: 2) {
+                let r = NSRect(x: tableRect.minX, y: rowRects[rowIndex].minY, width: tableRect.width, height: rowRects[rowIndex].height)
+                theme.text.withAlphaComponent(theme.dark ? 0.032 : 0.024).setFill()
+                r.fill()
+            }
+
+            // Horizontal grid lines
+            let strongLine = theme.border.withAlphaComponent(theme.dark ? 0.72 : 0.55)
+            let softLine = theme.border.withAlphaComponent(theme.dark ? 0.36 : 0.30)
+            for rowIndex in 0..<(rowRects.count - 1) {
+                let y = floor(rowRects[rowIndex].maxY) + 0.5
+                let path = NSBezierPath()
+                path.move(to: NSPoint(x: tableRect.minX, y: y))
+                path.line(to: NSPoint(x: tableRect.maxX, y: y))
+                path.lineWidth = rowIndex == 1 ? 1.0 : 0.5
+                (rowIndex == 1 ? strongLine : softLine).setStroke()
+                path.stroke()
+            }
+
+            // Vertical column lines aligned right through the pipe centers
+            let colLineColor = theme.border.withAlphaComponent(theme.dark ? 0.50 : 0.42)
+            let innerPipes = firstRow.hasLeadingPipe && firstRow.hasTrailingPipe
+                ? Array(firstRow.pipes.dropFirst().dropLast())
+                : firstRow.pipes
+            colLineColor.setStroke()
+            for pipeChar in innerPipes {
+                guard let g = glyphX(at: pipeChar, layoutManager: lm, origin: origin) else { continue }
+                let x = floor(g.x + pipeW * 0.5) + 0.5
+                let path = NSBezierPath()
+                path.move(to: NSPoint(x: x, y: tableRect.minY))
+                path.line(to: NSPoint(x: x, y: tableRect.maxY))
+                path.lineWidth = 0.75
+                path.stroke()
+            }
+            NSGraphicsContext.restoreGraphicsState()
+
+            // Outer border
+            let borderPath = NSBezierPath(roundedRect: tableRect.insetBy(dx: 0.5, dy: 0.5), xRadius: 5, yRadius: 5)
+            borderPath.lineWidth = isActive ? 1.2 : 0.85
+            (isActive ? theme.accent.withAlphaComponent(0.62) : theme.border.withAlphaComponent(0.65)).setStroke()
+            borderPath.stroke()
+        }
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event)
+        let point = convert(event.locationInWindow, from: nil)
+        let offset = characterIndexForInsertion(at: point)
+        guard let submenu = tableMenu?(offset) else { return menu }
+        setSelectedRange(NSRange(location: offset, length: 0))
+        let result = menu ?? NSMenu()
+        result.insertItem(withTitle: "表格", action: nil, keyEquivalent: "", at: 0).submenu = submenu
+        return result
+    }
     @discardableResult func applyExternalEdit(_ edit: TextEditResult) -> Bool { applyEdit(edit) }
     override func paste(_ sender: Any?) {
+        if pasteTable?() == true { return }
         if imagePasteHandler?() == true { return }
         super.paste(sender)
     }

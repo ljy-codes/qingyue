@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 import Foundation
 
 /// Display literal tabs on a two-space grid without rewriting source bytes.
@@ -306,6 +307,56 @@ enum TextFeatureError: LocalizedError {
     }
 }
 
+struct PlainHeading {
+    let parts: [Int]
+    let title: String
+    var level: Int { parts.count }
+    var number: String { parts.map(String.init).joined(separator: ".") }
+    func formatted(width: Int, numbers: [Int]? = nil) -> String {
+        String(repeating: " ", count: (level - 1) * width) + (numbers ?? parts).map(String.init).joined(separator: ".") + (title.isEmpty ? "" : "  " + title)
+    }
+
+    private static let pattern = try! NSRegularExpression(pattern: #"^([1-9][0-9]{0,2}(?:\.[1-9][0-9]{0,2}){0,5})(?:[ \t　]+(.+))?$"#)
+    static func parse(_ line: String) -> Self? {
+        let body = line.trimmingCharacters(in: .whitespaces)
+        guard body.utf16.count <= 160, !body.contains("|"),
+              let match = pattern.firstMatch(in: body, range: NSRange(location: 0, length: body.utf16.count)) else { return nil }
+        let text = body as NSString
+        let parts = text.substring(with: match.range(at: 1)).split(separator: ".").compactMap { Int($0) }
+        let title = match.range(at: 2).location == NSNotFound ? "" : text.substring(with: match.range(at: 2))
+        return Self(parts: parts, title: title)
+    }
+
+    // Require a parent/child pair or consecutive titled siblings, not a lone decimal.
+    static func scan(_ lines: [String]) -> [Int: Self] {
+        var result: [Int: Self] = [:], parents: [[Int]: Int] = [:]
+        var previous: (Int, Self)?
+        var fence: String?
+        for (i, line) in lines.enumerated() {
+            let body = line.trimmingCharacters(in: .whitespaces)
+            if body.hasPrefix("```") || body.hasPrefix("~~~") {
+                let marker = String(body.prefix(3))
+                if fence == nil { fence = marker } else if fence == marker { fence = nil }
+                continue
+            }
+            guard fence == nil, let h = parse(body) else { continue }
+            let parent = Array(h.parts.dropLast())
+            if let index = parents[parent], let p = parse(lines[index]) {
+                result[index] = p; result[i] = h
+            }
+            if let (index, p) = previous {
+                let sibling = p.parts.dropLast().elementsEqual(parent) && p.parts.last! + 1 == h.parts.last!
+                let nextRoot = h.level == 1 && h.parts[0] == p.parts[0] + 1 && result[index] != nil
+                if nextRoot || (sibling && (!p.title.isEmpty && !h.title.isEmpty || result[index] != nil)) {
+                    result[index] = p; result[i] = h
+                }
+            }
+            parents[h.parts] = i; previous = (i, h)
+        }
+        return result
+    }
+}
+
 enum TextFeatures {
     /// Called by the UI after a debounce, only for reasonably sized documents.
     /// Coloring changes attributes only; source characters and the undo history are untouched.
@@ -315,8 +366,17 @@ enum TextFeatures {
         guard all.length > 0 else { return }
         storage.beginEditing()
         defer { storage.endEditing() }
+        storage.removeAttribute(.kern, range: all)
         storage.addAttributes([.foregroundColor: palette.foreground, .font: font], range: all)
-        guard kind != .plain else { return }
+        if kind == .plain {
+            let source = lines(text)
+            for (index, heading) in PlainHeading.scan(source.map(\.text)) {
+                let size = font.pointSize + [5, 3, 1, 0][min(3, heading.level - 1)]
+                let face = NSFont.monospacedSystemFont(ofSize: size, weight: heading.level == 1 ? .bold : .semibold)
+                storage.addAttributes([.font: face, .foregroundColor: heading.level == 1 ? palette.accent : palette.foreground], range: source[index].range)
+            }
+            return
+        }
         func paint(_ range: NSRange, _ color: NSColor, _ specialFont: NSFont? = nil) {
             guard range.location != NSNotFound, range.location >= 0, NSMaxRange(range) <= all.length else { return }
             storage.addAttribute(.foregroundColor, value: color, range: range)
@@ -626,7 +686,235 @@ enum TextFeatures {
         let end: Int
     }
 
-    /// Split before inline rendering. A backslash-escaped pipe belongs to its cell.
+    struct EditorTableLayout: Equatable {
+        struct Row: Equatable {
+            let lineRange: NSRange
+            let pipes: [Int]
+            let cellRanges: [NSRange]
+            let hasLeadingPipe: Bool
+            let hasTrailingPipe: Bool
+            let isHeader: Bool
+            let isDelimiter: Bool
+        }
+        let range: NSRange
+        let rows: [Row]
+        let columnCount: Int
+        let alignments: [NSTextAlignment]
+        let cellTexts: [[String]]
+    }
+
+    private struct ParsedPipeRow {
+        let pipes: [Int]
+        let cellRanges: [NSRange]
+        let hasLeadingPipe: Bool
+        let hasTrailingPipe: Bool
+    }
+
+    private static func parsePipeRow(_ line: SourceLine) -> ParsedPipeRow? {
+        let units = Array(line.text.utf16)
+        guard !units.isEmpty else { return nil }
+        var firstNonSpace = 0
+        while firstNonSpace < units.count && (units[firstNonSpace] == 32 || units[firstNonSpace] == 9) { firstNonSpace += 1 }
+        var lastNonSpace = units.count - 1
+        while lastNonSpace >= firstNonSpace && (units[lastNonSpace] == 32 || units[lastNonSpace] == 9) { lastNonSpace -= 1 }
+        guard firstNonSpace <= lastNonSpace else { return nil }
+        var localPipes: [Int] = []
+        var index = firstNonSpace
+        var codeTicks = 0
+        while index <= lastNonSpace {
+            if units[index] == 92 { index += min(2, lastNonSpace - index + 1); continue }
+            if units[index] == 96 {
+                var end = index
+                while end <= lastNonSpace && units[end] == 96 { end += 1 }
+                let count = end - index
+                if codeTicks == 0 {
+                    var probe = end
+                    while probe <= lastNonSpace {
+                        if units[probe] == 96 {
+                            var next = probe
+                            while next <= lastNonSpace && units[next] == 96 { next += 1 }
+                            if next - probe == count { codeTicks = count; break }
+                            probe = next
+                        } else { probe += 1 }
+                    }
+                } else if count == codeTicks { codeTicks = 0 }
+                index = end; continue
+            }
+            if units[index] == 124 && codeTicks == 0 { localPipes.append(index) }
+            index += 1
+        }
+        guard !localPipes.isEmpty else { return nil }
+        let hasLeading = localPipes.first == firstNonSpace
+        let hasTrailing = localPipes.last == lastNonSpace
+        let base = line.range.location
+        let pipes = localPipes.map { base + $0 }
+        var boundaries: [Int] = []
+        if !hasLeading { boundaries.append(firstNonSpace - 1) }
+        boundaries.append(contentsOf: localPipes)
+        if !hasTrailing { boundaries.append(lastNonSpace + 1) }
+        guard boundaries.count >= 2 else { return nil }
+        var cellRanges: [NSRange] = []
+        for i in 0..<(boundaries.count - 1) {
+            let start = boundaries[i] + 1
+            let end = boundaries[i + 1]
+            cellRanges.append(NSRange(location: base + start, length: max(0, end - start)))
+        }
+        return ParsedPipeRow(pipes: pipes, cellRanges: cellRanges, hasLeadingPipe: hasLeading, hasTrailingPipe: hasTrailing)
+    }
+
+    private static func measureAttributedWidth(_ attributed: NSAttributedString) -> CGFloat {
+        guard attributed.length > 0 else { return 0 }
+        let line = CTLineCreateWithAttributedString(attributed)
+        return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+    }
+
+    private static func measureStringWidth(_ string: String, font: NSFont) -> CGFloat {
+        guard !string.isEmpty else { return 0 }
+        return measureAttributedWidth(NSAttributedString(string: string, attributes: [.font: font]))
+    }
+
+    /// Parse all editable pipe tables outside fenced code blocks, apply subtle
+    /// typography, and align every column pixel-accurately using `.kern` without
+    /// modifying a single source character.
+    @discardableResult
+    static func applyEditorTables(to storage: NSTextStorage, kind: TextKind, palette: EditorPalette, font: NSFont) -> [EditorTableLayout] {
+        guard kind == .markdown, storage.string.contains("|") else { return [] }
+        let text = storage.string
+        let ns = text as NSString
+        let sourceLines = lines(text)
+        var tables: [EditorTableLayout] = []
+        var fence: Character?
+        var fenceLength = 0
+        var index = 0
+        while index < sourceLines.count {
+            let trimmed = sourceLines[index].text.trimmingCharacters(in: .whitespaces)
+            if let marker = fenceMarker(trimmed) {
+                if fence == nil { fence = marker.character; fenceLength = marker.count }
+                else if marker.character == fence, marker.count >= fenceLength,
+                        trimmed.dropFirst(marker.count).trimmingCharacters(in: .whitespaces).isEmpty { fence = nil }
+                index += 1; continue
+            }
+            guard fence == nil, let model = table(at: index, in: sourceLines) else { index += 1; continue }
+            let columnCount = model.alignments.count
+            var layoutRows: [EditorTableLayout.Row] = []
+            for rowIndex in index..<model.end {
+                guard let parsed = parsePipeRow(sourceLines[rowIndex]) else { break }
+                layoutRows.append(EditorTableLayout.Row(
+                    lineRange: sourceLines[rowIndex].range,
+                    pipes: parsed.pipes,
+                    cellRanges: parsed.cellRanges,
+                    hasLeadingPipe: parsed.hasLeadingPipe,
+                    hasTrailingPipe: parsed.hasTrailingPipe,
+                    isHeader: rowIndex == index,
+                    isDelimiter: rowIndex == index + 1
+                ))
+            }
+            if layoutRows.count >= 2 {
+                let start = layoutRows[0].lineRange.location
+                let end = NSMaxRange(layoutRows[layoutRows.count - 1].lineRange)
+                tables.append(EditorTableLayout(
+                    range: NSRange(location: start, length: max(0, end - start)),
+                    rows: layoutRows,
+                    columnCount: columnCount,
+                    alignments: model.alignments,
+                    cellTexts: model.rows
+                ))
+            }
+            index = model.end
+        }
+        guard !tables.isEmpty else { return [] }
+
+        let headerFont = NSFont.monospacedSystemFont(ofSize: font.pointSize, weight: .semibold)
+        let pipeColor = palette.muted.withAlphaComponent(0.22)
+        let delimiterColor = palette.muted.withAlphaComponent(0.32)
+        let minColumnWidth = measureStringWidth("      ", font: font)
+
+        storage.beginEditing()
+        defer { storage.endEditing() }
+        for table in tables {
+            // 1. Style typography first so width measurements reflect actual glyphs.
+            for row in table.rows {
+                if row.isHeader {
+                    for cell in row.cellRanges where cell.length > 0 && NSMaxRange(cell) <= storage.length {
+                        storage.addAttributes([.font: headerFont, .foregroundColor: palette.foreground], range: cell)
+                    }
+                } else if row.isDelimiter {
+                    if NSMaxRange(row.lineRange) <= storage.length {
+                        storage.addAttributes([.font: font, .foregroundColor: delimiterColor], range: row.lineRange)
+                    }
+                }
+                for pipe in row.pipes where pipe >= 0 && pipe < storage.length {
+                    storage.addAttributes([.font: font, .foregroundColor: pipeColor], range: NSRange(location: pipe, length: 1))
+                }
+            }
+
+            // 2. Measure actual CoreText advance width per cell across all matching rows.
+            var targetWidths = Array(repeating: minColumnWidth, count: table.columnCount)
+            var measured: [[CGFloat]] = []
+            measured.reserveCapacity(table.rows.count)
+            for row in table.rows {
+                guard row.cellRanges.count == table.columnCount else {
+                    measured.append([])
+                    continue
+                }
+                var rowWidths: [CGFloat] = []
+                rowWidths.reserveCapacity(table.columnCount)
+                for col in 0..<table.columnCount {
+                    let cell = row.cellRanges[col]
+                    let w = (cell.length > 0 && NSMaxRange(cell) <= storage.length)
+                        ? measureAttributedWidth(storage.attributedSubstring(from: cell))
+                        : 0
+                    rowWidths.append(w)
+                    if w > targetWidths[col] { targetWidths[col] = w }
+                }
+                measured.append(rowWidths)
+            }
+
+            // 3. Apply pixel-exact `.kern` padding so every column pipe aligns vertically.
+            for (rowIndex, row) in table.rows.enumerated() {
+                let rowWidths = measured[rowIndex]
+                guard rowWidths.count == table.columnCount else { continue }
+                for col in 0..<table.columnCount {
+                    let delta = targetWidths[col] - rowWidths[col]
+                    guard delta > 0.05 else { continue }
+                    let cell = row.cellRanges[col]
+                    let alignment = col < table.alignments.count ? table.alignments[col] : .left
+                    let hasLeftPipe = row.hasLeadingPipe || col > 0
+                    let leftPipeOffset: Int? = hasLeftPipe ? {
+                        let pipeIndex = row.hasLeadingPipe ? col : (col - 1)
+                        return row.pipes.indices.contains(pipeIndex) ? row.pipes[pipeIndex] : nil
+                    }() : nil
+                    let trimmedEmpty = cell.length == 0 || ns.substring(with: cell).trimmingCharacters(in: .whitespaces).isEmpty
+
+                    func addKern(_ value: CGFloat, at range: NSRange) {
+                        guard value > 0.05, range.location >= 0, NSMaxRange(range) <= storage.length else { return }
+                        let existing = (storage.attribute(.kern, at: range.location, effectiveRange: nil) as? NSNumber)?.doubleValue ?? 0
+                        storage.addAttribute(.kern, value: NSNumber(value: existing + Double(value)), range: range)
+                    }
+
+                    if cell.length == 0 {
+                        if let pipe = leftPipeOffset { addKern(delta, at: NSRange(location: pipe, length: 1)) }
+                        continue
+                    }
+
+                    let tailRange = ns.rangeOfComposedCharacterSequence(at: NSMaxRange(cell) - 1)
+                    if row.isDelimiter || trimmedEmpty || alignment == .left {
+                        addKern(delta, at: tailRange)
+                    } else if alignment == .right, let pipe = leftPipeOffset {
+                        addKern(delta, at: NSRange(location: pipe, length: 1))
+                    } else if alignment == .center, let pipe = leftPipeOffset {
+                        let half = floor(delta * 0.5)
+                        addKern(half, at: NSRange(location: pipe, length: 1))
+                        addKern(delta - half, at: tailRange)
+                    } else {
+                        addKern(delta, at: tailRange)
+                    }
+                }
+            }
+        }
+        return tables
+    }
+
     private static func tableCells(_ line: String) -> [String]? {
         let text = line.trimmingCharacters(in: .whitespaces)
         let units = Array(text.utf16)

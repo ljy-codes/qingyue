@@ -6,6 +6,11 @@ enum ReaderFormattingSettings {
     static func load(from defaults: UserDefaults) -> TextFormatting.Options {
         let values = defaults.dictionary(forKey: key) ?? [:]
         var options = TextFormatting.Options()
+        options.outline = values["outline"] as? Bool ?? true
+        options.outlineWidth = 2
+        options.headingGap = values["headingGap"] as? Bool ?? true
+        options.renumber = values["renumber"] as? Bool ?? false
+        options.continueNumbers = values["continueNumbers"] as? Bool ?? true
         options.trimTrailingWhitespace = values["trimTrailingWhitespace"] as? Bool ?? true
         options.collapseBlankLines = values["collapseBlankLines"] as? Bool ?? true
         options.expandLeadingTabs = values["expandLeadingTabs"] as? Bool ?? true
@@ -18,6 +23,9 @@ enum ReaderFormattingSettings {
     }
     static func save(_ options: TextFormatting.Options, to defaults: UserDefaults) {
         let values: [String: Any] = ["trimTrailingWhitespace": options.trimTrailingWhitespace,
+                      "outline": options.outline, "outlineWidth": 2,
+                      "headingGap": options.headingGap,
+                      "renumber": options.renumber, "continueNumbers": options.continueNumbers,
                       "collapseBlankLines": options.collapseBlankLines,
                       "expandLeadingTabs": options.expandLeadingTabs,
                       "indentParagraphs": options.indentParagraphs,
@@ -154,6 +162,190 @@ class FormattingPanelController: NSWindowController, NSWindowDelegate {
     func windowShouldClose(_ sender: NSWindow) -> Bool { finish(false); return false }
 }
 
+final class TableSizePanel: FormattingPanelController {
+    private let rows = NSPopUpButton(), columns = NSPopUpButton()
+    private var cells: [NSButton] = []
+    init(theme: ReaderTheme) {
+        super.init(title: "插入表格", size: NSSize(width: 320, height: 304), theme: theme)
+        content.setAccessibilityIdentifier("TableSizePicker")
+        let controls = NSStackView()
+        for (name, popup) in [("列", columns), ("行（含表头）", rows)] {
+            popup.addItems(withTitles: (1...32).map(String.init)); popup.selectItem(at: 2)
+            popup.target = self; popup.action = #selector(refreshGrid)
+            popup.setAccessibilityLabel(name)
+            controls.addArrangedSubview(popup); controls.addArrangedSubview(label(name))
+        }
+        add(controls)
+        column.spacing = 5
+        for r in 0..<6 {
+            let line = NSStackView(); line.spacing = 4; line.distribution = .fillEqually
+            for c in 0..<8 {
+                let cell = NSButton(title: "", target: self, action: #selector(pick(_:)))
+                cell.isBordered = false; cell.wantsLayer = true; cell.layer?.cornerRadius = 3
+                cell.heightAnchor.constraint(equalToConstant: 23).isActive = true
+                cell.setAccessibilityLabel("\(c + 1) 列，\(r + 1) 行"); cell.tag = cells.count
+                cells.append(cell); line.addArrangedSubview(cell)
+            }
+            add(line)
+        }
+        add(NSView()); footer(acceptTitle: "插入"); refreshGrid()
+        window?.contentMinSize = NSSize(width: 320, height: 290)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:)") }
+    @objc private func pick(_ cell: NSButton) {
+        rows.selectItem(at: cell.tag / 8); columns.selectItem(at: cell.tag % 8); refreshGrid()
+    }
+    @objc private func refreshGrid() {
+        for cell in cells {
+            let selected = cell.tag / 8 <= rows.indexOfSelectedItem && cell.tag % 8 <= columns.indexOfSelectedItem
+            cell.layer?.backgroundColor = (selected ? theme.accent : theme.border).cgColor
+        }
+    }
+    var template: String {
+        let count = columns.indexOfSelectedItem + 1
+        func row(_ cells: [String]) -> String { "| " + cells.joined(separator: " | ") + " |" }
+        return MarkdownTableEditing.alignedTableText(rows: [
+            (1...count).map { "表头\($0)" }
+        ] + Array(repeating: Array(repeating: "", count: count), count: rows.indexOfSelectedItem))
+    }
+}
+
+final class GridTableEditorController: NSWindowController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+    private let tableView = NSTableView()
+    private let scroll = NSScrollView()
+    private var values: [[String]]
+    private let theme: ReaderTheme
+    private let onApply: ([[String]]) -> Void
+
+    init(rows: [[String]], theme: ReaderTheme, onApply: @escaping ([[String]]) -> Void) {
+        let width = max(1, rows.map(\.count).max() ?? 1)
+        let normalized = rows.isEmpty ? [Array(repeating: "", count: width)] : rows.map { row in
+            row.count >= width ? Array(row.prefix(width)) : row + Array(repeating: "", count: width - row.count)
+        }
+        self.values = normalized; self.theme = theme; self.onApply = onApply
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 420), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        window.title = "网格编辑表格"; window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: theme.dark ? .darkAqua : .aqua)
+        window.minSize = NSSize(width: 480, height: 280)
+        super.init(window: window)
+        build()
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:)") }
+
+    private func build() {
+        guard let content = window?.contentView else { return }
+        content.wantsLayer = true; content.layer?.backgroundColor = theme.window.cgColor
+        let hint = NSTextField(labelWithString: "第 1 行为表头；第二行 --- 是 Markdown 必需的分隔行，预览中不显示。回车插入新行，Shift+Enter 在单元格内换行；点击“应用表格”写回源码（⌘Z 可撤销）。")
+        hint.font = .systemFont(ofSize: 12); hint.textColor = theme.muted; hint.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(hint)
+        tableView.dataSource = self; tableView.delegate = self; tableView.usesAlternatingRowBackgroundColors = true
+        tableView.gridStyleMask = [.solidHorizontalGridLineMask, .solidVerticalGridLineMask]
+        tableView.gridColor = theme.border; tableView.rowHeight = 30; tableView.intercellSpacing = NSSize(width: 0, height: 0)
+        tableView.backgroundColor = theme.editor
+        tableView.setAccessibilityIdentifier("GridTableEditor")
+        scroll.documentView = tableView; scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = true; scroll.borderType = .bezelBorder
+        scroll.translatesAutoresizingMaskIntoConstraints = false; content.addSubview(scroll)
+        let cancel = NSButton(title: "取消", target: self, action: #selector(cancelEdit)); cancel.bezelStyle = .rounded; cancel.keyEquivalent = "\u{1b}"
+        let apply = NSButton(title: "应用表格", target: self, action: #selector(applyEdit)); apply.bezelStyle = .rounded; apply.keyEquivalent = "\r"
+        let addRow = NSButton(title: "＋ 行", target: self, action: #selector(addRow)); addRow.bezelStyle = .rounded
+        let addColumn = NSButton(title: "＋ 列", target: self, action: #selector(addColumn)); addColumn.bezelStyle = .rounded
+        let removeRow = NSButton(title: "− 行", target: self, action: #selector(removeRow)); removeRow.bezelStyle = .rounded
+        let removeColumn = NSButton(title: "− 列", target: self, action: #selector(removeColumn)); removeColumn.bezelStyle = .rounded
+        let bar = NSStackView(views: [addRow, addColumn, removeRow, removeColumn, NSView(), cancel, apply]); bar.orientation = .horizontal; bar.spacing = 8; bar.translatesAutoresizingMaskIntoConstraints = false; content.addSubview(bar)
+        NSLayoutConstraint.activate([
+            hint.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 16),
+            hint.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -16),
+            hint.topAnchor.constraint(equalTo: content.topAnchor, constant: 12),
+            scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 16),
+            scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -16),
+            scroll.topAnchor.constraint(equalTo: hint.bottomAnchor, constant: 8),
+            scroll.bottomAnchor.constraint(equalTo: bar.topAnchor, constant: -12),
+            bar.leadingAnchor.constraint(equalTo: scroll.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: scroll.trailingAnchor),
+            bar.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -14),
+            bar.heightAnchor.constraint(equalToConstant: 32)
+        ])
+        reloadColumns(); window?.center()
+    }
+    private func commitActiveEditor() {
+        if let field = window?.firstResponder as? NSTextView, let delegateField = field.delegate as? NSTextField {
+            let point = delegateField.convert(NSPoint(x: 4, y: 4), to: tableView)
+            let row = tableView.row(at: point), column = tableView.column(at: point)
+            if row >= 0, row < values.count, column >= 0 {
+                while values[row].count <= column { values[row].append("") }
+                values[row][column] = field.string
+            }
+        }
+        window?.makeFirstResponder(tableView)
+    }
+    private func reloadColumns() {
+        tableView.tableColumns.forEach { tableView.removeTableColumn($0) }
+        let count = max(1, values.map(\.count).max() ?? 1)
+        for column in 0..<count {
+            let c = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("grid-column-\(column)"))
+            c.title = "列 \(column + 1)"; c.width = 160; c.minWidth = 80; tableView.addTableColumn(c)
+        }
+        tableView.reloadData()
+    }
+    func numberOfRows(in tableView: NSTableView) -> Int { values.count }
+    func tableView(_ tableView: NSTableView, objectValueFor tableColumn: NSTableColumn?, row: Int) -> Any? {
+        guard let id = tableColumn?.identifier.rawValue.split(separator: "-").last, let column = Int(id), values.indices.contains(row) else { return "" }
+        return values[row].indices.contains(column) ? values[row][column] : ""
+    }
+    func tableView(_ tableView: NSTableView, setObjectValue object: Any?, for tableColumn: NSTableColumn?, row: Int) {
+        guard let id = tableColumn?.identifier.rawValue.split(separator: "-").last, let column = Int(id), values.indices.contains(row) else { return }
+        while values[row].count <= column { values[row].append("") }
+        values[row][column] = object as? String ?? ""
+    }
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let cell = NSTextField()
+        cell.isBordered = false; cell.drawsBackground = row == 0
+        cell.backgroundColor = row == 0 ? theme.accent.withAlphaComponent(0.14) : .clear
+        cell.isEditable = true; cell.isSelectable = true
+        cell.font = .systemFont(ofSize: 13.5, weight: row == 0 ? .semibold : .regular)
+        cell.textColor = theme.text; cell.lineBreakMode = .byTruncatingTail
+        cell.delegate = self
+        cell.stringValue = self.tableView(tableView, objectValueFor: tableColumn, row: row) as? String ?? ""
+        return cell
+    }
+    func controlTextDidEndEditing(_ notification: Notification) {
+        guard let field = notification.object as? NSTextField else { return }
+        let point = field.convert(NSPoint(x: 4, y: 4), to: tableView)
+        let row = tableView.row(at: point), column = tableView.column(at: point)
+        guard row >= 0, row < values.count, column >= 0 else { return }
+        while values[row].count <= column { values[row].append("") }
+        values[row][column] = field.stringValue
+    }
+    @objc private func addRow() {
+        commitActiveEditor()
+        let count = max(1, values.map(\.count).max() ?? 1)
+        let insertAt = tableView.selectedRow >= 0 ? min(values.count, tableView.selectedRow + 1) : values.count
+        values.insert(Array(repeating: "", count: count), at: insertAt)
+        tableView.reloadData()
+    }
+    @objc private func addColumn() {
+        commitActiveEditor()
+        guard (values.map(\.count).max() ?? 0) < 32 else { return }
+        for index in values.indices { values[index].append("") }
+        reloadColumns()
+    }
+    @objc private func removeRow() {
+        commitActiveEditor()
+        guard values.count > 2 else { return }
+        let target = tableView.selectedRow > 0 && tableView.selectedRow < values.count ? tableView.selectedRow : values.count - 1
+        values.remove(at: target)
+        tableView.reloadData()
+    }
+    @objc private func removeColumn() {
+        commitActiveEditor()
+        guard (values.map(\.count).max() ?? 0) > 1 else { return }
+        for index in values.indices where !values[index].isEmpty { values[index].removeLast() }
+        reloadColumns()
+    }
+    @objc private func cancelEdit() { window?.close() }
+    @objc private func applyEdit() { commitActiveEditor(); onApply(values); window?.close() }
+}
+
 final class FormattingOptionsController: FormattingPanelController {
     private var checks: [String: NSButton] = [:]
     private let indent = NSPopUpButton()
@@ -161,11 +353,16 @@ final class FormattingOptionsController: FormattingPanelController {
     init(kind: String, options: TextFormatting.Options, theme: ReaderTheme) {
         initial = options
         let plain = ["plain", "txt"].contains(kind), json = ["json", "jsonc"].contains(kind)
-        super.init(title: "格式化选项", size: NSSize(width: 570, height: plain ? 440 : 310), theme: theme)
+        super.init(title: "格式化选项", size: NSSize(width: 570, height: plain ? 400 : 310), theme: theme)
         content.setAccessibilityIdentifier("FormattingOptions")
         add(label("格式化选项", size: 18))
         add(label("选项在下次点击格式化时使用；不会自动改动或保存文档。", muted: true))
         if plain {
+            column.spacing = 6
+            check("outline", "整理多级数字标题", options.outline)
+            check("headingGap", "一级标题前留空行", options.headingGap)
+            check("renumber", "整理标题时重新编号（先预览）", options.renumber)
+            check("continueNumbers", "回车续号，Tab 调整标题层级", options.continueNumbers)
             check("trimTrailingWhitespace", "清理行尾空格与 Tab", options.trimTrailingWhitespace)
             check("collapseBlankLines", "连续空行合并为一行", options.collapseBlankLines)
             check("expandLeadingTabs", "行首 Tab 按两列制表位转为空格", options.expandLeadingTabs)
@@ -184,7 +381,7 @@ final class FormattingOptionsController: FormattingPanelController {
         check("appendFinalNewline", "补齐末尾换行（关闭时保留原状态）", options.appendFinalNewline)
         let spacer = NSView(); spacer.setContentHuggingPriority(.defaultLow, for: .vertical); add(spacer)
         footer(acceptTitle: "保存选项")
-        window?.contentMinSize = NSSize(width: 510, height: plain ? 440 : 310)
+        window?.contentMinSize = NSSize(width: 510, height: plain ? 400 : 310)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:)") }
     private func check(_ key: String, _ title: String, _ selected: Bool) {
@@ -198,6 +395,13 @@ final class FormattingOptionsController: FormattingPanelController {
     }
     var options: TextFormatting.Options {
         var value = initial
+        if let control = checks["outline"] {
+            value.outline = control.state == .on
+            value.outlineWidth = 2
+            value.headingGap = checks["headingGap"]?.state == .on
+            value.renumber = checks["renumber"]?.state == .on
+            value.continueNumbers = checks["continueNumbers"]?.state == .on
+        }
         if let control = checks["trimTrailingWhitespace"] { value.trimTrailingWhitespace = control.state == .on }
         if let control = checks["collapseBlankLines"] { value.collapseBlankLines = control.state == .on }
         if let control = checks["expandLeadingTabs"] { value.expandLeadingTabs = control.state == .on }

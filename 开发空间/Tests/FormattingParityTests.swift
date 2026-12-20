@@ -5,6 +5,24 @@ import Foundation
 struct FormattingParityTests {
     private static var checks = 0
     static func main() throws {
+        let outline = "1\n 1.1\n1.2\n 2\n2.1"
+        let organized = "1\n  1.1\n  1.2\n\n2\n  2.1"
+        try expect(try TextFormatting.format(outline, kind: "plain") == organized, "number-only hierarchy")
+        try expect(try TextFormatting.format(organized, kind: "plain") == organized, "stable hierarchy")
+        let literals = "3.14\n1.2.3\n192.168.1.1\n2026.12.17\n```\n1\n1.1\n```"
+        try expect(try TextFormatting.format(literals, kind: "plain") == literals, "literal numbers and fences")
+        let grid = "|名字|ID|\n|---|---:|\n|A|1|"
+        let aligned = try TextFormatting.format(grid, kind: "markdown")
+        expect(aligned == "| 名字 | ID   |\n| ---- | ---: |\n| A    | 1    |", "Markdown table formatting keeps columns rectangular")
+        try expect(try TextFormatting.format(aligned, kind: "markdown") == aligned, "table formatting is stable")
+        try expect(try TextFormatting.format(grid, kind: "plain") == grid, "TXT leaves pipe text literal")
+        let irregular = "| 表头1 | 表头2 | 表头3 |\n| :---: | --- | --- |\n| 看过 | | |\n| | | |"
+        guard let normalized = MarkdownTableEditing.normalize(text: irregular, selection: NSRange(location: 2, length: 0)) else { fatalError("normalize irregular table") }
+        let normalizedText = (irregular as NSString).replacingCharacters(in: normalized.range, with: normalized.replacement)
+        expect(normalizedText == "| 表头1 | 表头2 | 表头3 |\n| :---: | ----- | ----- |\n| 看过  |       |       |\n|       |       |       |", "empty cells remain rectangular without adding extra blank lines")
+        let point = NSRange(location: outline.utf16.count, length: 0)
+        expect(TextFormatting.headingEdit(outline, selection: point, action: .newline, width: 2)?.replacement == "2.1\n  2.2  ", "continue numeric outline")
+        expect(TextFormatting.headingEdit(outline, selection: point, action: .outdent, width: 2)?.replacement == "3  ", "promote last heading")
         let huge = "9007199254740993123456789012345678901234567890"
         let json = "{\"key\":\(huge),\"key\":1.200E+009,\"s\":\"中文 😀\\u4f60\",\"a\":[true,null]}"
         let formatted = try TextFormatting.format(json, kind: "json")

@@ -12,6 +12,17 @@ struct FormattingWorkflowTests {
         let support = root.appendingPathComponent("Support")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let defaults = ReaderDefaults.make(supportDirectory: support)
+        let theme = ReaderTheme(id: .classic, dark: true)
+        let panel = TableSizePanel(theme: theme)
+        panel.window?.contentView?.layoutSubtreeIfNeeded()
+        let table = try require(MarkdownTableEditing.table(in: panel.template, at: 2), "parse picker template")
+        try expect(table.rows.count == 3 && table.columnCount == 3, "default grid includes header")
+        let document = ReadingDocument.build(text: panel.template, kind: .markdown, palette: theme.palette, fontSize: 14, readingFontName: "", lineSpacing: 0)
+        try expect(document.attributedText.string.contains("表头1") && document.attributedText.string.contains("表头3"), "Markdown table template renders as a table")
+        try expect(document.segments.contains { $0.sourceRange.length == panel.template.utf16.count }, "Markdown table keeps a source mapping")
+        let literalTXT = "| A | B |\n| --- | --- |\n| 1 | 2 |"
+        let literalDocument = ReadingDocument.build(text: literalTXT, kind: .plain, palette: theme.palette, fontSize: 14, readingFontName: "", lineSpacing: 0)
+        try expect(literalDocument.attributedText.string == literalTXT, "TXT table-looking text remains literal")
         defaults.set(false, forKey: "restoreSession"); defaults.set(false, forKey: "followSystemAppearance")
         defer { NSApp.windows.forEach { $0.orderOut(nil) }; ReaderDefaults.removeIsolatedDomain(for: support); try? FileManager.default.removeItem(at: root) }
         let md = "#   阅读笔记\n\n<div><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"80\" height=\"40\"><rect width=\"80\" height=\"40\" fill=\"blue\"/></svg></div>\n\n##   下一章\n\n-   第一项\n-    第二项\n\n原有硬换行  \n下一行。\n"
@@ -65,6 +76,8 @@ struct FormattingWorkflowTests {
         try expect(editor.string == md && !window.isDocumentEdited, "cancelling preview preserves clean text")
         reader.openURLs([root.appendingPathComponent("文章.txt")])
         try wait("open TXT") { window.representedURL?.lastPathComponent == "文章.txt" }
+        try expect(!views(content).contains { $0.accessibilityLabel() == "插入" && !$0.isHiddenOrHasHiddenAncestor }, "TXT insertion dropdown is removed")
+        try expect(editor.string == txt, "TXT remains unchanged without table insertion")
         try interact(with: "FormattingOptions", reader: reader, apply: true, invoke: { reader.showFormattingOptions(nil) }) { panel in
             let join = try button("FormattingOption-joinWrappedLines", panel)
             try expect(join.state == .off, "article joining is off by default")

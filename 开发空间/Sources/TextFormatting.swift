@@ -10,6 +10,34 @@ enum TextFormattingError: LocalizedError {
 
 /// Source-preserving formatting with explicit rules and complete, bounded results.
 enum TextFormatting {
+    static func headingEdit(_ text: String, selection: NSRange, action: MarkdownListAction, width: Int) -> TextEditResult? {
+        let source = text as NSString
+        guard selection.length == 0, selection.location <= source.length, source.length <= maximumLength else { return nil }
+        var start = 0, end = 0
+        source.getLineStart(&start, end: nil, contentsEnd: &end, for: selection)
+        let range = NSRange(location: start, length: end - start)
+        let line = source.substring(with: range)
+        guard let h = PlainHeading.parse(line) else { return nil }
+        let lines = text.components(separatedBy: "\n")
+        let index = source.substring(to: start).reduce(0) { $0 + ($1 == "\n" ? 1 : 0) }
+        let headings = PlainHeading.scan(lines)
+        guard headings[index] != nil || (h.level == 1 && (!h.title.isEmpty || line.hasSuffix("  "))) else { return nil }
+        var parts = h.parts
+        let value: String
+        switch action {
+        case .newline:
+            guard selection.location == end, parts.last! < 999 else { return nil }
+            parts[parts.count - 1] += 1
+            value = h.title.isEmpty && line.hasSuffix("  ") ? "" : line + "\n" + String(repeating: " ", count: width * (h.level - 1)) + parts.map(String.init).joined(separator: ".") + "  "
+        case .indent, .outdent:
+            let depth = h.level + (action == .indent ? 1 : -1)
+            guard (1...6).contains(depth), let previous = headings.keys.filter({ $0 < index }).max(), let p = headings[previous], p.level >= depth - 1 else { return nil }
+            parts = Array(p.parts.prefix(depth - 1)) + [p.level >= depth ? p.parts[depth - 1] + 1 : 1]
+            value = PlainHeading(parts: parts, title: h.title).formatted(width: width) + (h.title.isEmpty ? "  " : "")
+        case .toggleTask: return nil
+        }
+        return TextEditResult(range: range, replacement: value, selection: NSRange(location: start + value.utf16.count, length: 0))
+    }
     static let maximumLength = 500_000
     struct Options: Equatable {
         var trimTrailingWhitespace = true
@@ -20,6 +48,11 @@ enum TextFormatting {
         var indentWidth = 2
         var compactArrays = false
         var appendFinalNewline = false
+        var outline = true
+        var outlineWidth = 2
+        var headingGap = true
+        var renumber = false
+        var continueNumbers = true
     }
     struct Edit { let range: NSRange; let replacement: String }
     struct Skip { let range: NSRange; let reason: String }
@@ -89,6 +122,28 @@ enum TextFormatting {
             }
             lines.append(line)
         }
+        let headings = PlainHeading.scan(lines)
+        var counters: [Int] = [], formatted: [String] = []
+        var index = 0, fence: String?
+        while index < lines.count {
+            try check(cancelled)
+            let line = lines[index], body = line.trimmingCharacters(in: .whitespaces)
+            if body.hasPrefix("```") || body.hasPrefix("~~~") {
+                let marker = String(body.prefix(3))
+                if fence == nil { fence = marker } else if fence == marker { fence = nil }
+            }
+            if options.outline, let h = headings[index] {
+                if h.level == 1, options.headingGap, let last = formatted.last, !last.trimmingCharacters(in: .whitespaces).isEmpty { formatted.append("") }
+                if counters.count >= h.level {
+                    counters = Array(counters.prefix(h.level)); counters[h.level - 1] += 1
+                } else {
+                    counters += Array(repeating: 1, count: h.level - counters.count)
+                }
+                formatted.append(h.formatted(width: options.outlineWidth, numbers: options.renumber ? counters : nil))
+            } else { formatted.append(line) }
+            index += 1
+        }
+        lines = formatted
         if options.joinWrappedLines {
             var joined: [String] = []
             for line in lines {
@@ -122,7 +177,7 @@ enum TextFormatting {
     }
     private static func joinable(_ text: String) -> Bool {
         let body = text.trimmingCharacters(in: .whitespaces)
-        guard !body.isEmpty, !text.contains("\t"), !body.contains("  "), !body.contains("|"),
+        guard !body.isEmpty, PlainHeading.parse(body) == nil, !text.contains("\t"), !body.contains("  "), !body.contains("|"),
               !body.hasPrefix("　　"), !body.hasPrefix("#"), !body.hasPrefix(">"),
               body.range(of: #"^(?:第[零〇一二三四五六七八九十百千万0-9]+[章节回部卷篇]|[-+*•●]|[0-9一二三四五六七八九十]+[.)、．]|[（(][0-9一二三四五六七八九十]+[)）]|[=\-_]{3,})"#, options: .regularExpression) == nil else { return false }
         return true
@@ -304,7 +359,7 @@ enum TextFormatting {
         }
         return lines.count - 1
     }
-    private static func formatTable(_ table: MarkdownTableModel, source: String, cancelled: () -> Bool) throws -> [String]? {
+    private static func formatTable(_ table: MarkdownTableModel, source: String, cancelled: () -> Bool, align: Bool = false) throws -> [String]? {
         var widths = Array(repeating: 3, count: table.columnCount)
         for row in table.rows { for (column, cell) in row.enumerated() {
             try check(cancelled)
@@ -321,7 +376,8 @@ enum TextFormatting {
             try check(cancelled)
             let cells = row.enumerated().map { column, cell -> String in
                 let padding = max(0, widths[column] - (displayWidth(cell.text) ?? 0))
-                return cell.text + String(repeating: " ", count: padding)
+                let left = !align || cell.alignment == .left ? 0 : cell.alignment == .right ? padding : padding / 2
+                return String(repeating: " ", count: left) + cell.text + String(repeating: " ", count: padding - left)
             }
             output.append(indent + "| " + cells.joined(separator: " | ") + " |")
             if index == 0 {

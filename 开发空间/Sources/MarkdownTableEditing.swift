@@ -35,6 +35,101 @@ enum MarkdownTableEditing {
         var cells: Int { (rows.count - 1) * columns }
     }
 
+    static func alignedTableText(rows: [[String]], alignments: [MarkdownTableAlignment]? = nil,
+                                 trailingNewline: Bool = true, lineEnding: String = "\n") -> String {
+        let columnCount = max(1, rows.map(\.count).max() ?? 1)
+        let styles = alignments ?? Array(repeating: .left, count: columnCount)
+        var widths = (0..<columnCount).map { column -> Int in
+            switch styles[min(column, styles.count - 1)] {
+            case .center: return 5
+            case .right: return 4
+            case .left: return 3
+            }
+        }
+        func sanitized(_ raw: String) -> String {
+            raw.replacingOccurrences(of: "\r\n", with: " ")
+                .replacingOccurrences(of: "\n", with: " ")
+                .replacingOccurrences(of: "\r", with: " ")
+                .trimmingCharacters(in: .whitespaces)
+        }
+        let cleaned = rows.map { row in (0..<columnCount).map { $0 < row.count ? sanitized(row[$0]) : "" } }
+        for row in cleaned { for column in 0..<columnCount {
+            widths[column] = max(widths[column], displayWidth(row[column]))
+        } }
+        func cell(_ value: String, _ column: Int) -> String {
+            let padding = max(0, widths[column] - displayWidth(value))
+            switch styles[min(column, styles.count - 1)] {
+            case .right: return String(repeating: " ", count: padding) + value
+            case .center:
+                let left = padding / 2
+                return String(repeating: " ", count: left) + value + String(repeating: " ", count: padding - left)
+            case .left: return value + String(repeating: " ", count: padding)
+            }
+        }
+        func row(_ values: [String]) -> String {
+            "| " + (0..<columnCount).map { cell($0 < values.count ? values[$0] : "", $0) }.joined(separator: " | ") + " |"
+        }
+        func divider() -> String {
+            "| " + (0..<columnCount).map { column in
+                let width = widths[column]
+                switch styles[min(column, styles.count - 1)] {
+                case .left: return String(repeating: "-", count: width)
+                case .center: return ":" + String(repeating: "-", count: max(3, width - 2)) + ":"
+                case .right: return String(repeating: "-", count: max(3, width - 1)) + ":"
+                }
+            }.joined(separator: " | ") + " |"
+        }
+        let suffix = trailingNewline ? lineEnding : ""
+        guard !cleaned.isEmpty else { return row([]) + lineEnding + divider() + suffix }
+        return ([row(cleaned[0]), divider()] + cleaned.dropFirst().map(row)).joined(separator: lineEnding) + suffix
+    }
+
+    static func normalize(text: String, selection: NSRange) -> TextEditResult? {
+        let source = text as NSString
+        guard valid(selection, text), let table = find(source, selection.location) else { return nil }
+        let alignments = table.rows[1].cells.map { alignment(source.substring(with: content(source, $0))) }
+        let indent = table.rows[0].indent
+        let lineEnding = newline(source, table.rows[0].line)
+        let rows = table.rows.enumerated().filter { $0.offset != 1 }.map { item in
+            item.element.cells.map { source.substring(with: content(source, $0)) }
+        }
+        let body = alignedTableText(rows: rows, alignments: alignments, trailingNewline: false, lineEnding: lineEnding)
+        let value = indent.isEmpty ? body : body.components(separatedBy: lineEnding).map { indent + $0 }.joined(separator: lineEnding)
+        let currentRowIndex = table.rows.firstIndex(where: { selection.location >= $0.line.start && selection.location <= $0.line.end }) ?? 0
+        let currentColIndex = table.rows[currentRowIndex].cells.firstIndex(where: { selection.location <= NSMaxRange($0) }) ?? 0
+        var caret = NSRange(location: table.start + value.utf16.count, length: 0)
+        let rendered = value as NSString
+        var rowStart = 0, r = 0
+        while rowStart <= rendered.length {
+            let lineInfo = line(rendered, rowStart)
+            if r == currentRowIndex, let parsed = parseRow(rendered, lineInfo), parsed.cells.indices.contains(currentColIndex) {
+                let target = content(rendered, parsed.cells[currentColIndex])
+                caret = NSRange(location: table.start + target.location, length: 0)
+                break
+            }
+            if lineInfo.next <= rowStart || lineInfo.next >= rendered.length { break }
+            rowStart = lineInfo.next; r += 1
+        }
+        return TextEditResult(range: NSRange(location: table.start, length: table.end - table.start), replacement: value, selection: caret)
+    }
+
+    /// Inserts the supported Markdown-in-cell line break without creating a
+    /// second source row. A literal newline would terminate the pipe row and
+    /// make the table invalid, so the editor maps Shift+Enter to `<br>`.
+    static func insertCellBreak(text: String, selection: NSRange) -> TextEditResult? {
+        let source = text as NSString
+        guard valid(selection, text), let table = find(source, selection.location),
+              let rowIndex = table.rows.firstIndex(where: {
+                  selection.location >= $0.line.start && selection.location <= $0.line.end
+              }), rowIndex != 1 else { return nil }
+        let row = table.rows[rowIndex]
+        guard row.cells.contains(where: {
+            selection.location >= $0.location && NSMaxRange(selection) <= NSMaxRange($0)
+        }) else { return nil }
+        return TextEditResult(range: selection, replacement: "<br>",
+                              selection: NSRange(location: selection.location + 4, length: 0))
+    }
+
     static func table(in text: String, at offset: Int) -> MarkdownTableModel? {
         let source = text as NSString
         guard valid(NSRange(location: offset, length: 0), text), !inCode(source, offset, 0),
@@ -354,5 +449,14 @@ enum MarkdownTableEditing {
         }
         if literal { result += "`" }
         return result.utf16.count <= maximumCharacters ? result : nil
+    }
+
+    private static func displayWidth(_ text: String) -> Int {
+        text.reduce(0) { width, character in
+            let wide = character.unicodeScalars.contains { scalar in
+                (0x1100...0x115F).contains(scalar.value) || (0x2E80...0xA4CF).contains(scalar.value) || (0xAC00...0xD7A3).contains(scalar.value) || (0xF900...0xFAFF).contains(scalar.value) || scalar.properties.isEmojiPresentation
+            }
+            return width + (wide ? 2 : 1)
+        }
     }
 }

@@ -13,6 +13,11 @@ struct MarkdownTableEditingTests {
         expect(across.selection == NSRange(location: 28, length: 1), "Tab skips delimiter row")
         let previous = try edit(fixture, 32, .tab(backward: true), length: 2)
         expect(previous.selection == NSRange(location: 28, length: 1), "Shift-Tab selects previous cell")
+        guard let breakEdit = MarkdownTableEditing.insertCellBreak(text: fixture, selection: NSRange(location: 28, length: 0)) else {
+            fatalError("Shift-Enter inserts cell break")
+        }
+        expect(breakEdit.replacement == "<br>" && apply(fixture, breakEdit).contains("| <br>中 |"), "cell break stays inside the table row")
+        expect(MarkdownTableEditing.insertCellBreak(text: fixture, selection: NSRange(location: 12, length: 0)) == nil, "cell break cannot alter delimiter row")
         try expect(try edit(fixture, 28, .tab(backward: true)).selection == NSRange(location: 6, length: 1), "Shift-Tab crosses to header")
         expect(MarkdownTableEditing.edit(text: fixture, selection: NSRange(location: 2, length: 0), action: .tab(backward: true)) == nil, "first cell Shift-Tab falls back")
         let appended = try edit(fixture, 32, .tab(backward: false), length: 2)
