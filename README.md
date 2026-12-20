@@ -4,8 +4,8 @@
 
 | 平台 | 当前交付 | 下载入口 | 验收记录 |
 |---|---|---|---|
-| Mac | **0.6.7 / 构建 32**，macOS 13+，universal | [Mac 构建 32](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-macos-build32) | [Mac 页面重构验收](https://github.com/ljy-codes/qingyue/blob/bfb30eaa6c16e9da2b585d2f4f40b77d85abe12d/docs/Mac0.6.7构建32页面重构-2026-12-13.md) |
-| Windows | **0.6.7 / 构建 4**，x64 自包含安装器 | [Windows 构建 4](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows) | [Windows 页面重构验收](https://github.com/ljy-codes/qingyue/blob/4b8bbfdf1fe0828b30ee97383390b9bd414d0397/docs/verification/Windows0.6.7构建4页面重构-2026-12-13.md) |
+| Mac | **0.6.7 / 构建 32**，macOS 13+，universal | [Mac 构建 35](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-macos-build35) | [Mac 页面重构验收](https://github.com/ljy-codes/qingyue/blob/bfb30eaa6c16e9da2b585d2f4f40b77d85abe12d/docs/Mac0.6.7构建32页面重构-2026-12-13.md) |
+| Windows | **0.6.7 / 构建 5**，x64 自包含安装器 | [Windows 构建 5](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows-build5) | [Windows 页面重构验收](https://github.com/ljy-codes/qingyue/blob/4b8bbfdf1fe0828b30ee97383390b9bd414d0397/docs/verification/Windows0.6.7构建4页面重构-2026-12-13.md) |
 
 两个 Release 已正式公开，服务端附件大小与 SHA256 均与已验收安装包一致。两平台分别验证；下载文件、校验值、实际执行范围与限制见[当前交付记录](docs/releases/2026-12-13-current.md)及[机器索引](docs/releases/current.json)。两个当前 Release 各有一个安装包，GitHub 历史附件已清理，源码标签继续保留用于追溯。
 
