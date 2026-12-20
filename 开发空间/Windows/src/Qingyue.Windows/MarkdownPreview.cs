@@ -607,8 +607,15 @@ public sealed class MarkdownPreview : RichTextBox
             }
             group.Rows.Add(row);
         }
+        // WPF FlowDocument.Table treats Star column weights cumulatively against 100%,
+        // starving trailing columns whenever raw weights sum above 100. Normalize to 100*
+        // while preserving exact relative proportions across all columns.
+        double totalWeight = weights.Sum();
         foreach (double weight in weights)
-            table.Columns.Add(new TableColumn { Width = new GridLength(weight, GridUnitType.Star) });
+        {
+            double normalized = totalWeight > 0 ? weight * 100d / totalWeight : 100d / Math.Max(1, weights.Length);
+            table.Columns.Add(new TableColumn { Width = new GridLength(normalized, GridUnitType.Star) });
+        }
         ReaderTableWindow.Attach(table);
         return table;
     }

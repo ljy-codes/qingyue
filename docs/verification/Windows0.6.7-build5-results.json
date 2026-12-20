@@ -1,0 +1,228 @@
+{
+  "date": "2026-12-20",
+  "version": "0.6.7",
+  "windowsBuild": 5,
+  "fileVersion": "0.6.7.5",
+  "remoteHost": "LIUXINSHENG (192.168.1.104)",
+  "nativeScaleObserved": 2.0,
+  "session": 1,
+  "sourceTests": [
+    {
+      "name": "Qingyue.FileTests",
+      "exitCode": 0,
+      "seconds": 1.5
+    },
+    {
+      "name": "Qingyue.TextTests",
+      "exitCode": 0,
+      "seconds": 0.76
+    },
+    {
+      "name": "Qingyue.UITests",
+      "exitCode": 0,
+      "seconds": 21.51
+    },
+    {
+      "name": "Qingyue.EditingTests",
+      "exitCode": 0,
+      "seconds": 6.81
+    },
+    {
+      "name": "Qingyue.MarkdownTests",
+      "exitCode": 0,
+      "seconds": 4.54
+    },
+    {
+      "name": "Qingyue.SequenceTests",
+      "exitCode": 0,
+      "seconds": 0.17
+    },
+    {
+      "name": "Qingyue.MermaidViewTests",
+      "exitCode": 0,
+      "seconds": 0.97
+    },
+    {
+      "name": "Qingyue.ReadingTests",
+      "exitCode": 0,
+      "seconds": 5.57
+    },
+    {
+      "name": "Qingyue.ImageTests",
+      "exitCode": 0,
+      "seconds": 9.01
+    },
+    {
+      "name": "Qingyue.ClipboardTests",
+      "exitCode": 0,
+      "seconds": 15.15
+    },
+    {
+      "name": "Qingyue.InstanceTests",
+      "exitCode": 0,
+      "seconds": 21.18
+    },
+    {
+      "name": "Qingyue.ExternalChangesTests",
+      "exitCode": 0,
+      "seconds": 14.81
+    },
+    {
+      "name": "Qingyue.NavigationTests",
+      "exitCode": 0,
+      "seconds": 11.62
+    },
+    {
+      "name": "Qingyue.RecoveryTests",
+      "exitCode": 0,
+      "seconds": 5.63
+    },
+    {
+      "name": "Qingyue.ReaderExperienceTests",
+      "exitCode": 0,
+      "seconds": 3.1
+    },
+    {
+      "name": "Qingyue.AnnotationTests",
+      "exitCode": 0,
+      "seconds": 0.31
+    },
+    {
+      "name": "Qingyue.ReadingOutcomeTests",
+      "exitCode": 0,
+      "seconds": 0.36
+    },
+    {
+      "name": "TextPositionTests",
+      "exitCode": 0,
+      "seconds": 0.15
+    },
+    {
+      "name": "WpfAudit",
+      "exitCode": 0,
+      "seconds": 0.38
+    }
+  ],
+  "lifecycleChecks": 43,
+  "lifecycleExitCode": 0,
+  "desktopSamples": {
+    "errorSample": {
+      "file": "C:\\Users\\nb-liuxinsheng\\错误样例.md",
+      "title": "错误样例.md · 轻阅",
+      "outlineItems": 0,
+      "outlineSample": [],
+      "capture": {
+        "dpi": 192,
+        "width": 2360,
+        "height": 1520
+      },
+      "scrolledCapture": {
+        "dpi": 192,
+        "width": 2360,
+        "height": 1520
+      },
+      "settingsCapture": {
+        "dpi": 192,
+        "width": 2000,
+        "height": 1480
+      },
+      "homeCapture": {
+        "dpi": 192,
+        "width": 2360,
+        "height": 1520
+      },
+      "exitCode": 0,
+      "passed": true
+    },
+    "cfSample": {
+      "file": "D:\\专用工具\\轻阅\\cf.md",
+      "title": "cf.md · 轻阅",
+      "outlineItems": 0,
+      "outlineSample": [],
+      "capture": {
+        "dpi": 192,
+        "width": 2360,
+        "height": 1520
+      },
+      "scrolledCapture": null,
+      "settingsCapture": null,
+      "homeCapture": null,
+      "exitCode": 0,
+      "passed": true
+    }
+  },
+  "installerTests": {
+    "contract": {
+      "script": "test-installer-contract.ps1",
+      "exitCode": 0,
+      "checks": 14
+    },
+    "directory": {
+      "script": "test-installer-directory.ps1",
+      "exitCode": 0
+    },
+    "theme": {
+      "script": "test-installer-theme.ps1",
+      "exitCode": 0,
+      "session": 1,
+      "checks": 19
+    },
+    "integration": {
+      "script": "test-installer.ps1",
+      "exitCode": 0
+    }
+  },
+  "installerBuild": {
+    "createdAt": "2026-12-20T22:41:39.4989034+08:00",
+    "testBuild": false,
+    "fullPayload": false,
+    "productVersion": "0.6.7",
+    "fileVersion": "0.6.7.5",
+    "windowsBuild": "5",
+    "compressionMode": "Solid32",
+    "installer": "C:\\Users\\nb-liuxinsheng\\qingyue-build5\\交付产品\\轻阅-0.6.7-Windows构建5-x64-setup.exe",
+    "length": 44995201,
+    "sha256": "754CF6EC4B6F5BE774C7F5623EF493183A10EF9D4B6303D30FFCDD24B50547E0",
+    "signed": false,
+    "signatureStatus": "NotSigned",
+    "signerSubject": null,
+    "payloadFiles": 265,
+    "payloadBytes": 140762783,
+    "nsisSeconds": 161.559,
+    "totalSeconds": 738.02
+  },
+  "install": {
+    "installDir": "D:\\专用工具\\轻阅\\应用",
+    "exitCode": 0,
+    "verifiedPayloadFiles": 265,
+    "mismatches": 0,
+    "exeFileVersion": "0.6.7.5",
+    "exeSHA256": "E77B4909F50E13F0A89EEDB2F4390B6CE3952B70199C6590C53CA205682E953C",
+    "dllSHA256": "9356F88203FD25331F69BDE4CE8B894EE86224D2F60AF54B4C2A034D4F2C61C8",
+    "registryVersion": "0.6.7 (Windows 构建 5)",
+    "registryBuildVersion": "0.6.7.5",
+    "keptSetup": "D:\\专用工具\\轻阅\\轻阅-0.6.7-Windows构建5-x64-setup.exe",
+    "keptSetupBytes": 44995201,
+    "keptSetupSHA256": "754CF6EC4B6F5BE774C7F5623EF493183A10EF9D4B6303D30FFCDD24B50547E0",
+    "realProfileFiles": 10,
+    "realProfileBytes": 20164,
+    "realProfileUnchanged": true,
+    "cfSHA256": "0178D5E5E4F7AC97747137C11F15AA04571A42D35A12D36E4AB86EF7F20BB3D4",
+    "remainingRootEntries": [
+      "轻阅-0.6.7-Windows构建5-x64-setup.exe",
+      "应用",
+      "cf.md"
+    ]
+  },
+  "installedSmoke": {
+    "exe": "D:\\专用工具\\轻阅\\应用\\Qingyue.exe",
+    "exitCode": 0,
+    "session": 1,
+    "passed": true
+  },
+  "notRun": [
+    "Native OS scaling at 100/125/150 percent",
+    "Physical second-monitor transition",
+    "Authenticode code signing"
+  ]
+}

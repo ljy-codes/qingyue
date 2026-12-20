@@ -1,15 +1,16 @@
 # 轻阅 · Windows
 
-本地文本阅读与编辑工具，当前 **0.6.7 / Windows 构建 5**，使用 .NET 10 + WPF 原生界面。本轮以 Mac 0.6.7 / 构建 31 为参考更新 Windows 实现。
+本地文本阅读与编辑工具，当前 **0.6.7 / Windows 构建 5**，使用 .NET 10 + WPF 原生界面。本轮以 Mac 0.6.7 / 构建 35 为参考更新 Windows 实现。
 
-- [当前 Windows 安装包（0.6.7 / 构建 4）](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows-build5)
+- [当前 Windows 安装包（0.6.7 / 构建 5）](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows-build5)
 - [Windows 使用说明](操作指导/Windows使用说明.md)
 - [构建、测试与安装器](开发空间/Windows/README.md)
+- [Windows 构建 5 实机验收与交付](docs/verification/Windows0.6.7构建5实机验收与交付-2026-12-20.md)
 - [Windows 构建 5 源码对齐与验证](docs/verification/Windows0.6.7构建5源码对齐-2026-12-20.md)
 - [构建 3 续读修复验收](docs/verification/Windows0.6.7构建3续读修复-2026-12-13.md)
 - [构建 2 界面与图片验收](docs/verification/Windows0.6.7构建2-2026-12-12.md)
 
-本次交付目录为 `D:\专用工具\轻阅`，应用放在 `应用\Qingyue.exe`，根目录保留 `轻阅-0.6.7-Windows构建4-x64-setup.exe`。应用采用自包含目录，运行时文件需一起保留。
+本次交付目录为 `D:\专用工具\轻阅`，应用放在 `应用\Qingyue.exe`，根目录保留 `轻阅-0.6.7-Windows构建5-x64-setup.exe`。应用采用自包含目录，运行时文件需一起保留。
 
 ## 构建 4 页面重构
 
@@ -30,6 +31,6 @@
 
 ## 验收
 
-最终源码和实际发布程序集各 19 个测试程序全部退出 0；589 项 WPF 界面检查与实际 Qingyue.exe 的 43 项操作通过，包含三次正常退出重启。安装退出 0，265 个载荷文件逐个一致。测试均使用隔离数据目录，完整范围、SHA256 与未实测项见[构建 4 验收](docs/verification/Windows0.6.7构建4页面重构-2026-12-13.md)。实机缩放为 200%，其他系统缩放与第二物理显示器未实测。安装包未代码签名。
+最终候选构建在 Windows 11 真实交互桌面（Session 1，200% 缩放）完成全量回归：19 个测试程序全部退出 0；实际发布 `Qingyue.exe` 43 项生命周期与三次重启续读测试退出 0；`错误样例.md`（正文、13 项层级目录、归一化四列表格、滚动与设置预览）及 `cf.md` 实机打开与关闭通过；安装器契约（14 项）、目录选择、主题（19 项）与集成（25 项）测试全部通过。正式静默安装退出 0，265 个载荷文件逐个一致，安装后 `D:\专用工具\轻阅\应用\Qingyue.exe` 实机冒烟通过，真实用户数据零改动。完整范围、SHA256 与未实测项见[构建 5 实机验收与交付](docs/verification/Windows0.6.7构建5实机验收与交付-2026-12-20.md)。安装包未代码签名。
 
-GitHub Release 仅保留当前 x64 安装器 `qingyue-windows-0.6.7-build4-x64-setup.exe`；SHA256 为 `9f4a5a22c55cf5436d67406c71391c764b6c1e21fdb74b112b6fb2afb05ee62f`。
+GitHub Release 仅保留当前 x64 安装器 `qingyue-windows-0.6.7-build5-x64-setup.exe`；SHA256 为 `754cf6ec4b6f5be774c7f5623ef493183a10ef9d4b6303d30ffcdd24b50547e0`。

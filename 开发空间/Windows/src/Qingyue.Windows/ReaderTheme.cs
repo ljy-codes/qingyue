@@ -32,13 +32,22 @@ public sealed record ThemeOption(string Id, ReaderThemeKind Kind, string Label)
 
 public static class ReaderTheme
 {
-    public static Brush AccentForeground(Brush brush)
+    public static SolidColorBrush AccentForeground(Brush background)
     {
-        if (brush is not SolidColorBrush solid) return Brushes.White;
-        var color = solid.Color;
-        double channel(byte value) => value / 255d <= .04045 ? value / 255d / 12.92 : Math.Pow((value / 255d + .055) / 1.055, 2.4);
-        double luminance = .2126 * channel(color.R) + .7152 * channel(color.G) + .0722 * channel(color.B);
-        return luminance > .45 ? Brushes.Black : Brushes.White;
+        var color = background is SolidColorBrush solid ? solid.Color : Colors.Black;
+        static double Linear(byte value) => value / 255d <= .04045 ? value / 255d / 12.92 : Math.Pow((value / 255d + .055) / 1.055, 2.4);
+        double luminance = .2126 * Linear(color.R) + .7152 * Linear(color.G) + .0722 * Linear(color.B);
+        return (luminance + .05) / .05 >= 1.05 / (luminance + .05) ? Brushes.Black : Brushes.White;
+    }
+
+    public static SolidColorBrush AccentHover(Brush background)
+    {
+        var color = background is SolidColorBrush solid ? solid.Color : Colors.Black;
+        bool whiteText = AccentForeground(background).Color == Colors.White;
+        byte Shift(byte channel) => (byte)Math.Round(channel + ((whiteText ? 0 : 255) - channel) * .12);
+        var hover = new SolidColorBrush(Color.FromRgb(Shift(color.R), Shift(color.G), Shift(color.B)));
+        hover.Freeze();
+        return hover;
     }
     private static ThemePalette Palette(ReaderThemeKind kind, bool dark, string window, string panel, string editor,
         string text, string muted, string border, string accent, string selection, string main, string hover,
@@ -53,12 +62,14 @@ public static class ReaderTheme
     {
         if (kind is ReaderThemeKind.Dark or ReaderThemeKind.Light or ReaderThemeKind.Classic)
             return dark
-                ? Palette(ReaderThemeKind.Classic, true, "#2B2D31", "#34363B", "#3C3C3C", "#E8E2D8", "#BEB8AE", "#4B4D52", "#4F86F7", "#355A91", "#33353A", "#3F4146", "#FFD39A", "#82DFC9", "#8DC5FF", "#C3C9BF", "#8DC5FF", "#11141A", "#FFC078", "#7BDEB3", "#383B40")
-                : Palette(ReaderThemeKind.Classic, false, "#F6F4EF", "#EFEAE2", "#F8FAFC", "#262A2F", "#6B6A66", "#D8D1C5", "#2F6FDB", "#D7E5FA", "#E6F0FA", "#F3EDE4", "#A64A0A", "#087563", "#175BB5", "#5C6D59", "#175BB5", "#FFFFFF", "#A95A00", "#19764E", "#F2F3EF");
+                ? Palette(kind, true, "#2B2D31", "#34363B", "#3C3C3C", "#E8E2D8", "#BEB8AE", "#4B4D52", "#4F86F7", "#355A91", "#33353A", "#3F4146", "#FFD39A", "#82DFC9", "#8DC5FF", "#C3C9BF", "#8DC5FF", "#11141A", "#FFC078", "#7BDEB3", "#383B40")
+                : Palette(kind, false, "#F6F4EF", "#EFEAE2", "#F8FAFC", "#262A2F", "#6B6A66", "#D8D1C5", "#2F6FDB", "#D7E5FA", "#E6F0FA", "#F3EDE4", "#A64A0A", "#087563", "#175BB5", "#5C6D59", "#175BB5", "#FFFFFF", "#A95A00", "#19764E", "#F2F3EF");
+        if (kind is ReaderThemeKind.Coffee or ReaderThemeKind.WarmPaper)
+            return dark
+                ? Palette(kind, true, "#211D19", "#2B2520", "#29231E", "#EEE3D6", "#BBAA98", "#8D7967", "#D7A37C", "#554131", "#342B23", "#44372B", "#B6C992", "#E6B07A", "#ADC4DE", "#BBAA98", "#E1B28D", "#211D19", "#EDBD89", "#A8D1B2", "#382E26")
+                : Palette(kind, false, "#F3EEE7", "#E9E1D6", "#FBF7F0", "#37302A", "#695A4D", "#8C7B69", "#955C36", "#E7D9C6", "#EDE6DB", "#E5DACE", "#756127", "#8D4C20", "#62518A", "#695A4D", "#844F2C", "#FFFFFF", "#8D4C20", "#2E6247", "#F2EBE1");
         return (kind, dark) switch
         {
-            (ReaderThemeKind.Coffee, true) => Palette(kind, true, "#211D19", "#2B2520", "#29231E", "#EEE3D6", "#BBAA98", "#8D7967", "#D7A37C", "#554131", "#342B23", "#44372B", "#B6C992", "#E6B07A", "#ADC4DE", "#BBAA98", "#E1B28D", "#211D19", "#EDBD89", "#A8D1B2", "#382E26"),
-            (ReaderThemeKind.Coffee, false) => Palette(kind, false, "#F3EEE7", "#E9E1D6", "#FBF7F0", "#37302A", "#695A4D", "#8C7B69", "#955C36", "#E7D9C6", "#EDE6DB", "#E5DACE", "#756127", "#8D4C20", "#62518A", "#695A4D", "#844F2C", "#FFFFFF", "#8D4C20", "#2E6247", "#F2EBE1"),
             (ReaderThemeKind.Celadon, true) => Palette(kind, true, "#19211D", "#222D26", "#202922", "#E1EADF", "#A6BAAA", "#6F9279", "#94C3A0", "#354B3A", "#2C382F", "#344738", "#A8CD95", "#E2BA83", "#A8C1E4", "#A6BAAA", "#94C3A0", "#19211D", "#E2BA83", "#94C3A0", "#303D33"),
             (ReaderThemeKind.Celadon, false) => Palette(kind, false, "#F0F3EF", "#E4EBE2", "#FAFBF7", "#29372F", "#54665A", "#738673", "#35654B", "#D5E5D6", "#E9EFE6", "#DDE7DC", "#3D6B43", "#885A24", "#425F87", "#54665A", "#35654B", "#FFFFFF", "#885A24", "#35654B", "#EFF3EA"),
             (ReaderThemeKind.SeaSalt, true) => Palette(kind, true, "#19232C", "#22303B", "#202B35", "#DFE9EF", "#A5B8C6", "#7995A9", "#98C0DC", "#354D60", "#2B3B47", "#304655", "#9CCBB4", "#E1B78C", "#A9C8EC", "#A5B8C6", "#98C0DC", "#19232C", "#E9BD8B", "#A7D5BC", "#304250"),
@@ -95,7 +106,7 @@ public static class ReaderTheme
             ["EditorBrush"] = palette.Editor, ["ReadingBrush"] = palette.Reading, ["ReadingPanelBrush"] = palette.ReadingPanel,
             ["TextBrush"] = palette.Text, ["MutedBrush"] = palette.Muted, ["BorderBrush"] = palette.Border,
             ["AccentBrush"] = palette.Accent, ["SelectionBrush"] = palette.Selection, ["HoverBrush"] = palette.Hover,
-            ["AccentHoverBrush"] = palette.Accent, ["AccentPressedBrush"] = palette.Accent,
+            ["AccentPressedBrush"] = palette.Accent,
             ["SearchHighlightBrush"] = palette.SearchHighlight, ["SearchHighlightBorderBrush"] = palette.SearchHighlightBorder,
             ["AnnotationAmberBrush"] = palette.AnnotationAmber, ["AnnotationBlueBrush"] = palette.AnnotationBlue,
             ["AnnotationGreenBrush"] = palette.AnnotationGreen, ["AnnotationRoseBrush"] = palette.AnnotationRose,
@@ -103,11 +114,14 @@ public static class ReaderTheme
             ["NumberBrush"] = palette.Number, ["KeyBrush"] = palette.Key, ["CommentBrush"] = palette.Comment,
             ["SyntaxStringBrush"] = palette.String, ["SyntaxNumberBrush"] = palette.Number,
             ["SyntaxKeyBrush"] = palette.Key, ["SyntaxCommentBrush"] = palette.Comment,
-            ["SyntaxValueBrush"] = palette.String,
+            ["SyntaxValueBrush"] = palette.Number,
             ["AccentTextBrush"] = palette.AccentText, ["SavedBrush"] = palette.Saved, ["UnsavedBrush"] = palette.Unsaved,
             ["Panel2Brush"] = palette.Panel2
         };
         foreach (var (key, value) in values) resources[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(value));
+        var accentBrush = (Brush)resources["AccentBrush"];
+        resources["AccentForegroundBrush"] = AccentForeground(accentBrush);
+        resources["AccentHoverBrush"] = AccentHover(accentBrush);
         resources[SystemColors.MenuBrushKey] = resources["PanelBrush"];
         resources[SystemColors.MenuTextBrushKey] = resources["TextBrush"];
         resources[SystemColors.WindowBrushKey] = resources["PanelBrush"];
@@ -117,17 +131,19 @@ public static class ReaderTheme
 
     public static ReaderThemeKind Parse(string? value, bool darkFallback = true) => value?.Trim().ToLowerInvariant() switch
     {
-        "classic" => ReaderThemeKind.Classic, "coffee" => ReaderThemeKind.Coffee, "celadon" => ReaderThemeKind.Celadon,
-        "seasalt" or "sea-salt" => ReaderThemeKind.SeaSalt, "mistpurple" or "mist-purple" => ReaderThemeKind.MistPurple,
-        "inkblue" or "ink-blue" => ReaderThemeKind.InkBlue, "paper" => ReaderThemeKind.Paper,
-        "light" => ReaderThemeKind.Light, "warmpaper" or "warm-paper" or "暖纸" => ReaderThemeKind.WarmPaper,
-        "dark" => ReaderThemeKind.Dark, _ => darkFallback ? ReaderThemeKind.Dark : ReaderThemeKind.Light
+        "classic" or "经典" or "dark" or "light" => ReaderThemeKind.Classic,
+        "coffee" or "燕麦暖纸" or "咖色暖读" or "warmpaper" or "warm-paper" or "暖纸" => ReaderThemeKind.Coffee,
+        "celadon" or "松烟青瓷" or "青瓷古色" => ReaderThemeKind.Celadon,
+        "seasalt" or "sea-salt" or "雾港海盐" or "海盐蓝" => ReaderThemeKind.SeaSalt,
+        "mistpurple" or "mist-purple" or "暮藤烟紫" or "烟雨紫" => ReaderThemeKind.MistPurple,
+        "inkblue" or "ink-blue" or "深海微光" or "墨蓝深色" => ReaderThemeKind.InkBlue,
+        "paper" or "月白极简" or "纸白极简" => ReaderThemeKind.Paper,
+        _ => ReaderThemeKind.Classic
     };
 
-    public static string NormalizeName(string? value, bool darkFallback = true) => Parse(value, darkFallback) switch
+    public static string NormalizeName(string? value, bool darkFallback = true)
     {
-        ReaderThemeKind.Classic => "Classic", ReaderThemeKind.Coffee => "Coffee", ReaderThemeKind.Celadon => "Celadon",
-        ReaderThemeKind.SeaSalt => "SeaSalt", ReaderThemeKind.MistPurple => "MistPurple", ReaderThemeKind.InkBlue => "InkBlue",
-        ReaderThemeKind.Paper => "Paper", ReaderThemeKind.Light => "Light", ReaderThemeKind.WarmPaper => "Coffee", _ => "Dark"
-    };
+        var kind = Parse(value, darkFallback);
+        return Options.First(item => item.Kind == kind).Id;
+    }
 }
