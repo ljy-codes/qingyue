@@ -42,6 +42,7 @@ public partial class MainWindow
             case "settings": ShowReadingAppearance(); break;
             case "quick": await QuickOpenAsync(); break;
             case "information": ShowFileInformation(); break;
+            case "toggleNavigation": ToggleNavigation(); break;
             case "outline":
                 settings.Sidebar = !(Sidebar.Visibility == Visibility.Visible && SidebarTabs.SelectedItem == OutlineTab);
                 ApplySidebar();
@@ -59,14 +60,45 @@ public partial class MainWindow
         e.Handled = true;
     }
 
+    public void ToggleNavigation()
+    {
+        if (focusMode && !HomeVisible && !LibraryVisible) return;
+        settings.NavigationVisible = !settings.NavigationVisible;
+        if (!settings.NavigationVisible && ShellNavigation.IsKeyboardFocusWithin)
+            FocusDocument();
+        RefreshShellNavigation();
+        UpdateReadingWidths();
+        SchedulePersist();
+    }
+
     private void RefreshShellNavigation()
     {
         if (ShellNavigation is null) return;
+        bool navVisible = settings.NavigationVisible && !focusMode;
         bool compact = (ActualWidth > 0 ? ActualWidth : Width) < 1080 || focusMode;
-        ShellNavigationColumn.Width = new GridLength(compact ? 56 : 164);
+        ShellNavigation.Visibility = navVisible ? Visibility.Visible : Visibility.Collapsed;
+        ShellNavigationColumn.Width = new GridLength(navVisible ? (compact ? 56 : 164) : 0);
+        if (ShellNavigationCloseButton is not null)
+            ShellNavigationCloseButton.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         foreach (var label in new[] { ShellBrandLabel, ShellQuickLabel, ShellHomeLabel, ShellFilesLabel,
             ShellAnnotationsLabel, ShellCurrentLabel, ShellDocumentLabel, ShellSettingsLabel })
             label.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        string navTip = focusMode ? "退出专注后可显示页面导航" : (settings.NavigationVisible ? "收起页面导航" : "显示页面导航");
+        string navName = settings.NavigationVisible ? "收起页面导航" : "显示页面导航";
+        foreach (var toggle in new[] { NavigationToggle, ReadingNavigationToggle,
+            FindName("HomeNavigationToggle") as Button, FindName("LibraryNavigationToggle") as Button })
+        {
+            if (toggle is null) continue;
+            toggle.IsEnabled = !focusMode || HomeVisible || LibraryVisible;
+            toggle.ToolTip = navTip;
+            System.Windows.Automation.AutomationProperties.SetName(toggle, navName);
+        }
+        string sideTip = (settings.Sidebar && !focusMode ? "收起侧栏" : "展开侧栏") + " · Ctrl+B";
+        foreach (var toggle in new[] { SidebarToggle, ReadingSidebarToggle })
+        {
+            if (toggle is null) continue;
+            toggle.ToolTip = sideTip;
+        }
         string selected = HomeVisible ? "home" : LibraryVisible ? "files"
             : SidebarTabs.SelectedItem == AnnotationTab && Sidebar.Visibility == Visibility.Visible ? "annotations" : "document";
         foreach (var button in new[] { ShellHomeButton, ShellFilesButton, ShellAnnotationsButton, ShellDocumentButton })

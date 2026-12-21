@@ -15,8 +15,12 @@ internal sealed class MarkdownEditor
     private readonly Dictionary<int, int[]> guideColumns = [];
     internal IReadOnlyList<int> GuideColumns(MarkdownListMarker marker) =>
         guideColumns.TryGetValue(marker.Start, out var columns) ? columns : [];
+    internal Func<bool> ContinuePlainHeadings { get; set; } = static () => true;
     internal bool CanEdit => !composing && tab.Kind == TextKind.Markdown && !tab.IsReading &&
         !tab.Editor.IsReadOnly && tab.Editor.Text.Length <= DocumentSyntaxCache.MaxDocumentCharacters;
+    internal bool CanEditPlainHeading => !composing && tab.Kind == TextKind.Plain && !tab.IsReading &&
+        !tab.Editor.IsReadOnly && tab.Editor.Text.Length <= DocumentSyntaxCache.MaxDocumentCharacters &&
+        ContinuePlainHeadings();
     public IReadOnlyList<MarkdownListMarker> Markers
     {
         get
@@ -135,7 +139,7 @@ internal sealed class MarkdownEditor
                 return;
             }
         }
-        if (tab.Kind == TextKind.Plain && CanEdit)
+        if (tab.Kind == TextKind.Plain && CanEditPlainHeading)
         {
             MarkdownEditAction? headingAction = (e.Key, modifiers) switch
             {

@@ -11,6 +11,7 @@ public sealed class ReaderSettings
     public bool Wrap { get; set; } = true;
     public bool LineNumbers { get; set; } = true;
     public bool Sidebar { get; set; } = true;
+    public bool NavigationVisible { get; set; } = true;
     public double SidebarWidth { get; set; } = 218;
     public bool RecoveryEnabled { get; set; } = true;
     public bool RestoreSession { get; set; } = true;

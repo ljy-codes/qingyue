@@ -168,7 +168,10 @@ internal sealed class JsonSyntaxLayer : FrameworkElement
                 CultureInfo.CurrentUICulture, editor.FlowDirection,
                 typeface, editor.FontSize, Brush("TextBrush"), dpi);
             foreach (var token in cache.TokensInRange(row.Start, row.Length))
+            {
                 formatted.SetForegroundBrush(Brush(token.ResourceKey), token.Start, token.Length);
+                if (token.Bold) formatted.SetFontWeight(FontWeights.Bold, token.Start, token.Length);
+            }
             while (markerIndex < markers.Count && markers[markerIndex].Start < row.Start + row.Length)
             {
                 var marker = markers[markerIndex++];
@@ -357,7 +360,7 @@ public static class JsonSyntax
 }
 
 /// <summary>A foreground range measured in UTF-16 code units, never normalized source text.</summary>
-public readonly record struct SyntaxColorToken(int Start, int Length, string ResourceKey);
+public readonly record struct SyntaxColorToken(int Start, int Length, string ResourceKey, bool Bold = false);
 
 /// <summary>Full-document lexical state, reused across scrolling, wrapping and font changes.</summary>
 public sealed class DocumentSyntaxCache
@@ -387,7 +390,7 @@ public sealed class DocumentSyntaxCache
         kind = language;
         supported = false;
         Tokens = Array.Empty<SyntaxColorToken>();
-        if (language is not (TextKind.Json or TextKind.Jsonc or TextKind.Markdown) ||
+        if (language is not (TextKind.Json or TextKind.Jsonc or TextKind.Markdown or TextKind.Plain) ||
             text.Length > MaxDocumentCharacters) return false;
         int lineLength = 0;
         foreach (char c in text)
@@ -395,20 +398,25 @@ public sealed class DocumentSyntaxCache
             if (c is '\r' or '\n') lineLength = 0;
             else if (++lineLength > MaxLogicalLineCharacters) return false;
         }
-        IEnumerable<SyntaxColorToken> scan = language == TextKind.Markdown ? MarkdownTokens(text) :
-            JsonSyntax.Tokens(text).Select(t => new SyntaxColorToken(t.Start, t.Length, t.Kind switch
+        IEnumerable<SyntaxColorToken> scan = language switch
+        {
+            TextKind.Markdown => MarkdownTokens(text),
+            TextKind.Plain => PlainHeadingTokens(text),
+            _ => JsonSyntax.Tokens(text).Select(t => new SyntaxColorToken(t.Start, t.Length, t.Kind switch
             {
                 JsonTokenColor.Key => "SyntaxKeyBrush",
                 JsonTokenColor.String => "SyntaxStringBrush",
                 JsonTokenColor.Value => "SyntaxValueBrush",
                 _ => "SyntaxCommentBrush"
-            }));
+            }))
+        };
         var tokens = new List<SyntaxColorToken>();
         foreach (var token in scan)
         {
             if (tokens.Count == MaxTokens) return false;
             tokens.Add(token);
         }
+        if (language == TextKind.Plain && tokens.Count == 0) return false;
         Tokens = tokens.AsReadOnly();
         return supported = true;
     }
@@ -435,7 +443,7 @@ public sealed class DocumentSyntaxCache
             int clippedStart = Math.Max(start, token.Start);
             int clippedEnd = Math.Min(end, token.Start + token.Length);
             if (clippedEnd > clippedStart)
-                result.Add(new(clippedStart - start, clippedEnd - clippedStart, token.ResourceKey));
+                result.Add(new(clippedStart - start, clippedEnd - clippedStart, token.ResourceKey, token.Bold));
         }
         return result;
     }
@@ -447,6 +455,27 @@ public sealed class DocumentSyntaxCache
         foreach (int length in lineLengths)
             if (length < 0 || length > 8192 || (total += length) > 32_768) return false;
         return true;
+    }
+
+    private static IEnumerable<SyntaxColorToken> PlainHeadingTokens(string text)
+    {
+        var slices = new List<(int Start, int Length, string Line)>();
+        for (int start = 0; start < text.Length;)
+        {
+            int end = start;
+            while (end < text.Length && text[end] is not '\r' and not '\n') end++;
+            slices.Add((start, end - start, text[start..end]));
+            start = end;
+            if (start < text.Length && text[start++] == '\r' && start < text.Length && text[start] == '\n') start++;
+        }
+        var headings = PlainHeading.Scan(slices.Select(item => item.Line).ToArray());
+        foreach (var (index, heading) in headings.OrderBy(pair => pair.Key))
+        {
+            var slice = slices[index];
+            if (slice.Length == 0) continue;
+            yield return new(slice.Start, slice.Length,
+                heading.Level == 1 ? "AccentTextBrush" : "SyntaxKeyBrush", Bold: true);
+        }
     }
 
     private static IEnumerable<SyntaxColorToken> MarkdownTokens(string text)

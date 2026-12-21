@@ -91,7 +91,7 @@ public sealed record PlainHeading(IReadOnlyList<int> Parts, string Title)
         var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         int index = text[..lineStart].Count(character => character == '\n');
         var all = Scan(lines);
-        if (!all.ContainsKey(index) && (heading.Level != 1 || heading.Title.Length == 0)) return null;
+        if (!all.ContainsKey(index) && (heading.Level != 1 || (heading.Title.Length == 0 && !line.EndsWith("  ", StringComparison.Ordinal)))) return null;
         string replacement;
         switch (action)
         {
@@ -106,7 +106,15 @@ public sealed record PlainHeading(IReadOnlyList<int> Parts, string Title)
                 int depth = heading.Level + (action == MarkdownEditAction.Indent ? 1 : -1);
                 if (depth is < 1 or > 6) return null;
                 var previous = all.Keys.Where(key => key < index).DefaultIfEmpty(-1).Max();
-                if (previous < 0 || !all.TryGetValue(previous, out var parent) || parent.Level < depth - 1) return null;
+                PlainHeading? parent = previous >= 0 && all.TryGetValue(previous, out var scannedParent) ? scannedParent : null;
+                if (parent is null)
+                {
+                    for (int k = index - 1; k >= 0; k--)
+                    {
+                        if (Parse(lines[k]) is { Title.Length: > 0 } fallbackParent) { parent = fallbackParent; break; }
+                    }
+                }
+                if (parent is null || parent.Level < depth - 1) return null;
                 var parts = parent.Parts.Take(Math.Max(0, depth - 1)).ToList();
                 parts.Add(parent.Level >= depth ? parent.Parts[depth - 1] + 1 : 1);
                 replacement = new string(' ', Math.Max(0, (depth - 1) * width)) + string.Join('.', parts) +

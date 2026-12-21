@@ -603,13 +603,21 @@ public sealed class ReadingModel
         {
             var plainLines = Lines(text);
             var outline = PlainHeading.Scan(plainLines.Select(line => line.Text).ToArray());
-            foreach (var (index, heading) in outline.OrderBy(item => item.Key))
+            for (int index = 0; index < plainLines.Count && headings.Count < MaximumHeadings; index++)
             {
-                if (headings.Count == MaximumHeadings) break;
-                headings.Add(new(heading.Title.Length == 0 ? heading.Number : heading.Title,
-                    plainLines[index].Start, plainLines[index].Start, heading.Level));
+                if (outline.TryGetValue(index, out var heading))
+                {
+                    string display = heading.Title.Length == 0 ? heading.Number : $"{heading.Number}  {heading.Title}";
+                    headings.Add(new(display, plainLines[index].Start, plainLines[index].Start, heading.Level));
+                }
+                else
+                {
+                    var trimmed = plainLines[index].Text.Trim();
+                    if (Chapter.IsMatch(trimmed))
+                        headings.Add(new(trimmed, plainLines[index].Start, plainLines[index].Start));
+                }
             }
-            if (headings.Count > 0) return headings;
+            return headings;
         }
         foreach (var line in Lines(text))
         {

@@ -176,9 +176,74 @@ internal static class ShellLayoutChecks
                 "页面、主题、筛选和设置均不更改文档原文");
             ChoicesUnchanged("应用外观设置");
             await CheckShortSettings(window, artifacts, check);
+            await CheckDualCollapseAndPlainHeadings(window, fixture, artifacts, check);
             await CheckLibraryReturn(root, artifacts, check);
         }
         finally { window.CloseForShutdown(); }
+    }
+
+    private static async Task CheckDualCollapseAndPlainHeadings(MainWindow window, string fixture, string artifacts, Action<bool, string> check)
+    {
+        window.Width = 1180; window.Height = 760;
+        await Idle(window);
+        // 1. Verify dual left collapse toggles (navigation rail + document sidebar) work independently.
+        var navPanel = Named<FrameworkElement>(window, "ShellNavigation");
+        var sidebar = Named<FrameworkElement>(window, "Sidebar");
+        var navToggle = Named<Button>(window, "ReadingNavigationToggle");
+        var sideToggle = Named<Button>(window, "ReadingSidebarToggle");
+        check(navToggle.IsVisible && sideToggle.IsVisible && Inside(window, navToggle) && Inside(window, sideToggle),
+            "阅读顶栏并排展示页面导航与文档侧栏两个收缩框");
+        navToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Idle(window);
+        check(!navPanel.IsVisible && sidebar.IsVisible, "收起页面导航仅隐藏最左侧导航栏，不影响文档侧栏");
+        sideToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Idle(window);
+        check(!navPanel.IsVisible && !sidebar.IsVisible, "收起文档侧栏后双左侧栏均可完全隐藏");
+        navToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Idle(window);
+        sideToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Idle(window);
+        check(navPanel.IsVisible && sidebar.IsVisible, "双收缩框可各自恢复显示");
+
+        // 2. Verify TXT multi-level numeric headings (1 / 1.1 / 1.2): outline, edit continuation, and reading visual hierarchy.
+        string txtPath = Path.Combine(fixture, "多级数字标题.txt");
+        const string txtSource = "1  总体方案\n本段介绍整体背景与目标。\n\n  1.1  结构拆分\n说明核心模块。\n\n  1.2  交互对齐\n    1.2.1  细节验证\n确认视觉层级与目录跳转。\n";
+        File.WriteAllText(txtPath, txtSource);
+        await window.OpenPathsAsync([txtPath]);
+        await Idle(window);
+        var tab = window.CurrentTab!;
+        check(tab.Kind == TextKind.Plain && !tab.IsReading, "多级数字标题 TXT 默认以纯文本编辑模式打开");
+        var syntaxCache = new DocumentSyntaxCache();
+        check(syntaxCache.Update(txtSource, TextKind.Plain) && syntaxCache.Tokens.Count == 4 && syntaxCache.Tokens[0].Bold,
+            "TXT 多级数字标题在编辑高亮层生成加粗标题令牌");
+
+        // Verify Enter continuation & Tab indent in TXT editor (previously dead code).
+        var liveTab = window.NewDocument();
+        liveTab.Kind = TextKind.Plain;
+        liveTab.Editor.Text = "1  起始章节";
+        liveTab.Editor.CaretIndex = liveTab.Editor.Text.Length;
+        var enterArgs = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window), 0, Key.Enter)
+        { RoutedEvent = UIElement.PreviewKeyDownEvent };
+        liveTab.Editor.RaiseEvent(enterArgs);
+        check(enterArgs.Handled && liveTab.Editor.Text == "1  起始章节\n2  ", "TXT 一级数字标题按回车自动续号为 2");
+        var tabArgs = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window), 0, Key.Tab)
+        { RoutedEvent = UIElement.PreviewKeyDownEvent };
+        liveTab.Editor.RaiseEvent(tabArgs);
+        check(tabArgs.Handled && liveTab.Editor.Text == "1  起始章节\n  1.1  ", "TXT 续号行按 Tab 自动降级为 1.1");
+
+        // Switch back to txtPath and verify outline + reading visual hierarchy.
+        window.SelectTab(tab);
+        window.ToggleReading();
+        await Idle(window);
+        var outlineTitles = Named<ListBox>(window, "OutlineList").Items.Cast<object>()
+            .Select(item => item.GetType().GetProperty("Title")?.GetValue(item)?.ToString() ?? "").ToArray();
+        check(outlineTitles.Contains("1  总体方案") && outlineTitles.Contains("1.1  结构拆分") && outlineTitles.Contains("1.2.1  细节验证"),
+            "TXT 文档目录完整保留 1 / 1.1 / 1.2.1 编号与层级");
+        var runs = tab.Preview.Document.Blocks.OfType<System.Windows.Documents.Paragraph>().Single()
+            .Inlines.OfType<System.Windows.Documents.Run>().ToArray();
+        var h1 = runs.Single(r => r.Text == "1  总体方案");
+        var h2 = runs.Single(r => r.Text == "  1.1  结构拆分");
+        check(h1.FontSize > tab.Preview.Document.FontSize + 4 && h1.FontWeight == FontWeights.Bold
+            && h2.FontSize > tab.Preview.Document.FontSize + 2 && h2.FontWeight == FontWeights.SemiBold,
+            "TXT 阅读预览按 Mac 规范放大加粗 1 / 1.1 多级数字标题");
+        check(string.Concat(runs.Select(r => r.Text)) == txtSource, "TXT 标题拆分渲染保持原文逐字符一致");
+        Program.SaveScreenshot(window, Path.Combine(artifacts, "txt-headings-reading.png"));
     }
 
     private static async Task OpenSettingsAndChoose(MainWindow owner, bool apply, string artifacts, Action<bool, string> check)

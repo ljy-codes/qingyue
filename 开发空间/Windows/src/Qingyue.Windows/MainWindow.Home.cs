@@ -69,8 +69,33 @@ public partial class MainWindow
     private Grid CreatePageHeader(string title, string subtitle, string quickName, bool includeOpenFile = false)
     {
         var header = new Grid { Margin = new Thickness(24, 18, 24, 0), MinHeight = 46 };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition());
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        string navToggleName = quickName.StartsWith("Home", StringComparison.Ordinal)
+            ? "HomeNavigationToggle" : "LibraryNavigationToggle";
+        var navIcon = new System.Windows.Shapes.Path
+        {
+            Width = 14, Height = 14, Stretch = Stretch.Uniform, StrokeThickness = 1.4,
+            Data = Geometry.Parse("M 1,1 L 15,1 15,15 1,15 Z M 5,1 L 5,15 M 2.5,5 L 3.8,5 M 2.5,8 L 3.8,8 M 2.5,11 L 3.8,11")
+        };
+        navIcon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
+        var navToggle = RegisterPageElement(new Button
+        {
+            Content = navIcon,
+            Style = (Style)FindResource("CompactButton"),
+            Width = 32,
+            MinHeight = 30,
+            Padding = new Thickness(0),
+            Margin = new Thickness(0, 0, 12, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = settings.NavigationVisible ? "收起页面导航" : "显示页面导航"
+        }, navToggleName);
+        AutomationProperties.SetName(navToggle, settings.NavigationVisible ? "收起页面导航" : "显示页面导航");
+        navToggle.Click += (_, _) => ToggleNavigation();
+        header.Children.Add(navToggle);
+
         var heading = new StackPanel { Margin = new Thickness(0, 0, 14, 0) };
         var titleText = new TextBlock { Text = title, FontSize = 23, FontWeight = FontWeights.SemiBold };
         titleText.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
@@ -78,6 +103,7 @@ public partial class MainWindow
         var subtitleText = new TextBlock { Text = subtitle, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) };
         subtitleText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         heading.Children.Add(subtitleText);
+        Grid.SetColumn(heading, 1);
         header.Children.Add(heading);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -96,7 +122,7 @@ public partial class MainWindow
             actions.Children.Add(open);
         }
 
-        Grid.SetColumn(actions, 1);
+        Grid.SetColumn(actions, 2);
         header.Children.Add(actions);
         header.SizeChanged += (_, _) => quick.Content = header.ActualWidth < 520 ? "快速打开" : "快速打开 · Ctrl+Shift+P";
         return header;

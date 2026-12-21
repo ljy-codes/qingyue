@@ -38,11 +38,20 @@ public sealed partial class RenderedReading
         var images = sourceText is null ? null : MarkdownImages.Extract(sourceText);
         foreach (var block in model.Blocks)
         {
-            var run = new Run(block.Text);
-            runs.Add((block.DisplayStart, run));
-            var paragraph = new Paragraph(run) { Tag = block, Margin = new Thickness(0, 0, 0, 13) };
-            StyleBlock(paragraph, block, normalized);
-            if (literal) paragraph.Margin = new Thickness(0);
+            var paragraph = new Paragraph { Tag = block, Margin = new Thickness(0, 0, 0, 13) };
+            if (literal && TryPopulatePlainHeadings(paragraph, block, normalized))
+            {
+                StyleBlock(paragraph, block, normalized);
+                paragraph.Margin = new Thickness(0);
+            }
+            else
+            {
+                var run = new Run(block.Text);
+                runs.Add((block.DisplayStart, run));
+                paragraph.Inlines.Add(run);
+                StyleBlock(paragraph, block, normalized);
+                if (literal) paragraph.Margin = new Thickness(0);
+            }
             if (renderMermaid && MermaidBlock.IsMermaid(block))
             {
                 if (diagramBudget.TakeBlock(block))
@@ -216,6 +225,63 @@ public sealed partial class RenderedReading
     }
 
     private static readonly object ImageCaptionTag = new();
+    private sealed record PlainHeadingRunTag(int Level);
+
+    private bool TryPopulatePlainHeadings(Paragraph paragraph, ReadingBlock block, ReadingPresentation presentation)
+    {
+        string text = block.Text;
+        if (text.Length == 0) return false;
+        var slices = new List<(int Start, int Length, string Line)>();
+        for (int pos = 0; pos < text.Length;)
+        {
+            int end = pos;
+            while (end < text.Length && text[end] is not '\r' and not '\n') end++;
+            slices.Add((pos, end - pos, text[pos..end]));
+            pos = end;
+            if (pos < text.Length && text[pos++] == '\r' && pos < text.Length && text[pos] == '\n') pos++;
+        }
+        var headings = PlainHeading.Scan(slices.Select(item => item.Line).ToArray());
+        if (headings.Count == 0) return false;
+
+        int cursor = 0;
+        foreach (var (index, heading) in headings.OrderBy(pair => pair.Key))
+        {
+            var slice = slices[index];
+            if (slice.Length == 0) continue;
+            if (slice.Start > cursor)
+            {
+                var plainRun = new Run(text[cursor..slice.Start]);
+                runs.Add((block.DisplayStart + cursor, plainRun));
+                paragraph.Inlines.Add(plainRun);
+            }
+            var headingRun = new Run(text.Substring(slice.Start, slice.Length))
+            {
+                Tag = new PlainHeadingRunTag(heading.Level)
+            };
+            StylePlainHeadingRun(headingRun, heading.Level, presentation.FontSize);
+            runs.Add((block.DisplayStart + slice.Start, headingRun));
+            paragraph.Inlines.Add(headingRun);
+            cursor = slice.Start + slice.Length;
+        }
+        if (cursor < text.Length)
+        {
+            var tailRun = new Run(text[cursor..]);
+            runs.Add((block.DisplayStart + cursor, tailRun));
+            paragraph.Inlines.Add(tailRun);
+        }
+        return true;
+    }
+
+    private static void StylePlainHeadingRun(Run run, int level, double baseFontSize)
+    {
+        double bump = level switch { 1 => 5, 2 => 3, 3 => 1, _ => 0 };
+        run.FontSize = baseFontSize + bump;
+        run.FontWeight = level == 1 ? FontWeights.Bold : FontWeights.SemiBold;
+        if (level == 1)
+            run.SetResourceReference(Run.ForegroundProperty, "AccentTextBrush");
+        else
+            run.SetResourceReference(Run.ForegroundProperty, "TextBrush");
+    }
 
     internal static void StyleImageCaption(Run caption, double fontSize)
     {
@@ -268,6 +334,8 @@ public sealed partial class RenderedReading
         {
             if (inline is Run run && ReferenceEquals(run.Tag, ImageCaptionTag))
                 StyleImageCaption(run, fontSize);
+            else if (inline is Run headingRun && headingRun.Tag is PlainHeadingRunTag plainHeading)
+                StylePlainHeadingRun(headingRun, plainHeading.Level, fontSize);
             else if (inline is Span span) UpdateInlinePresentation(span.Inlines, fontSize);
         }
     }

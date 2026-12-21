@@ -174,6 +174,7 @@ public partial class MainWindow : Window
         HideHome();
         if (tabs.Count >= 200) throw new InvalidOperationException("最多同时打开 200 个标签，请先关闭部分文档。");
         var tab = new EditorTab(file);
+        tab.MarkdownWriter.ContinuePlainHeadings = () => settings.FormattingContinueNumbers;
         ConfigureEditor(tab);
         AttachResumeTracking(tab);
         AttachSyntax(tab);
