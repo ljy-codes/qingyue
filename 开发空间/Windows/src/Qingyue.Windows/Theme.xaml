@@ -28,6 +28,7 @@
   <SolidColorBrush x:Key="AnnotationGreenBrush" Color="#4C9B73"/>
   <SolidColorBrush x:Key="AnnotationRoseBrush" Color="#C56B78"/>
   <SolidColorBrush x:Key="AnnotationVioletBrush" Color="#8870C2"/>
+  <SolidColorBrush x:Key="Panel2Brush" Color="#383B40"/>
   <SolidColorBrush x:Key="{x:Static SystemColors.MenuBrushKey}" Color="#34363B"/>
   <SolidColorBrush x:Key="{x:Static SystemColors.MenuTextBrushKey}" Color="#E8E2D8"/>
   <SolidColorBrush x:Key="{x:Static SystemColors.WindowBrushKey}" Color="#34363B"/>
@@ -228,6 +229,111 @@
             </Trigger>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="TabBorder" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
           </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="ModernScrollThumb" TargetType="Thumb">
+    <Setter Property="OverridesDefaultStyle" Value="True"/>
+    <Setter Property="IsTabStop" Value="False"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Thumb">
+          <Border x:Name="ThumbBar" CornerRadius="4" Margin="2" Background="{DynamicResource BorderBrush}" Opacity="0.72" SnapsToDevicePixels="True"/>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="ThumbBar" Property="Background" Value="{DynamicResource MutedBrush}"/>
+              <Setter TargetName="ThumbBar" Property="Opacity" Value="0.88"/>
+            </Trigger>
+            <Trigger Property="IsDragging" Value="True">
+              <Setter TargetName="ThumbBar" Property="Background" Value="{DynamicResource AccentBrush}"/>
+              <Setter TargetName="ThumbBar" Property="Opacity" Value="0.95"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="ModernScrollTrackButton" TargetType="RepeatButton">
+    <Setter Property="OverridesDefaultStyle" Value="True"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Focusable" Value="False"/>
+    <Setter Property="IsTabStop" Value="False"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RepeatButton">
+          <Rectangle Fill="Transparent"/>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style TargetType="ScrollBar">
+    <Setter Property="OverridesDefaultStyle" Value="True"/>
+    <Setter Property="Stylus.IsPressAndHoldEnabled" Value="False"/>
+    <Setter Property="Stylus.IsFlicksEnabled" Value="False"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Width" Value="10"/>
+    <Setter Property="MinWidth" Value="10"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ScrollBar">
+          <Grid Background="Transparent" SnapsToDevicePixels="True">
+            <Track x:Name="PART_Track" IsDirectionReversed="True" Focusable="False">
+              <Track.DecreaseRepeatButton>
+                <RepeatButton Style="{StaticResource ModernScrollTrackButton}" Command="ScrollBar.PageUpCommand"/>
+              </Track.DecreaseRepeatButton>
+              <Track.Thumb>
+                <Thumb Style="{StaticResource ModernScrollThumb}"/>
+              </Track.Thumb>
+              <Track.IncreaseRepeatButton>
+                <RepeatButton Style="{StaticResource ModernScrollTrackButton}" Command="ScrollBar.PageDownCommand"/>
+              </Track.IncreaseRepeatButton>
+            </Track>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <Trigger Property="Orientation" Value="Horizontal">
+        <Setter Property="Width" Value="Auto"/>
+        <Setter Property="MinWidth" Value="0"/>
+        <Setter Property="Height" Value="10"/>
+        <Setter Property="MinHeight" Value="10"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="ScrollBar">
+              <Grid Background="Transparent" SnapsToDevicePixels="True">
+                <Track x:Name="PART_Track" IsDirectionReversed="False" Focusable="False">
+                  <Track.DecreaseRepeatButton>
+                    <RepeatButton Style="{StaticResource ModernScrollTrackButton}" Command="ScrollBar.PageLeftCommand"/>
+                  </Track.DecreaseRepeatButton>
+                  <Track.Thumb>
+                    <Thumb Style="{StaticResource ModernScrollThumb}"/>
+                  </Track.Thumb>
+                  <Track.IncreaseRepeatButton>
+                    <RepeatButton Style="{StaticResource ModernScrollTrackButton}" Command="ScrollBar.PageRightCommand"/>
+                  </Track.IncreaseRepeatButton>
+                </Track>
+              </Grid>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+  <Style TargetType="ProgressBar">
+    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+    <Setter Property="Background" Value="{DynamicResource BorderBrush}"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ProgressBar">
+          <Grid x:Name="TemplateRoot" SnapsToDevicePixels="True">
+            <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="3"/>
+            <Decorator x:Name="PART_Indicator" HorizontalAlignment="Left">
+              <Border Background="{TemplateBinding Foreground}" CornerRadius="3"/>
+            </Decorator>
+          </Grid>
         </ControlTemplate>
       </Setter.Value>
     </Setter>

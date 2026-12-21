@@ -1,8 +1,10 @@
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Documents;
-using System.Windows.Media;
 using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
 using Qingyue.Core;
 
 namespace Qingyue.Windows;
@@ -15,6 +17,8 @@ public sealed record ReadingAppearanceSelection(
     public double? FontSize { get; init; }
     public double? ReadingWidth { get; init; }
     public string? ReadingRhythm { get; init; }
+    public bool? LineNumbers { get; init; }
+    public bool? Wrap { get; init; }
 
     public void ApplyTo(ReaderSettings settings)
     {
@@ -31,6 +35,8 @@ public sealed record ReadingAppearanceSelection(
         {
             "weave" => "weave", "paper" => "paper", _ => "quiet"
         };
+        if (LineNumbers is { } lineNumbers) settings.LineNumbers = lineNumbers;
+        if (Wrap is { } wrap) settings.Wrap = wrap;
     }
 }
 
@@ -38,6 +44,15 @@ public static class ReadingAppearanceDialog
 {
     private sealed record NumberChoice(double Value, string Label);
     private sealed record RhythmChoice(string Id, string Label);
+    private sealed record SectionMeta(string Id, string Title, string Subtitle, string HeaderTitle, string HeaderSubtitle);
+
+    private static readonly SectionMeta[] Sections =
+    [
+        new("reading", "阅读排版", "字体与阅读节奏", "阅读排版", "调整阅读习惯，在右侧查看效果。"),
+        new("theme", "主题外观", "七套明暗主题", "主题外观", "选择明暗配色，右侧实时预览正文与代码。"),
+        new("icon", "应用图标", "四款原始图标", "应用图标", "选择窗口与任务栏图标，应用后生效。")
+    ];
+
     private static readonly NumberChoice[] LineHeightChoices =
     [new(1.4, "1.4 倍（紧凑）"), new(1.6, "1.6 倍"), new(1.75, "1.75 倍（推荐）"),
      new(2, "2.0 倍"), new(2.25, "2.25 倍"), new(2.5, "2.5 倍（宽松）")];
@@ -46,6 +61,7 @@ public static class ReadingAppearanceDialog
      new(18, "18 像素"), new(24, "24 像素"), new(32, "32 像素")];
     private static readonly RhythmChoice[] RhythmChoices =
     [new("quiet", "静读 · 收起辅助信息"), new("weave", "编织 · 展开章节线索"), new("paper", "纸感 · 宽松呈现")];
+
     private const string ReadingSample = "# 把今天留给一页好文字\n\n让阅读慢下来，给灵感留一个位置。这里展示正文、**重点**与引文的真实排版。\n\n> 读完之后，留下引文、备注和下一步。\n\n## 在本机，安心阅读\n\n每一页文字，都值得细细读过。预览可滚动，原文始终保留。\n\n- 收集灵感\n- 回到上次阅读的位置\n\n第二段示例正文，用来检查行高、段距与主题的阅读效果。\n\n第三段示例正文，让长文章也有舒适的呼吸。\n\n| 内容 | 查看方式 |\n| --- | --- |\n| 图片 | 按正文宽度显示 |\n| 表格 | 保留字段与层次 |\n\n```json\n{ \"offline\": true, \"chapters\": 12 }\n```";
 
     public static ReadingAppearanceSelection? Show(Window owner, ReaderSettings settings)
@@ -63,10 +79,10 @@ public static class ReadingAppearanceDialog
         ArgumentNullException.ThrowIfNull(settings);
         double availableWidth = Math.Max(320, WindowWorkArea.Available(owner).Width - 32);
         double availableHeight = Math.Max(180, WindowWorkArea.Available(owner).Height - 32);
-        var dialog = Dialogs.Shell(owner, "阅读外观", Math.Min(1000, availableWidth));
+        var dialog = Dialogs.Shell(owner, "阅读外观", Math.Min(1020, availableWidth));
         NameScope.SetNameScope(dialog, new NameScope());
         dialog.SizeToContent = SizeToContent.Manual;
-        dialog.Height = Math.Min(740, availableHeight);
+        dialog.Height = Math.Min(700, availableHeight);
         dialog.MaxHeight = availableHeight;
         dialog.MinWidth = Math.Min(640, availableWidth);
         dialog.MinHeight = Math.Min(440, availableHeight);
@@ -83,152 +99,457 @@ public static class ReadingAppearanceDialog
             AutomationProperties.SetName(element, accessible);
             return element;
         }
+
+        // Outer shell matches Mac PreferencesWindow: category column + middle parameters + right live preview + footer.
         var root = new Grid();
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition());
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var header = new StackPanel { Margin = new Thickness(0, 0, 0, 18) };
-        header.Children.Add(Label("阅读外观", 24, FontWeights.SemiBold));
-        var introduction = Label("分组调整，预览阅读与编辑的真实效果。", 13);
+
+        var mainGrid = new Grid();
+        var categoryCol = new ColumnDefinition { Width = new GridLength(136) };
+        var categoryGapCol = new ColumnDefinition { Width = new GridLength(20) };
+        var workCol = new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) };
+        mainGrid.ColumnDefinitions.Add(categoryCol);
+        mainGrid.ColumnDefinitions.Add(categoryGapCol);
+        mainGrid.ColumnDefinitions.Add(workCol);
+        root.Children.Add(mainGrid);
+
+        // Left category rail (Mac PreferencesWindow three-column layout).
+        var categoryStack = new StackPanel();
+        var railTitle = Label("设置", 16, FontWeights.SemiBold);
+        railTitle.Margin = new Thickness(8, 2, 0, 14);
+        categoryStack.Children.Add(railTitle);
+        var sectionButtons = new List<Button>();
+        var sectionCards = new List<Border>();
+        var sectionTitles = new List<TextBlock>();
+        var sectionSubs = new List<TextBlock>();
+        int selectedSection = 0;
+
+        for (int i = 0; i < Sections.Length; i++)
+        {
+            int index = i;
+            var meta = Sections[i];
+            var inner = new StackPanel();
+            var title = Label(meta.Title, 13, FontWeights.Medium);
+            var sub = Label(meta.Subtitle, 10.5);
+            sub.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            sub.Margin = new Thickness(0, 3, 0, 0);
+            inner.Children.Add(title);
+            inner.Children.Add(sub);
+            sectionTitles.Add(title);
+            sectionSubs.Add(sub);
+
+            var card = new Border
+            {
+                CornerRadius = new CornerRadius(8),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(10, 9, 10, 9),
+                Child = inner
+            };
+            sectionCards.Add(card);
+
+            var btn = Named(new Button
+            {
+                Content = card,
+                Margin = new Thickness(0, 0, 0, 8),
+                Padding = new Thickness(0),
+                BorderThickness = new Thickness(0),
+                Background = Brushes.Transparent,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Cursor = Cursors.Hand,
+                Template = CreateFramelessButtonTemplate()
+            }, "AppearanceSection" + char.ToUpperInvariant(meta.Id[0]) + meta.Id[1..], meta.Title);
+            sectionButtons.Add(btn);
+            categoryStack.Children.Add(btn);
+        }
+
+        var categorySurface = new Border
+        {
+            Child = categoryStack,
+            CornerRadius = new CornerRadius(10),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(8, 12, 8, 12)
+        };
+        categorySurface.SetResourceReference(Border.BackgroundProperty, "PanelBrush");
+        categorySurface.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
+        mainGrid.Children.Add(categorySurface);
+
+        // Work area (header + compact selectors + parameters / preview split).
+        var workArea = new Grid();
+        workArea.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        workArea.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(workArea, 2);
+        mainGrid.Children.Add(workArea);
+
+        var header = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
+        var headerTitle = Label(Sections[0].HeaderTitle, 22, FontWeights.SemiBold);
+        header.Children.Add(headerTitle);
+        var introduction = Label(Sections[0].HeaderSubtitle, 12);
         introduction.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-        introduction.Margin = new Thickness(0, 6, 0, 0);
+        introduction.Margin = new Thickness(0, 4, 0, 0);
         header.Children.Add(introduction);
-        var compactSelector = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0), Visibility = Visibility.Collapsed };
+
+        // Compact section bar shown when width < 840 DIP.
+        var compactSectionBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
+        var compactSectionButtons = new List<Button>();
+        for (int i = 0; i < Sections.Length; i++)
+        {
+            var tabBtn = new Button
+            {
+                Content = Sections[i].Title,
+                Padding = new Thickness(12, 4, 12, 4),
+                MinHeight = 28,
+                Margin = new Thickness(0, 0, 8, 0),
+                FontSize = 12
+            };
+            compactSectionButtons.Add(tabBtn);
+            compactSectionBar.Children.Add(tabBtn);
+        }
+        header.Children.Add(compactSectionBar);
+
+        var compactSelector = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
         var layoutControls = Named(new RadioButton { Content = "调整参数", GroupName = "AppearanceLayout", IsChecked = true, Margin = new Thickness(0, 0, 20, 0) }, "AppearanceLayoutControls", "查看外观调整参数");
         var layoutPreview = Named(new RadioButton { Content = "查看预览", GroupName = "AppearanceLayout" }, "AppearanceLayoutPreview", "查看外观预览");
-        compactSelector.Children.Add(layoutControls); compactSelector.Children.Add(layoutPreview);
+        compactSelector.Children.Add(layoutControls);
+        compactSelector.Children.Add(layoutPreview);
         header.Children.Add(compactSelector);
-        root.Children.Add(header);
+        workArea.Children.Add(header);
 
         var body = new Grid();
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(280) });
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
-        body.ColumnDefinitions.Add(new ColumnDefinition());
-        Grid.SetRow(body, 1); root.Children.Add(body);
-        var controls = new StackPanel { Margin = new Thickness(0, 0, 8, 8) };
-        var controlsScroll = Named(new ScrollViewer { Content = controls, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(0, 0, 6, 0) }, "AppearanceControls", "外观参数");
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(304) });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetRow(body, 1);
+        workArea.Children.Add(body);
+
+        var controlsHost = new StackPanel { Margin = new Thickness(0, 0, 6, 8) };
+        var controlsScroll = Named(new ScrollViewer
+        {
+            Content = controlsHost,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Padding = new Thickness(0, 0, 4, 0)
+        }, "AppearanceControls", "外观参数");
         body.Children.Add(controlsScroll);
-        void Group(string text, bool first = false)
+
+        void Field(StackPanel target, string caption, Control control)
         {
-            var heading = Label(text, 15, FontWeights.SemiBold);
-            heading.Margin = new Thickness(0, first ? 0 : 22, 0, 12);
-            controls.Children.Add(heading);
-        }
-        void Field(string caption, Control control)
-        {
-            var row = new Grid { Margin = new Thickness(0, 0, 0, 12) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72) });
+            var row = new Grid { Margin = new Thickness(0, 0, 0, 11) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(68) });
             row.ColumnDefinitions.Add(new ColumnDefinition());
-            var label = Label(caption, 13); label.Margin = new Thickness(0, 0, 10, 0); row.Children.Add(label);
-            control.MinHeight = 32; control.HorizontalAlignment = HorizontalAlignment.Stretch;
-            Grid.SetColumn(control, 1); row.Children.Add(control); controls.Children.Add(row);
+            var label = Label(caption, 12.5);
+            label.Margin = new Thickness(0, 0, 8, 0);
+            row.Children.Add(label);
+            control.MinHeight = 32;
+            control.HorizontalAlignment = HorizontalAlignment.Stretch;
+            Grid.SetColumn(control, 1);
+            row.Children.Add(control);
+            target.Children.Add(row);
         }
+
         ComboBox Numbers(IEnumerable<NumberChoice> choices, double value) => new()
         { ItemsSource = choices, DisplayMemberPath = "Label", SelectedItem = Closest(choices, value) };
-        Group("阅读排版", first: true);
+
+        // --- Section 0: Reading Typography ---
+        var readingGroup = new StackPanel();
         var fonts = Named(new ComboBox { ItemsSource = FontChoices(settings), SelectedItem = ReadingFontCatalog.Normalize(settings.FontFamily) }, "AppearanceFont", "阅读字体");
-        Field("字体", fonts);
+        Field(readingGroup, "字体", fonts);
         var sizeChoices = SizeChoices(settings.FontSize);
         var size = Named(Numbers(sizeChoices, settings.FontSize), "AppearanceFontSize", "阅读字号");
-        Field("字号", size);
+        Field(readingGroup, "字号", size);
         var lineHeight = Named(Numbers(LineHeightChoices, settings.LineHeight), "AppearanceLineHeight", "阅读行高");
-        Field("行距", lineHeight);
+        Field(readingGroup, "行距", lineHeight);
         var spacing = Named(Numbers(ParagraphSpacingChoices, settings.ParagraphSpacing), "AppearanceParagraphSpacing", "阅读段距");
-        Field("段距", spacing);
+        Field(readingGroup, "段距", spacing);
         var widthChoices = WidthChoices(settings.ReadingWidth);
         var width = Named(Numbers(widthChoices, settings.ReadingWidth), "AppearanceReadingWidth", "阅读栏宽");
-        Field("栏宽", width);
-        var rhythm = Named(new ComboBox { ItemsSource = RhythmChoices, DisplayMemberPath = "Label", SelectedValuePath = "Id",
-            SelectedValue = settings.ReadingRhythm is "weave" or "paper" ? settings.ReadingRhythm : "quiet" }, "AppearanceRhythm", "阅读节奏");
-        Field("节奏", rhythm);
+        Field(readingGroup, "栏宽", width);
+        var rhythm = Named(new ComboBox
+        {
+            ItemsSource = RhythmChoices,
+            DisplayMemberPath = "Label",
+            SelectedValuePath = "Id",
+            SelectedValue = settings.ReadingRhythm is "weave" or "paper" ? settings.ReadingRhythm : "quiet"
+        }, "AppearanceRhythm", "阅读节奏");
+        Field(readingGroup, "节奏", rhythm);
 
-        Group("主题外观");
-        var themes = Named(new ComboBox { ItemsSource = ReaderTheme.Options, DisplayMemberPath = "Name", SelectedValuePath = "Kind",
-            SelectedValue = ReaderTheme.Parse(settings.Theme, settings.Dark) }, "AppearanceTheme", "阅读主题");
-        Field("配色", themes);
-        var themeNote = Named(Label("", 12), "AppearanceThemeNote", "主题说明");
+        var editorToggleDivider = new Border { Height = 1, Margin = new Thickness(0, 6, 0, 12) };
+        editorToggleDivider.SetResourceReference(Border.BackgroundProperty, "BorderBrush");
+        readingGroup.Children.Add(editorToggleDivider);
+
+        var lineNumbers = Named(new CheckBox { Content = "编辑模式显示行号", IsChecked = settings.LineNumbers, Margin = new Thickness(0, 0, 0, 10) }, "AppearanceLineNumbers", "显示行号");
+        var wrapping = Named(new CheckBox { Content = "编辑模式自动换行", IsChecked = settings.Wrap, Margin = new Thickness(0, 0, 0, 4) }, "AppearanceWrap", "自动换行");
+        readingGroup.Children.Add(lineNumbers);
+        readingGroup.Children.Add(wrapping);
+        controlsHost.Children.Add(readingGroup);
+
+        // --- Section 1: Theme Appearance (Mac-style 2-column 5-swatch cards + synchronized ComboBox) ---
+        var themeGroup = new StackPanel();
+        var dark = Named(new CheckBox { Content = "深色外观", IsChecked = settings.Dark, Margin = new Thickness(0, 0, 0, 12) }, "AppearanceDark", "深色外观");
+        themeGroup.Children.Add(dark);
+
+        // Keep AppearanceTheme ComboBox registered & synchronized for existing UI automation and keyboard users.
+        var themes = Named(new ComboBox
+        {
+            ItemsSource = ReaderTheme.Options,
+            DisplayMemberPath = "Name",
+            SelectedValuePath = "Kind",
+            SelectedValue = ReaderTheme.Parse(settings.Theme, settings.Dark),
+            Visibility = Visibility.Collapsed
+        }, "AppearanceTheme", "阅读主题");
+        themeGroup.Children.Add(themes);
+
+        var themeCardsGrid = Named(new UniformGrid { Columns = 2, Margin = new Thickness(0, 0, 0, 8) }, "AppearanceThemeCards", "主题色卡");
+        var themeCardVisuals = new List<(ReaderThemeKind Kind, Border Frame, TextBlock Title, TextBlock Detail, StackPanel SwatchBar, Button Button)>();
+        foreach (var option in ReaderTheme.Options)
+        {
+            var kind = option.Kind;
+            var cardStack = new StackPanel();
+            var swatchBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 7) };
+            var cardTitle = new TextBlock { Text = option.Label, FontSize = 12.5, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+            var cardDetail = new TextBlock { Text = option.Detail, FontSize = 10, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 0) };
+            cardStack.Children.Add(swatchBar);
+            cardStack.Children.Add(cardTitle);
+            cardStack.Children.Add(cardDetail);
+
+            var frame = new Border
+            {
+                Child = cardStack,
+                CornerRadius = new CornerRadius(8),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(10, 9, 10, 9),
+                Margin = new Thickness(0, 0, 8, 8)
+            };
+
+            var cardButton = Named(new Button
+            {
+                Content = frame,
+                Padding = new Thickness(0),
+                BorderThickness = new Thickness(0),
+                Background = Brushes.Transparent,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Cursor = Cursors.Hand,
+                ToolTip = option.Detail,
+                Template = CreateFramelessButtonTemplate()
+            }, "AppearanceThemeCard" + kind, option.Label);
+
+            cardButton.Click += (_, _) => { themes.SelectedValue = kind; };
+            themeCardVisuals.Add((kind, frame, cardTitle, cardDetail, swatchBar, cardButton));
+            themeCardsGrid.Children.Add(cardButton);
+        }
+        themeGroup.Children.Add(themeCardsGrid);
+
+        var themeNote = Named(Label("", 11.5), "AppearanceThemeNote", "主题说明");
         themeNote.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-        themeNote.Margin = new Thickness(72, -5, 0, 12); controls.Children.Add(themeNote);
-        var dark = Named(new CheckBox { Content = "深色外观", IsChecked = settings.Dark, Margin = new Thickness(72, 0, 0, 0) }, "AppearanceDark", "深色外观");
-        controls.Children.Add(dark);
+        themeNote.Margin = new Thickness(2, 2, 0, 4);
+        themeGroup.Children.Add(themeNote);
+        controlsHost.Children.Add(themeGroup);
 
-        Group("应用图标");
-        var icons = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
+        // --- Section 2: App Icons (Mac-style 2x2 large icon cards backed by RadioButton for compatibility) ---
+        var iconGroup = new StackPanel();
+        var icons = new UniformGrid { Columns = 2 };
         var iconChoices = new List<RadioButton>();
+        var iconCardTemplate = CreateIconCardRadioTemplate();
         foreach (var option in AppIconTheme.Options)
         {
-            var content = new StackPanel { Orientation = Orientation.Horizontal };
-            content.Children.Add(new Image { Source = AppIconTheme.Load(option.Kind), Width = 36, Height = 36,
-                Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 7, 0) });
-            content.Children.Add(Label(option.Label, 12));
-            var radio = Named(new RadioButton { Content = content, GroupName = "AppearanceIcons", Tag = option.Kind,
-                IsChecked = option.Kind == AppIconTheme.Parse(settings.IconTheme), Margin = new Thickness(0, 0, 8, 12),
-                VerticalContentAlignment = VerticalAlignment.Center, ToolTip = option.Label }, "AppearanceIcon" + option.Kind, option.Label);
-            iconChoices.Add(radio); icons.Children.Add(radio);
-        }
-        controls.Children.Add(icons);
+            var cardInner = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
+            cardInner.Children.Add(new Image
+            {
+                Source = AppIconTheme.Load(option.Kind),
+                Width = 56,
+                Height = 56,
+                Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 2, 0, 8)
+            });
+            var iconLabel = Label(option.Label, 12, FontWeights.Medium);
+            iconLabel.HorizontalAlignment = HorizontalAlignment.Center;
+            cardInner.Children.Add(iconLabel);
 
+            var radio = Named(new RadioButton
+            {
+                Content = cardInner,
+                GroupName = "AppearanceIcons",
+                Tag = option.Kind,
+                IsChecked = option.Kind == AppIconTheme.Parse(settings.IconTheme),
+                Margin = new Thickness(0, 0, 10, 10),
+                Cursor = Cursors.Hand,
+                ToolTip = option.Label,
+                Template = iconCardTemplate
+            }, "AppearanceIcon" + option.Kind, option.Label);
+            iconChoices.Add(radio);
+            icons.Children.Add(radio);
+        }
+        iconGroup.Children.Add(icons);
+        controlsHost.Children.Add(iconGroup);
+
+        // --- Right Column: Unified Preview Panel ---
         var previewRoot = new Grid();
         previewRoot.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         previewRoot.RowDefinitions.Add(new RowDefinition());
-        var previewHeader = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+        var previewHeader = new Grid { Margin = new Thickness(0, 0, 0, 10) };
         previewHeader.ColumnDefinitions.Add(new ColumnDefinition());
         previewHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        previewHeader.Children.Add(Label("效果预览", 15, FontWeights.SemiBold));
-        var previewMode = Named(new ComboBox { ItemsSource = new[] { "阅读预览", "JSON 预览" }, SelectedIndex = 0, MinWidth = 132, MinHeight = 32 }, "AppearancePreviewMode", "预览内容");
-        Grid.SetColumn(previewMode, 1); previewHeader.Children.Add(previewMode);
+        previewHeader.Children.Add(Label("效果预览", 14, FontWeights.SemiBold));
+        var previewMode = Named(new ComboBox { ItemsSource = new[] { "阅读预览", "JSON 预览" }, SelectedIndex = 0, MinWidth = 128, MinHeight = 30 }, "AppearancePreviewMode", "预览内容");
+        Grid.SetColumn(previewMode, 1);
+        previewHeader.Children.Add(previewMode);
         previewRoot.Children.Add(previewHeader);
+
         var previewBodies = new Grid();
-        var reading = Named(new RichTextBox { IsReadOnly = true, IsDocumentEnabled = true, IsUndoEnabled = false,
-            BorderThickness = new Thickness(0), VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Padding = new Thickness(0), HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }, "AppearanceReadingPreview", "阅读页面预览");
+        var reading = Named(new RichTextBox
+        {
+            IsReadOnly = true,
+            IsDocumentEnabled = true,
+            IsUndoEnabled = false,
+            BorderThickness = new Thickness(0),
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Padding = new Thickness(0),
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+        }, "AppearanceReadingPreview", "阅读页面预览");
         reading.SetResourceReference(Control.BackgroundProperty, "EditorBrush");
         reading.SetResourceReference(Control.ForegroundProperty, "TextBrush");
         previewBodies.Children.Add(reading);
+
         var codeTab = new EditorTab(new DocumentFile("{\n  \"title\": \"轻阅 · 本机阅读\",\n  \"offline\": true,\n  \"chapters\": 12,\n  \"tags\": [\"灵感\", \"随笔\"]\n}")) { Kind = TextKind.Json };
-        codeTab.Editor.IsReadOnly = true; codeTab.Editor.IsUndoEnabled = false;
-        codeTab.Editor.FontSize = settings.FontSize; codeTab.Editor.Padding = new Thickness(20, 16, 20, 24);
+        codeTab.Editor.IsReadOnly = true;
+        codeTab.Editor.IsUndoEnabled = false;
+        codeTab.Editor.FontSize = settings.FontSize;
+        codeTab.Editor.Padding = new Thickness(20, 16, 20, 24);
         Named(codeTab.Editor, "AppearanceEditorPreview", "JSON 编辑预览");
-        // The TextBox already belongs to this surface. Never attach it twice.
         var code = codeTab.EditorSurface;
-        code.Children[0].Visibility = Visibility.Collapsed; code.ColumnDefinitions[0].Width = new GridLength(0);
-        var syntax = new JsonSyntaxLayer(codeTab); Grid.SetColumn(syntax, 1); code.Children.Add(syntax);
+        code.Children[0].Visibility = Visibility.Collapsed;
+        code.ColumnDefinitions[0].Width = new GridLength(0);
+        var syntax = new JsonSyntaxLayer(codeTab);
+        Grid.SetColumn(syntax, 1);
+        code.Children.Add(syntax);
         previewBodies.Children.Add(code);
-        var previewCard = Named(new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10),
-            ClipToBounds = true, Child = previewBodies }, "AppearancePreviewSurface", "单一内容预览");
+
+        var previewCard = Named(new Border
+        {
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Margin = new Thickness(0, 0, 0, 1),
+            ClipToBounds = true,
+            Child = previewBodies
+        }, "AppearancePreviewSurface", "单一内容预览");
         previewCard.SetResourceReference(Border.BackgroundProperty, "EditorBrush");
         previewCard.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
-        Grid.SetRow(previewCard, 1); previewRoot.Children.Add(previewCard);
-        Grid.SetColumn(previewRoot, 2); body.Children.Add(previewRoot);
+        Grid.SetRow(previewCard, 1);
+        previewRoot.Children.Add(previewCard);
+        Grid.SetColumn(previewRoot, 2);
+        body.Children.Add(previewRoot);
 
-        var footer = new Grid { Margin = new Thickness(0, 16, 0, 0) };
+        // --- Footer Bar (Reset Defaults + hint + Cancel + Apply, matching Mac PreferencesWindow) ---
+        var footerWrap = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
+        var footerRule = new Border { Height = 1, Margin = new Thickness(0, 0, 0, 12) };
+        footerRule.SetResourceReference(Border.BackgroundProperty, "BorderBrush");
+        footerWrap.Children.Add(footerRule);
+
+        var footer = new Grid();
+        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         footer.ColumnDefinitions.Add(new ColumnDefinition());
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var footerNote = Label("调整仅在应用后保存。", 12);
-        footerNote.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-        footerNote.Margin = new Thickness(0, 0, 12, 0); footer.Children.Add(footerNote);
-        var cancel = Named(new Button { Content = "取消", IsCancel = true, MinWidth = 80,
-            MinHeight = 34, Margin = new Thickness(0, 0, 10, 0) }, "AppearanceCancel", "取消阅读外观调整");
-        Grid.SetColumn(cancel, 1); footer.Children.Add(cancel);
-        var apply = Named(new Button { Content = "应用", IsDefault = true, MinWidth = 80, MinHeight = 34,
-            Style = dialog.TryFindResource("ShellPrimaryButton") as Style ?? dialog.TryFindResource("HomePrimaryButton") as Style }, "AppearanceApply", "应用阅读外观");
-        Grid.SetColumn(apply, 2); footer.Children.Add(apply);
-        Grid.SetRow(footer, 2); root.Children.Add(footer);
-        var surface = Named(new Border { Padding = new Thickness(24), Child = root }, "AppearanceSurface", "阅读外观设置页面");
-        surface.SetResourceReference(Border.BackgroundProperty, "WindowBrush"); dialog.Content = surface;
 
-        ReadingAppearanceSelection Selection() => new(fonts.SelectedItem as string ?? ReadingFontCatalog.Fallback,
+        var reset = Named(new Button { Content = "恢复默认", MinWidth = 84, MinHeight = 34, Margin = new Thickness(0, 0, 12, 0) }, "AppearanceReset", "恢复默认阅读外观");
+        footer.Children.Add(reset);
+
+        var footerNote = Label("更改仅在点击应用后保存。", 12);
+        footerNote.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        footerNote.Margin = new Thickness(0, 0, 12, 0);
+        Grid.SetColumn(footerNote, 1);
+        footer.Children.Add(footerNote);
+
+        var cancel = Named(new Button { Content = "取消", IsCancel = true, MinWidth = 80, MinHeight = 34, Margin = new Thickness(0, 0, 10, 0) }, "AppearanceCancel", "取消阅读外观调整");
+        Grid.SetColumn(cancel, 2);
+        footer.Children.Add(cancel);
+
+        var apply = Named(new Button
+        {
+            Content = "应用",
+            IsDefault = true,
+            MinWidth = 80,
+            MinHeight = 34,
+            Style = dialog.TryFindResource("ShellPrimaryButton") as Style ?? dialog.TryFindResource("HomePrimaryButton") as Style
+        }, "AppearanceApply", "应用阅读外观");
+        Grid.SetColumn(apply, 3);
+        footer.Children.Add(apply);
+
+        footerWrap.Children.Add(footer);
+        Grid.SetRow(footerWrap, 1);
+        root.Children.Add(footerWrap);
+
+        var surface = Named(new Border { Padding = new Thickness(24), Child = root }, "AppearanceSurface", "阅读外观设置页面");
+        surface.SetResourceReference(Border.BackgroundProperty, "WindowBrush");
+        dialog.Content = surface;
+
+        ReadingAppearanceSelection Selection() => new(
+            fonts.SelectedItem as string ?? ReadingFontCatalog.Fallback,
             (lineHeight.SelectedItem as NumberChoice)?.Value ?? settings.LineHeight,
             (spacing.SelectedItem as NumberChoice)?.Value ?? settings.ParagraphSpacing,
             themes.SelectedValue is ReaderThemeKind selected ? selected : ReaderThemeKind.Classic,
-            dark.IsChecked == true, iconChoices.FirstOrDefault(item => item.IsChecked == true)?.Tag is AppIconThemeKind icon ? icon : AppIconThemeKind.Sky)
+            dark.IsChecked == true,
+            iconChoices.FirstOrDefault(item => item.IsChecked == true)?.Tag is AppIconThemeKind icon ? icon : AppIconThemeKind.Sky)
         {
             FontSize = (size.SelectedItem as NumberChoice)?.Value ?? settings.FontSize,
             ReadingWidth = (width.SelectedItem as NumberChoice)?.Value ?? settings.ReadingWidth,
-            ReadingRhythm = rhythm.SelectedValue as string ?? "quiet"
+            ReadingRhythm = rhythm.SelectedValue as string ?? "quiet",
+            LineNumbers = lineNumbers.IsChecked == true,
+            Wrap = wrapping.IsChecked == true
         };
+
+        void SelectSection(int index)
+        {
+            selectedSection = Math.Clamp(index, 0, Sections.Length - 1);
+            headerTitle.Text = Sections[selectedSection].HeaderTitle;
+            introduction.Text = Sections[selectedSection].HeaderSubtitle;
+            readingGroup.Visibility = selectedSection == 0 ? Visibility.Visible : Visibility.Collapsed;
+            themeGroup.Visibility = selectedSection == 1 ? Visibility.Visible : Visibility.Collapsed;
+            iconGroup.Visibility = selectedSection == 2 ? Visibility.Visible : Visibility.Collapsed;
+            for (int i = 0; i < Sections.Length; i++)
+            {
+                bool active = i == selectedSection;
+                sectionCards[i].SetResourceReference(Border.BackgroundProperty, active ? "SelectionBrush" : "PanelBrush");
+                sectionCards[i].SetResourceReference(Border.BorderBrushProperty, active ? "AccentBrush" : "PanelBrush");
+                sectionTitles[i].SetResourceReference(TextBlock.ForegroundProperty, active ? "TextBrush" : "MutedBrush");
+                compactSectionButtons[i].SetResourceReference(Control.BackgroundProperty, active ? "SelectionBrush" : "PanelBrush");
+                compactSectionButtons[i].SetResourceReference(Control.BorderBrushProperty, active ? "AccentBrush" : "BorderBrush");
+            }
+            controlsScroll.ScrollToTop();
+        }
+
+        void RefreshThemeCards(ReaderThemeKind activeKind, bool isDark)
+        {
+            foreach (var (kind, frame, cardTitle, cardDetail, swatchBar, button) in themeCardVisuals)
+            {
+                var palette = ReaderTheme.Get(kind, isDark);
+                bool active = kind == activeKind;
+                var bg = BrushFromHex(active ? palette.Selection : palette.Panel);
+                var border = BrushFromHex(active ? palette.Accent : palette.Border);
+                var textBrush = BrushFromHex(palette.Text);
+                var mutedBrush = BrushFromHex(palette.Muted);
+                frame.Background = bg;
+                frame.BorderBrush = border;
+                frame.BorderThickness = new Thickness(active ? 2 : 1);
+                cardTitle.Foreground = textBrush;
+                cardDetail.Foreground = mutedBrush;
+                swatchBar.Children.Clear();
+                foreach (string hex in ReaderTheme.Swatches(kind, isDark))
+                {
+                    swatchBar.Children.Add(new Border
+                    {
+                        Width = 18,
+                        Height = 11,
+                        CornerRadius = new CornerRadius(3),
+                        Margin = new Thickness(0, 0, 3, 0),
+                        Background = BrushFromHex(hex)
+                    });
+                }
+                AutomationProperties.SetHelpText(button, $"{ReaderTheme.Detail(kind)} · {(isDark ? "深色" : "浅色")}{(active ? " · 已选中" : "")}");
+            }
+        }
+
         void UpdateReadingPreviewWidth()
         {
             double available = reading.ActualWidth;
@@ -236,12 +557,14 @@ public static class ReadingAppearanceDialog
             double margin = available > 0 ? Math.Max(20, (available - desired) / 2) : 20;
             reading.Document.PagePadding = new Thickness(margin, 8, margin, 24);
         }
+
         void UpdatePreview()
         {
             var selected = Selection();
             ReaderTheme.Apply(dialog.Resources, selected.Theme, selected.Dark);
             NativeTitleBarTheme.Apply(dialog, selected.Dark);
-            themeNote.Text = selected.Theme == ReaderThemeKind.Classic ? "中性深灰" : ReaderTheme.Options.First(item => item.Kind == selected.Theme).Name;
+            RefreshThemeCards(selected.Theme, selected.Dark);
+            themeNote.Text = $"{ReaderTheme.Options.First(item => item.Kind == selected.Theme).Name} · {ReaderTheme.Detail(selected.Theme)}";
             double selectedSize = selected.FontSize ?? settings.FontSize;
             var presentation = new ReadingPresentation(selected.FontFamily, selectedSize + 1, selected.LineHeight, selected.ParagraphSpacing);
             var rendered = RenderedReading.Markdown(ReadingModel.Build(ReadingSample, TextKind.Markdown), ReadingSample, null,
@@ -259,6 +582,7 @@ public static class ReadingAppearanceDialog
             apply.Foreground = ReaderTheme.AccentForeground((Brush)dialog.Resources["AccentBrush"]);
             dialog.Icon = AppIconTheme.Load(selected.IconTheme);
         }
+
         void UpdatePreviewMode()
         {
             bool read = previewMode.SelectedIndex != 1;
@@ -267,16 +591,22 @@ public static class ReadingAppearanceDialog
             codeTab.Editor.Visibility = read ? Visibility.Collapsed : Visibility.Visible;
             UpdateReadingPreviewWidth();
         }
+
         void Adapt()
         {
             // Use window width: changing inner padding must not oscillate this breakpoint.
             bool compact = dialog.ActualWidth > 0 && dialog.ActualWidth < 840;
+            categorySurface.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+            categoryCol.Width = compact ? new GridLength(0) : new GridLength(136);
+            categoryGapCol.Width = compact ? new GridLength(0) : new GridLength(20);
+            compactSectionBar.Visibility = compact && layoutPreview.IsChecked != true ? Visibility.Visible : Visibility.Collapsed;
             compactSelector.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
             surface.Padding = new Thickness(compact ? 16 : 24);
             if (compact)
             {
                 body.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
-                body.ColumnDefinitions[1].Width = new GridLength(0); body.ColumnDefinitions[2].Width = new GridLength(0);
+                body.ColumnDefinitions[1].Width = new GridLength(0);
+                body.ColumnDefinitions[2].Width = new GridLength(0);
                 Grid.SetColumn(controlsScroll, 0); Grid.SetColumnSpan(controlsScroll, 3);
                 Grid.SetColumn(previewRoot, 0); Grid.SetColumnSpan(previewRoot, 3);
                 controlsScroll.Visibility = layoutPreview.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
@@ -284,20 +614,50 @@ public static class ReadingAppearanceDialog
             }
             else
             {
-                body.ColumnDefinitions[0].Width = new GridLength(280);
-                body.ColumnDefinitions[1].Width = new GridLength(24); body.ColumnDefinitions[2].Width = new GridLength(1, GridUnitType.Star);
+                body.ColumnDefinitions[0].Width = new GridLength(304);
+                body.ColumnDefinitions[1].Width = new GridLength(20);
+                body.ColumnDefinitions[2].Width = new GridLength(1, GridUnitType.Star);
                 Grid.SetColumn(controlsScroll, 0); Grid.SetColumnSpan(controlsScroll, 1);
                 Grid.SetColumn(previewRoot, 2); Grid.SetColumnSpan(previewRoot, 1);
-                controlsScroll.Visibility = Visibility.Visible; previewRoot.Visibility = Visibility.Visible;
+                controlsScroll.Visibility = Visibility.Visible;
+                previewRoot.Visibility = Visibility.Visible;
             }
         }
-        foreach (var combo in new[] { themes, fonts, size, lineHeight, spacing, width, rhythm }) combo.SelectionChanged += (_, _) => UpdatePreview();
+
+        for (int i = 0; i < Sections.Length; i++)
+        {
+            int index = i;
+            sectionButtons[i].Click += (_, _) => SelectSection(index);
+            compactSectionButtons[i].Click += (_, _) => SelectSection(index);
+        }
+
+        foreach (var combo in new[] { themes, fonts, size, lineHeight, spacing, width, rhythm })
+            combo.SelectionChanged += (_, _) => UpdatePreview();
         previewMode.SelectionChanged += (_, _) => UpdatePreviewMode();
-        dark.Checked += (_, _) => UpdatePreview(); dark.Unchecked += (_, _) => UpdatePreview();
+        dark.Checked += (_, _) => UpdatePreview();
+        dark.Unchecked += (_, _) => UpdatePreview();
         foreach (var icon in iconChoices) icon.Checked += (_, _) => UpdatePreview();
-        layoutControls.Checked += (_, _) => Adapt(); layoutPreview.Checked += (_, _) => Adapt();
+        layoutControls.Checked += (_, _) => Adapt();
+        layoutPreview.Checked += (_, _) => Adapt();
         body.SizeChanged += (_, _) => Adapt();
         reading.SizeChanged += (_, _) => UpdateReadingPreviewWidth();
+        reset.Click += (_, _) =>
+        {
+            var defaults = new ReaderSettings();
+            fonts.SelectedItem = ReadingFontCatalog.Normalize(defaults.FontFamily);
+            size.SelectedItem = Closest(sizeChoices, defaults.FontSize);
+            lineHeight.SelectedItem = Closest(LineHeightChoices, defaults.LineHeight);
+            spacing.SelectedItem = Closest(ParagraphSpacingChoices, defaults.ParagraphSpacing);
+            width.SelectedItem = Closest(widthChoices, defaults.ReadingWidth);
+            rhythm.SelectedValue = defaults.ReadingRhythm;
+            lineNumbers.IsChecked = defaults.LineNumbers;
+            wrapping.IsChecked = defaults.Wrap;
+            themes.SelectedValue = ReaderThemeKind.Classic;
+            dark.IsChecked = defaults.Dark;
+            foreach (var icon in iconChoices)
+                icon.IsChecked = Equals(icon.Tag, AppIconTheme.Default);
+            UpdatePreview();
+        };
         cancel.Click += (_, _) => dialog.Close();
         apply.Click += (_, _) =>
         {
@@ -305,9 +665,65 @@ public static class ReadingAppearanceDialog
             try { dialog.DialogResult = true; }
             catch (InvalidOperationException) { dialog.Close(); } // Modeless desktop harness uses the same production view.
         };
-        dialog.Loaded += (_, _) => { Adapt(); UpdatePreview(); fonts.Focus(); };
-        UpdatePreviewMode(); UpdatePreview();
+        dialog.Loaded += (_, _) => { SelectSection(0); Adapt(); UpdatePreview(); fonts.Focus(); };
+        SelectSection(0);
+        UpdatePreviewMode();
+        UpdatePreview();
         return dialog;
+    }
+
+    private static ControlTemplate CreateFramelessButtonTemplate()
+    {
+        var template = new ControlTemplate(typeof(Button));
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+        border.SetValue(Border.SnapsToDevicePixelsProperty, true);
+        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        presenter.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Stretch);
+        presenter.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Stretch);
+        border.AppendChild(presenter);
+        template.VisualTree = border;
+        return template;
+    }
+
+    private static ControlTemplate CreateIconCardRadioTemplate()
+    {
+        var template = new ControlTemplate(typeof(RadioButton));
+        var frame = new FrameworkElementFactory(typeof(Border));
+        frame.Name = "CardFrame";
+        frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(10));
+        frame.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+        frame.SetValue(Border.PaddingProperty, new Thickness(12, 12, 12, 12));
+        frame.SetValue(Border.BackgroundProperty, new DynamicResourceExtension("PanelBrush"));
+        frame.SetValue(Border.BorderBrushProperty, new DynamicResourceExtension("BorderBrush"));
+        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        presenter.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        presenter.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+        frame.AppendChild(presenter);
+        template.VisualTree = frame;
+
+        var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hover.Setters.Add(new Setter(Border.BackgroundProperty, new DynamicResourceExtension("HoverBrush"), "CardFrame"));
+        template.Triggers.Add(hover);
+
+        var selected = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
+        selected.Setters.Add(new Setter(Border.BackgroundProperty, new DynamicResourceExtension("SelectionBrush"), "CardFrame"));
+        selected.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("AccentBrush"), "CardFrame"));
+        selected.Setters.Add(new Setter(Border.BorderThicknessProperty, new Thickness(2), "CardFrame"));
+        template.Triggers.Add(selected);
+
+        var focused = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
+        focused.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("AccentBrush"), "CardFrame"));
+        template.Triggers.Add(focused);
+
+        return template;
+    }
+
+    private static SolidColorBrush BrushFromHex(string hex)
+    {
+        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        brush.Freeze();
+        return brush;
     }
 
     private static FrameworkElement Landscape(ReadingAppearanceSelection selection)
@@ -332,11 +748,18 @@ public static class ReadingAppearanceDialog
 
     private static TextBlock Label(string text, double size, FontWeight? weight = null)
     {
-        var label = new TextBlock { Text = text, FontSize = size, FontWeight = weight ?? FontWeights.Normal,
-            TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        var label = new TextBlock
+        {
+            Text = text,
+            FontSize = size,
+            FontWeight = weight ?? FontWeights.Normal,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center
+        };
         label.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
         return label;
     }
+
     private static NumberChoice Closest(IEnumerable<NumberChoice> values, double value) => values.OrderBy(item => Math.Abs(item.Value - value)).First();
     private static IReadOnlyList<NumberChoice> SizeChoices(double size)
     {

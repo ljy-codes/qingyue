@@ -1,10 +1,10 @@
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Qingyue.Core;
 
 namespace Qingyue.Windows;
@@ -13,6 +13,7 @@ public partial class MainWindow
 {
     private Grid? homeOverlay;
     private bool homeVisible;
+    private long homePreviewGeneration;
     public bool HomeVisible => homeVisible;
 
     private Brush Res(string key) => TryFindResource(key) as Brush ?? Brushes.Transparent;
@@ -54,6 +55,7 @@ public partial class MainWindow
     public void HideHome()
     {
         homeVisible = false;
+        homePreviewGeneration++;
         if (homeOverlay is not null) homeOverlay.Visibility = Visibility.Collapsed;
         HideLibrarySurface();
         RefreshShellNavigation();
@@ -64,26 +66,39 @@ public partial class MainWindow
         if (homeVisible && homeOverlay is not null) BuildHomeContent(homeOverlay);
     }
 
-    private Grid CreatePageHeader(string title, string subtitle, string quickName)
+    private Grid CreatePageHeader(string title, string subtitle, string quickName, bool includeOpenFile = false)
     {
-        var header = new Grid { Margin = new Thickness(24, 18, 24, 0), MinHeight = 48 };
+        var header = new Grid { Margin = new Thickness(24, 18, 24, 0), MinHeight = 46 };
         header.ColumnDefinitions.Add(new ColumnDefinition());
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var heading = new StackPanel { Margin = new Thickness(0, 0, 14, 0) };
-        var titleText = new TextBlock { Text = title, FontSize = 24, FontWeight = FontWeights.SemiBold };
+        var titleText = new TextBlock { Text = title, FontSize = 23, FontWeight = FontWeights.SemiBold };
         titleText.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
         heading.Children.Add(titleText);
         var subtitleText = new TextBlock { Text = subtitle, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) };
         subtitleText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         heading.Children.Add(subtitleText);
         header.Children.Add(heading);
+
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         var quick = RegisterPageElement(PageButton("快速打开 · Ctrl+Shift+P", () => _ = QuickOpenAsync()), quickName);
         quick.ToolTip = "搜索已打开标签和最近文件 · Ctrl+Shift+P";
         quick.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetName(quick, "快速打开");
-        Grid.SetColumn(quick, 1);
-        header.Children.Add(quick);
-        header.SizeChanged += (_, _) => quick.Content = header.ActualWidth < 460 ? "快速打开" : "快速打开 · Ctrl+Shift+P";
+        actions.Children.Add(quick);
+
+        if (includeOpenFile)
+        {
+            var open = RegisterPageElement(PageButton("打开文件", () => _ = ChooseOpenAsync()), "HomeOpenFileButton");
+            open.ToolTip = "打开本机文档 · Ctrl+O";
+            open.Margin = new Thickness(8, 0, 0, 0);
+            open.VerticalAlignment = VerticalAlignment.Center;
+            actions.Children.Add(open);
+        }
+
+        Grid.SetColumn(actions, 1);
+        header.Children.Add(actions);
+        header.SizeChanged += (_, _) => quick.Content = header.ActualWidth < 520 ? "快速打开" : "快速打开 · Ctrl+Shift+P";
         return header;
     }
 
@@ -94,92 +109,266 @@ public partial class MainWindow
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition());
-        root.Children.Add(CreatePageHeader("书房", "从上次的位置，接着读。", "HomeQuickOpenButton"));
-        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(24, 16, 24, 20), Focusable = false };
+        root.Children.Add(CreatePageHeader("书房", "从上次的位置，接着读。", "HomeQuickOpenButton", includeOpenFile: true));
+        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(24, 14, 24, 18), Focusable = false };
         Grid.SetRow(scroll, 1);
         root.Children.Add(scroll);
         var content = new StackPanel();
         scroll.Content = content;
         var top = readingList.ResumeItems.FirstOrDefault();
         content.Children.Add(BuildContinueCard(top));
-        var recentHeader = new Grid { Margin = new Thickness(0, 20, 0, 6) };
+
+        // Wrap recent files in a dedicated card surface matching Mac ReadingHomeWindow.
+        var recentBody = new StackPanel();
+        var recentHeader = new Grid { Margin = new Thickness(0, 0, 0, 8) };
         recentHeader.ColumnDefinitions.Add(new ColumnDefinition());
         recentHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        recentHeader.Children.Add(new TextBlock { Text = "最近文件", FontSize = 15, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Foreground = Res("TextBrush") });
+        recentHeader.Children.Add(new TextBlock { Text = "最近阅读", FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Foreground = Res("TextBrush") });
         var all = PageButton("全部文件 →", ShowLibrary);
         all.Padding = new Thickness(10, 4, 10, 4);
+        all.MinHeight = 30;
         Grid.SetColumn(all, 1);
         recentHeader.Children.Add(all);
-        content.Children.Add(recentHeader);
+        recentBody.Children.Add(recentHeader);
+
         var entries = RecentShelfEntries().Take(5).ToArray();
         var list = RegisterPageElement(CreateShelfList(), "HomeRecentFilesList");
         list.ItemsSource = entries;
         list.BorderThickness = new Thickness(0);
-        content.Children.Add(list);
+        recentBody.Children.Add(list);
         if (entries.Length == 0)
-            content.Children.Add(new TextBlock { Text = "打开一份本机文档后，最近文件会显示在这里。", TextWrapping = TextWrapping.Wrap, FontSize = 13, Foreground = Res("MutedBrush"), Margin = new Thickness(0, 10, 0, 0) });
-        content.Children.Add(new TextBlock { Text = "阅读清单与位置保存在本机", FontSize = 11, Foreground = Res("MutedBrush"), Margin = new Thickness(0, 16, 0, 0) });
+            recentBody.Children.Add(new TextBlock { Text = "还没有阅读记录。打开文件，或选择一个工作区开始。", TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Res("MutedBrush"), Margin = new Thickness(0, 8, 0, 2) });
+
+        var recentCard = new Border
+        {
+            Child = recentBody,
+            Margin = new Thickness(0, 14, 0, 0),
+            Padding = new Thickness(16, 12, 16, 12),
+            CornerRadius = new CornerRadius(12),
+            BorderThickness = new Thickness(1),
+            Background = Res("PanelBrush"),
+            BorderBrush = Res("BorderBrush")
+        };
+        content.Children.Add(recentCard);
+        content.Children.Add(new TextBlock { Text = "阅读记录与摘录保存在本机", FontSize = 11, Foreground = Res("MutedBrush"), Margin = new Thickness(2, 12, 0, 0) });
         host.Children.Add(root);
     }
 
     private Border BuildContinueCard(ReadingListEntry? record)
     {
-        var body = new Grid();
-        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        body.Children.Add(new TextBlock { Text = record is null ? "开始阅读" : "继续阅读", FontSize = 12, Foreground = Res("MutedBrush") });
-        var row = new Grid { Margin = new Thickness(0, 7, 0, 0) };
-        row.ColumnDefinitions.Add(new ColumnDefinition());
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetRow(row, 1); body.Children.Add(row);
-        var details = new StackPanel { Margin = new Thickness(0, 0, 18, 0), VerticalAlignment = VerticalAlignment.Center };
-        string title = record is null ? "从一份好文字开始" : Path.GetFileNameWithoutExtension(record.Path);
+        // Two-column hero card matching Mac ReadingHomeWindow (left metadata/actions, right live excerpt).
+        var columns = new Grid();
+        var leftColumn = new ColumnDefinition { Width = new GridLength(48, GridUnitType.Star) };
+        var gapColumn = new ColumnDefinition { Width = new GridLength(22) };
+        var rightColumn = new ColumnDefinition { Width = new GridLength(52, GridUnitType.Star) };
+        columns.ColumnDefinitions.Add(leftColumn);
+        columns.ColumnDefinitions.Add(gapColumn);
+        columns.ColumnDefinitions.Add(rightColumn);
+
+        var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        left.Children.Add(new TextBlock { Text = record is null ? "开始阅读" : "继续上次阅读", FontSize = 12, Foreground = Res("MutedBrush") });
+
+        string title = record is null ? "打开下一份好文档" : Path.GetFileNameWithoutExtension(record.Path);
         if (title.Length == 0 && record is not null) title = Path.GetFileName(record.Path);
-        var name = RegisterPageElement(new TextBlock { Text = title, FontFamily = SerifFamily, FontSize = 24, LineHeight = 32, MaxHeight = 64, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Res("TextBrush") }, "HomeContinueTitle");
+        var name = RegisterPageElement(new TextBlock
+        {
+            Text = title,
+            FontFamily = SerifFamily,
+            FontSize = 23,
+            LineHeight = 30,
+            MaxHeight = 60,
+            TextWrapping = TextWrapping.Wrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Foreground = Res("TextBrush"),
+            Margin = new Thickness(0, 5, 0, 0)
+        }, "HomeContinueTitle");
         name.ToolTip = record?.Path ?? "打开本机文档";
         AutomationProperties.SetName(name, title);
         if (record is not null) AutomationProperties.SetHelpText(name, record.Path);
-        details.Children.Add(name);
-        details.Children.Add(new TextBlock { Text = record is null ? "TXT · Markdown · JSON · 配置文件" : Path.GetDirectoryName(record.Path), FontSize = 12, Foreground = Res("MutedBrush"), TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = record?.Path, Margin = new Thickness(0, 4, 0, 0) });
-        row.Children.Add(details);
+        left.Children.Add(name);
+
+        left.Children.Add(new TextBlock
+        {
+            Text = record is null ? "本机文档 · TXT / Markdown / JSON / 配置文件" : Path.GetDirectoryName(record.Path),
+            FontSize = 11,
+            Foreground = Res("MutedBrush"),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            ToolTip = record?.Path,
+            Margin = new Thickness(0, 3, 0, 0)
+        });
+
+        var progress = RegisterPageElement(new ProgressBar
+        {
+            Minimum = 0,
+            Maximum = 100,
+            Value = record?.ProgressPercent ?? 0,
+            Height = 6,
+            BorderThickness = new Thickness(0),
+            Margin = new Thickness(0, 11, 0, 0),
+            Visibility = record is null ? Visibility.Collapsed : Visibility.Visible
+        }, "HomeReadingProgress");
+        progress.SetResourceReference(Control.ForegroundProperty, "AccentBrush");
+        progress.SetResourceReference(Control.BackgroundProperty, "BorderBrush");
+        AutomationProperties.SetName(progress, "整本阅读进度");
+        left.Children.Add(progress);
+
+        var status = new TextBlock
+        {
+            Text = record is null ? "打开文档后，便可在这里恢复阅读位置。" : $"{(record.IsRead ? "已读完" : $"整本进度 {record.ProgressPercent}%")} · 上次位置已保存",
+            FontSize = 11,
+            Foreground = Res("MutedBrush"),
+            Margin = new Thickness(0, 6, 0, 0),
+            TextWrapping = TextWrapping.Wrap
+        };
+        left.Children.Add(status);
+
+        var actionRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 11, 0, 0) };
         var action = RegisterPageElement(PageButton(record is null ? "打开文件" : record.IsRead ? "重新打开" : "继续阅读", () =>
         {
             if (record is null) _ = ChooseOpenAsync();
             else _ = OpenPathsAsync([record.Path]);
         }, primary: true), "HomeContinueButton");
-        action.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(action, 1); row.Children.Add(action);
-        var progress = RegisterPageElement(new ProgressBar { Minimum = 0, Maximum = 100, Value = record?.ProgressPercent ?? 0, Height = 5, BorderThickness = new Thickness(0), Margin = new Thickness(0, 16, 0, 0), Visibility = record is null ? Visibility.Collapsed : Visibility.Visible }, "HomeReadingProgress");
-        progress.SetResourceReference(Control.ForegroundProperty, "AccentBrush");
-        progress.SetResourceReference(Control.BackgroundProperty, "BorderBrush");
-        AutomationProperties.SetName(progress, "整本阅读进度");
-        Grid.SetRow(progress, 2); body.Children.Add(progress);
-        var status = new TextBlock { Text = record is null ? "选择本机文件即可开始" : $"进度 {record.ProgressPercent}% · 上次位置已保存", FontSize = 12, Foreground = Res("MutedBrush"), Margin = new Thickness(0, 7, 0, 0), TextWrapping = TextWrapping.Wrap };
-        Grid.SetRow(status, 3); body.Children.Add(status);
-        var card = RegisterPageElement(new Border { Child = body, Padding = new Thickness(20), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Background = Res("EditorBrush"), BorderBrush = Res("BorderBrush") }, "HomeContinueCard");
-        // A compact layout also fits the reduced work area of high-DPI laptops.
+        action.MinHeight = 32;
+        action.Padding = new Thickness(14, 5, 14, 5);
+        actionRow.Children.Add(action);
+        left.Children.Add(actionRow);
+        columns.Children.Add(left);
+
+        // Right column: Mac-aligned reading excerpt preview card.
+        var previewStack = new StackPanel();
+        previewStack.Children.Add(new TextBlock
+        {
+            Text = "上次读到这里",
+            FontSize = 11,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = Res("MutedBrush")
+        });
+        var excerptBlock = RegisterPageElement(new TextBlock
+        {
+            Text = record is null ? "打开文档后，这里会显示阅读片段。" : "正在读取片段…",
+            FontSize = 12.5,
+            LineHeight = 20,
+            MaxHeight = 80,
+            TextWrapping = TextWrapping.Wrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Foreground = Res("TextBrush"),
+            Margin = new Thickness(0, 7, 0, 0)
+        }, "HomeExcerpt");
+        previewStack.Children.Add(excerptBlock);
+        var lineBlock = new TextBlock
+        {
+            Text = "",
+            FontSize = 10.5,
+            Foreground = Res("MutedBrush"),
+            Margin = new Thickness(0, 7, 0, 0)
+        };
+        previewStack.Children.Add(lineBlock);
+
+        var previewSurface = RegisterPageElement(new Border
+        {
+            Child = previewStack,
+            Padding = new Thickness(14, 12, 14, 12),
+            CornerRadius = new CornerRadius(9),
+            BorderThickness = new Thickness(1),
+            Background = Res("Panel2Brush"),
+            BorderBrush = Res("BorderBrush"),
+            VerticalAlignment = VerticalAlignment.Stretch
+        }, "HomePreview");
+        Grid.SetColumn(previewSurface, 2);
+        columns.Children.Add(previewSurface);
+
+        if (record is not null)
+            PopulateHomeExcerpt(record, excerptBlock, lineBlock, status);
+
+        var card = RegisterPageElement(new Border
+        {
+            Child = columns,
+            Padding = new Thickness(18, 16, 18, 16),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12),
+            Background = Res("EditorBrush"),
+            BorderBrush = Res("BorderBrush")
+        }, "HomeContinueCard");
+
+        // Collapse the right excerpt column on narrow widths so the hero card stays compact (<= 250 DIP).
         card.SizeChanged += (_, _) =>
         {
-            bool narrow = card.ActualWidth < 420;
-            if (narrow && row.ColumnDefinitions.Count == 2)
-            {
-                row.ColumnDefinitions[1].Width = new GridLength(0);
-                if (row.RowDefinitions.Count == 0) { row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); }
-                Grid.SetColumn(action, 0); Grid.SetRow(action, 1);
-                action.HorizontalAlignment = HorizontalAlignment.Left;
-                action.Margin = new Thickness(0, 10, 0, 0);
-            }
-            else if (!narrow)
-            {
-                row.ColumnDefinitions[1].Width = GridLength.Auto;
-                Grid.SetColumn(action, 1); Grid.SetRow(action, 0);
-                action.HorizontalAlignment = HorizontalAlignment.Stretch;
-                action.Margin = new Thickness(0);
-            }
+            bool showPreview = card.ActualWidth >= 560;
+            previewSurface.Visibility = showPreview ? Visibility.Visible : Visibility.Collapsed;
+            leftColumn.Width = showPreview ? new GridLength(48, GridUnitType.Star) : new GridLength(1, GridUnitType.Star);
+            gapColumn.Width = showPreview ? new GridLength(22) : new GridLength(0);
+            rightColumn.Width = showPreview ? new GridLength(52, GridUnitType.Star) : new GridLength(0);
         };
         return card;
+    }
+
+    private void PopulateHomeExcerpt(ReadingListEntry record, TextBlock excerptBlock, TextBlock lineBlock, TextBlock statusBlock)
+    {
+        long generation = ++homePreviewGeneration;
+        var openTab = tabs.FirstOrDefault(tab =>
+            tab.File.Path is not null && string.Equals(tab.File.Path, record.Path, StringComparison.OrdinalIgnoreCase));
+        if (openTab is not null)
+        {
+            ApplyHomeExcerpt(openTab.File.Text, record, excerptBlock, lineBlock, statusBlock);
+            return;
+        }
+
+        string path = record.Path;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var info = new FileInfo(path);
+                if (!info.Exists || info.Length > 4 * 1024 * 1024) return (string?)null;
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream, detectEncodingFromByteOrderMarks: true);
+                return reader.ReadToEnd();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }).ContinueWith(task =>
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (generation != homePreviewGeneration || !homeVisible) return;
+                if (task.Result is { } text)
+                    ApplyHomeExcerpt(text, record, excerptBlock, lineBlock, statusBlock);
+                else
+                    excerptBlock.Text = "暂无可预览的正文。";
+            }, DispatcherPriority.Background);
+        }, TaskScheduler.Default);
+    }
+
+    private static void ApplyHomeExcerpt(string text, ReadingListEntry record, TextBlock excerptBlock, TextBlock lineBlock, TextBlock statusBlock)
+    {
+        var (excerpt, line) = BuildHomeExcerpt(text, record.SourceAnchor);
+        excerptBlock.Text = string.IsNullOrEmpty(excerpt) ? "暂无可预览的正文。" : excerpt;
+        lineBlock.Text = $"第 {line} 行";
+        statusBlock.Text = $"{(record.IsRead ? "已读完" : $"整本进度 {record.ProgressPercent}%")} · 上次读到第 {line} 行";
+    }
+
+    private static (string Excerpt, int Line) BuildHomeExcerpt(string source, int anchor)
+    {
+        if (string.IsNullOrEmpty(source)) return ("", 1);
+        int point = Math.Clamp(anchor, 0, source.Length - 1);
+        int line = 1;
+        for (int i = 0; i < point; i++)
+            if (source[i] == '\n') line++;
+
+        int windowStart = Math.Max(0, point - 110);
+        int prevNewLine = source.LastIndexOf('\n', point, point - windowStart);
+        int offset = prevNewLine < 0 ? windowStart : Math.Min(source.Length, prevNewLine + 1);
+        int length = Math.Min(460, source.Length - offset);
+        string slice = source.Substring(offset, length);
+        var parts = slice.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(raw => Regex.Replace(raw.Trim(), @"^#{1,6}\s+", ""))
+            .Where(raw => !string.IsNullOrEmpty(raw))
+            .ToArray();
+        string joined = string.Join("  ", parts);
+        if (joined.Length > 190) joined = joined[..190] + "…";
+        return (joined, line);
     }
 
     private Button PageButton(string text, Action action, bool primary = false)

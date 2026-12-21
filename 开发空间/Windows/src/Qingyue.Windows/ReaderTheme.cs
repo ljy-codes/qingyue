@@ -25,7 +25,7 @@ public sealed record ThemePalette(
     public bool Dark { get; init; }
 }
 
-public sealed record ThemeOption(string Id, ReaderThemeKind Kind, string Label)
+public sealed record ThemeOption(string Id, ReaderThemeKind Kind, string Label, string Detail)
 {
     public string Name => Label;
 }
@@ -84,10 +84,24 @@ public static class ReaderTheme
     }
 
     public static IReadOnlyList<ThemeOption> Options { get; } =
-    [ new("classic", ReaderThemeKind.Classic, "经典"), new("coffee", ReaderThemeKind.Coffee, "燕麦暖纸"),
-      new("celadon", ReaderThemeKind.Celadon, "松烟青瓷"), new("seaSalt", ReaderThemeKind.SeaSalt, "雾港海盐"),
-      new("mistPurple", ReaderThemeKind.MistPurple, "暮藤烟紫"), new("inkBlue", ReaderThemeKind.InkBlue, "深海微光"),
-      new("paper", ReaderThemeKind.Paper, "月白极简") ];
+    [ new("classic", ReaderThemeKind.Classic, "经典", "中性深灰"),
+      new("coffee", ReaderThemeKind.Coffee, "燕麦暖纸", "燕麦纸底 · 铜棕"),
+      new("celadon", ReaderThemeKind.Celadon, "松烟青瓷", "灰玉纸面 · 松烟绿"),
+      new("seaSalt", ReaderThemeKind.SeaSalt, "雾港海盐", "冷雾灰蓝 · 钢蓝"),
+      new("mistPurple", ReaderThemeKind.MistPurple, "暮藤烟紫", "灰紫纸面 · 藤紫"),
+      new("inkBlue", ReaderThemeKind.InkBlue, "深海微光", "靛蓝墨色 · 冰蓝"),
+      new("paper", ReaderThemeKind.Paper, "月白极简", "中性纸白 · 灰绿") ];
+
+    public static IReadOnlyList<string> Swatches(ReaderThemeKind theme, bool dark)
+    {
+        var palette = Build(theme, dark);
+        if (theme is ReaderThemeKind.Classic or ReaderThemeKind.Dark or ReaderThemeKind.Light && dark)
+            return ["#2B2D31", "#34363B", "#3C3C3C", "#4F86F7", "#E8E2D8"];
+        return [palette.Window, palette.Editor, palette.Accent, palette.Text, palette.String];
+    }
+
+    public static string Detail(ReaderThemeKind theme) =>
+        Options.FirstOrDefault(item => item.Kind == theme)?.Detail ?? "中性深灰";
 
     public static ThemePalette Get(ReaderThemeKind theme, bool dark) => Build(theme, dark);
 

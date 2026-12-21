@@ -72,6 +72,13 @@ internal static class ShellLayoutChecks
                     $"{width}×{height}DIP 首页主操作与真实快捷键入口完整可见");
                 check(card.ActualHeight is >= 100 and <= 250 && progress.Value == History(window).Find(markdownPath)!.ProgressPercent && progress.Value > 0,
                     $"{width}×{height}DIP 紧凑续读卡绑定实际滚动进度（{card.ActualHeight:0}DIP，{progress.Value:0}%）");
+                if (width >= 1000)
+                {
+                    var preview = Named<Border>(window, "HomePreview");
+                    var excerpt = Named<TextBlock>(window, "HomeExcerpt");
+                    check(preview.IsVisible && Inside(window, preview) && !string.IsNullOrWhiteSpace(excerpt.Text) && !excerpt.Text.Contains("正在读取"),
+                        $"{width}×{height}DIP 书房宽窗呈现右侧正文摘录卡");
+                }
                 var recent = Named<ListBox>(window, "HomeRecentFilesList");
                 check(recent.Items.Count >= 3, $"{width}×{height}DIP 首页可访问至少三份真实最近记录");
                 if (height >= 620)
@@ -183,12 +190,28 @@ internal static class ShellLayoutChecks
             try
             {
                 var dialog = owner.OwnedWindows.Cast<Window>().Single(item => item.Title == "阅读外观");
-                Named<ComboBox>(dialog, "AppearanceTheme").SelectedValue = ReaderThemeKind.Coffee;
+                var themeTab = Named<Button>(dialog, "AppearanceSectionTheme");
+                themeTab.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                dialog.UpdateLayout();
+                var coffeeCard = Named<Button>(dialog, "AppearanceThemeCardCoffee");
+                check(coffeeCard.IsVisible && Inside(dialog, coffeeCard), "主题外观分类展示色卡卡片网格");
+                coffeeCard.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Named<CheckBox>(dialog, "AppearanceDark").IsChecked = false;
                 dialog.UpdateLayout();
+                check(Equals(Named<ComboBox>(dialog, "AppearanceTheme").SelectedValue, ReaderThemeKind.Coffee),
+                    "点击主题色卡实时同步主题选择");
                 var button = Named<Button>(dialog, apply ? "AppearanceApply" : "AppearanceCancel");
                 check(Inside(dialog, button), "真实模态设置操作按钮完整可见");
                 Program.SaveScreenshot(dialog, Path.Combine(artifacts, apply ? "settings-modal-apply.png" : "settings-modal-cancel.png"));
+                if (apply)
+                {
+                    Named<Button>(dialog, "AppearanceSectionIcon").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    dialog.UpdateLayout();
+                    Program.SaveScreenshot(dialog, Path.Combine(artifacts, "settings-modal-icons.png"));
+                    Named<Button>(dialog, "AppearanceSectionReading").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    dialog.UpdateLayout();
+                    Program.SaveScreenshot(dialog, Path.Combine(artifacts, "settings-modal-reading.png"));
+                }
                 Invoke(button);
                 invoked = true;
             }
