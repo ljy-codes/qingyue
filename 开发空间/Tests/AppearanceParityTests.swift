@@ -32,7 +32,7 @@ struct AppearanceParityTests {
         expect(contrast(dark.muted, dark.panel) >= 4.5 && contrast(light.muted, light.panel) >= 4.5, "Auxiliary labels have sufficient contrast in both themes")
 
         let warm = ReaderTheme(dark: false, warmPaper: true)
-        expect(warm.id == .coffee && !warm.dark && rgb(warm.main) == 0xEDE6DB && rgb(warm.editor) == 0xFBF7F0 && rgb(warm.text) == 0x37302A, "Legacy WarmPaper migrates to the new light oat palette")
+        expect(warm.id == .coffee && !warm.dark && rgb(warm.main) == 0xEDE6DA && rgb(warm.editor) == 0xFAF7F0 && rgb(warm.text) == 0x2E2925, "Legacy WarmPaper migrates to the new light warm-paper palette")
         expect(contrast(warm.text, warm.editor) >= 4.5, "Warm paper foreground remains legible")
         expect(AppIconTheme.allCases.map(\.label) == ["天空蓝", "樱花紫", "薄荷珊瑚", "蜜桃紫"], "Four Windows icon themes are available")
         expect(AppIconTheme.parse(nil) == .sky && AppIconTheme.parse("unknown") == .sky, "Old and invalid icon settings default to sky")

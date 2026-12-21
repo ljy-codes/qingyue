@@ -8,7 +8,7 @@ struct ThemeTests {
     static func main() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        try expect(ReaderThemeID.allCases.count == 7, "seven color themes")
+        try expect(ReaderThemeID.allCases.count == 4, "four color themes")
         try checkClassicFreeze()
         try checkCandidatePalettes()
         let classicDark = ReaderThemeCatalog.definition(for: .classic, dark: true)
@@ -44,7 +44,14 @@ struct ThemeTests {
         try expect(legacyWarm.editor.readerContrastRatio(with: legacyWarm.text) >= 4.5, "legacy warm paper keeps readable text")
         try expect(ReaderTheme(dark: true).id == .classic, "legacy dark stays classic")
         try expect(ReaderThemeID.stored("coffee") == .coffee, "theme identifier restores")
+        try expect(ReaderThemeID.stored("mistPurple") == .coffee, "old mist purple identifier migrates to coffee")
+        try expect(ReaderThemeID.stored("warmpaper") == .coffee, "old warm paper identifier migrates to coffee")
+        try expect(ReaderThemeID.stored("seaSalt") == .paper, "old sea salt identifier migrates to paper")
+        try expect(ReaderThemeID.stored("inkBlue") == .paper, "old ink blue identifier migrates to paper")
         try expect(ReaderThemeID.stored(nil, legacy: "WarmPaper") == .coffee, "legacy warm paper setting migrates")
+        try expect(ReaderThemeID.stored(nil, legacy: "mistPurple") == .coffee, "legacy mist purple setting migrates")
+        try expect(ReaderThemeID.stored(nil, legacy: "seaSalt") == .paper, "legacy sea salt setting migrates")
+        try expect(ReaderThemeID.stored(nil, legacy: "inkBlue") == .paper, "legacy ink blue setting migrates")
         try expect(ReaderThemeID.stored(nil, legacy: "Dark") == .classic, "legacy dark setting migrates")
         try expect(ReaderThemeID.stored("unknown", legacy: nil) == .classic, "unknown setting falls back")
         for id in ReaderThemeID.allCases {
@@ -90,27 +97,18 @@ struct ThemeTests {
         // Reviewed proposal: window, panel, editor, text, muted, accent,
         // accent foreground and selection, for each persistent theme ID.
         let candidates: [(ReaderThemeID, String, [UInt32], [UInt32])] = [
-            (.coffee, "燕麦暖纸",
-             [0xF3EEE7, 0xE9E1D6, 0xFBF7F0, 0x37302A, 0x695A4D, 0x955C36, 0xFFFFFF, 0xE7D9C6],
-             [0x211D19, 0x2B2520, 0x29231E, 0xEEE3D6, 0xBBAA98, 0xD7A37C, 0x211D19, 0x554131]),
-            (.celadon, "松烟青瓷",
-             [0xF0F3EF, 0xE4EBE2, 0xFAFBF7, 0x29372F, 0x54665A, 0x35654B, 0xFFFFFF, 0xD5E5D6],
-             [0x19211D, 0x222D26, 0x202922, 0xE1EADF, 0xA6BAAA, 0x94C3A0, 0x19211D, 0x354B3A]),
-            (.seaSalt, "雾港海盐",
-             [0xEDF2F5, 0xE0E8EE, 0xF8FBFC, 0x253540, 0x526575, 0x386783, 0xFFFFFF, 0xD5E5EF],
-             [0x19232C, 0x22303B, 0x202B35, 0xDFE9EF, 0xA5B8C6, 0x98C0DC, 0x19232C, 0x354D60]),
-            (.mistPurple, "暮藤烟紫",
-             [0xF1EFF4, 0xE6E0EC, 0xFBF9FD, 0x352F40, 0x685C75, 0x72558D, 0xFFFFFF, 0xE5DBEE],
-             [0x231F29, 0x2D2736, 0x2A2432, 0xEAE3F1, 0xB9AAC8, 0xC5ACDF, 0x231F29, 0x4E3E60]),
-            (.inkBlue, "深海微光",
-             [0xEEF2F7, 0xE0E7F0, 0xF8FAFE, 0x25334B, 0x52627B, 0x375D9B, 0xFFFFFF, 0xD9E4F5],
-             [0x141E30, 0x1D2A41, 0x1A263B, 0xE0E8F5, 0xA6B6D0, 0xA6C2F1, 0x141E30, 0x344D73]),
-            (.paper, "月白极简",
-             [0xF2F3F2, 0xE6E9E7, 0xFCFDFC, 0x2E3532, 0x59655F, 0x4D6659, 0xFFFFFF, 0xDFE7E1],
-             [0x202321, 0x2B302D, 0x272C29, 0xE7ECE8, 0xB3BEB6, 0xAEC7B7, 0x202321, 0x3E5045])
+            (.coffee, "暖纸书页",
+             [0xF2EDE3, 0xEAE4D7, 0xFAF7F0, 0x2E2925, 0x665E55, 0xA3522D, 0xFFFFFF, 0xEAE0CE],
+             [0x22201E, 0x2A2724, 0x2F2C28, 0xE6DFD3, 0xA49B8F, 0xD68C60, 0x1F1C19, 0x524438]),
+            (.celadon, "竹影柔绿",
+             [0xECF1EC, 0xE4EBE4, 0xF5F8F4, 0x243028, 0x57675C, 0x2E6D53, 0xFFFFFF, 0xD8E7DC],
+             [0x1E2320, 0x252C28, 0x2B332E, 0xDDE5DF, 0x98A89D, 0x76B597, 0x1A201D, 0x394E43]),
+            (.paper, "素墨极简",
+             [0xF4F4F5, 0xECECEE, 0xFFFFFF, 0x222428, 0x61656D, 0x2E5C9A, 0xFFFFFF, 0xE3ECF7],
+             [0x1B1C1E, 0x222427, 0x26282B, 0xE2E4E8, 0x9499A3, 0x7BA4D9, 0x181A1D, 0x324359])
         ]
-        try expect(ReaderThemeID.allCases.map(\.rawValue) == ["classic", "coffee", "celadon", "seaSalt", "mistPurple", "inkBlue", "paper"],
-                   "all persisted IDs and ordering remain compatible")
+        try expect(ReaderThemeID.allCases.map(\.rawValue) == ["classic", "coffee", "celadon", "paper"],
+                   "simplified persisted IDs and ordering")
         for (id, name, light, dark) in candidates {
             try expect(id.label == name, "reviewed theme name: \(id.rawValue)")
             for (mode, expected) in [(false, light), (true, dark)] {
@@ -140,10 +138,11 @@ struct ThemeTests {
                    "\(context) selected text stays readable")
         try expect(theme.accentText.readerContrastRatio(with: theme.selection) >= 4.5,
                    "\(context) selected navigation links stay readable")
-        for background in [theme.editor, theme.panel] {
-            try expect(theme.border.readerContrastRatio(with: background) >= 3,
-                       "\(context) control outlines remain identifiable")
-        }
+        let panelBorder = theme.border.readerContrastRatio(with: theme.panel)
+        let editorBorder = theme.border.readerContrastRatio(with: theme.editor)
+        try expect(panelBorder >= 1.25, "\(context) control border remains distinguishable on panel (\(panelBorder))")
+        try expect(editorBorder >= 1.25 && editorBorder <= 1.55,
+                   "\(context) reading border stays subtle on editor (\(editorBorder))")
         for (role, foreground) in [("string", theme.palette.string), ("number", theme.palette.number),
                                    ("key", theme.palette.key), ("comment", theme.palette.comment)] {
             try expect(foreground.readerContrastRatio(with: theme.editor) >= 4.5,

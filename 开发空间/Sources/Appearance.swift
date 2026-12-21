@@ -46,29 +46,23 @@ extension NSColor {
 }
 
 enum ReaderThemeID: String, CaseIterable, Codable {
-    case classic, coffee, celadon, seaSalt, mistPurple, inkBlue, paper
+    case classic, coffee, celadon, paper
 
     var label: String {
         switch self {
         case .classic: return "经典"
-        case .coffee: return "燕麦暖纸"
-        case .celadon: return "松烟青瓷"
-        case .seaSalt: return "雾港海盐"
-        case .mistPurple: return "暮藤烟紫"
-        case .inkBlue: return "深海微光"
-        case .paper: return "月白极简"
+        case .coffee: return "暖纸书页"
+        case .celadon: return "竹影柔绿"
+        case .paper: return "素墨极简"
         }
     }
 
     var detail: String {
         switch self {
         case .classic: return "中性深灰"
-        case .coffee: return "燕麦纸底 · 铜棕"
-        case .celadon: return "灰玉纸面 · 松烟绿"
-        case .seaSalt: return "冷雾灰蓝 · 钢蓝"
-        case .mistPurple: return "灰紫纸面 · 藤紫"
-        case .inkBlue: return "靛蓝墨色 · 冰蓝"
-        case .paper: return "中性纸白 · 灰绿"
+        case .coffee: return "温润米纸 · 低蓝光"
+        case .celadon: return "微绿纸面 · 舒缓护眼"
+        case .paper: return "纯净纸白 · 印刷质感"
         }
     }
 
@@ -85,11 +79,14 @@ enum ReaderThemeID: String, CaseIterable, Codable {
 
     static func stored(_ raw: String?, legacy: String? = nil) -> ReaderThemeID {
         if let raw = raw, let value = ReaderThemeID(rawValue: raw) { return value }
-        switch (legacy ?? "").lowercased() {
-        case "warmpaper": return .coffee
-        case "dark", "light": return .classic
-        default: return .classic
+        func migrated(_ value: String?) -> ReaderThemeID? {
+            switch (value ?? "").lowercased() {
+            case "warmpaper", "mistpurple": return .coffee
+            case "seasalt", "inkblue": return .paper
+            default: return nil
+            }
         }
+        return migrated(raw) ?? migrated(legacy) ?? .classic
     }
 }
 
@@ -134,99 +131,51 @@ enum ReaderThemeCatalog {
                                         unsaved: 0xA95A00, saved: 0x19764E)
         case .coffee:
             return dark
-                ? ReaderThemeDefinition(window: 0x211D19, panel: 0x2B2520, editor: 0x29231E,
-                                        text: 0xEEE3D6, muted: 0xBBAA98, border: 0x8D7967,
-                                        accent: 0xD7A37C, selection: 0x554131,
-                                        string: 0xB6C992, number: 0xE6B07A, key: 0xADC4DE, comment: 0xBBAA98,
-                                        main: 0x342B23, hover: 0x44372B, accentText: 0xE1B28D,
-                                        unsaved: 0xEDBD89, saved: 0xA8D1B2, panel2: 0x382E26,
-                                        accentForeground: 0x211D19)
-                : ReaderThemeDefinition(window: 0xF3EEE7, panel: 0xE9E1D6, editor: 0xFBF7F0,
-                                        text: 0x37302A, muted: 0x695A4D, border: 0x8C7B69,
-                                        accent: 0x955C36, selection: 0xE7D9C6,
-                                        string: 0x756127, number: 0x8D4C20, key: 0x62518A, comment: 0x695A4D,
-                                        main: 0xEDE6DB, hover: 0xE5DACE, accentText: 0x844F2C,
-                                        unsaved: 0x8D4C20, saved: 0x2E6247, panel2: 0xF2EBE1,
+                ? ReaderThemeDefinition(window: 0x22201E, panel: 0x2A2724, editor: 0x2F2C28,
+                                        text: 0xE6DFD3, muted: 0xA49B8F, border: 0x443F39,
+                                        accent: 0xD68C60, selection: 0x524438,
+                                        string: 0xA9C88E, number: 0xE4AF78, key: 0x9BC0E3, comment: 0xA09689,
+                                        main: 0x292623, hover: 0x36322E, accentText: 0xE4A884,
+                                        unsaved: 0xE4AF78, saved: 0x8EC8A6, panel2: 0x2D2A27,
+                                        accentForeground: 0x1F1C19)
+                : ReaderThemeDefinition(window: 0xF2EDE3, panel: 0xEAE4D7, editor: 0xFAF7F0,
+                                        text: 0x2E2925, muted: 0x665E55, border: 0xD2CBBD,
+                                        accent: 0xA3522D, selection: 0xEAE0CE,
+                                        string: 0x3E6B47, number: 0x8F4E1F, key: 0x385E8A, comment: 0x766D63,
+                                        main: 0xEDE6DA, hover: 0xE2DACB, accentText: 0x964926,
+                                        unsaved: 0x8F4E1F, saved: 0x2E6A4F, panel2: 0xEFE9DE,
                                         accentForeground: 0xFFFFFF)
         case .celadon:
             return dark
-                ? ReaderThemeDefinition(window: 0x19211D, panel: 0x222D26, editor: 0x202922,
-                                        text: 0xE1EADF, muted: 0xA6BAAA, border: 0x6F9279,
-                                        accent: 0x94C3A0, selection: 0x354B3A,
-                                        string: 0xA8CD95, number: 0xE2BA83, key: 0xA8C1E4, comment: 0xA6BAAA,
-                                        main: 0x2C382F, hover: 0x344738, accentText: 0x94C3A0,
-                                        unsaved: 0xE2BA83, saved: 0x94C3A0, panel2: 0x303D33,
-                                        accentForeground: 0x19211D)
-                : ReaderThemeDefinition(window: 0xF0F3EF, panel: 0xE4EBE2, editor: 0xFAFBF7,
-                                        text: 0x29372F, muted: 0x54665A, border: 0x738673,
-                                        accent: 0x35654B, selection: 0xD5E5D6,
-                                        string: 0x3D6B43, number: 0x885A24, key: 0x425F87, comment: 0x54665A,
-                                        main: 0xE9EFE6, hover: 0xDDE7DC, accentText: 0x35654B,
-                                        unsaved: 0x885A24, saved: 0x35654B, panel2: 0xEFF3EA,
-                                        accentForeground: 0xFFFFFF)
-        case .seaSalt:
-            return dark
-                ? ReaderThemeDefinition(window: 0x19232C, panel: 0x22303B, editor: 0x202B35,
-                                        text: 0xDFE9EF, muted: 0xA5B8C6, border: 0x7995A9,
-                                        accent: 0x98C0DC, selection: 0x354D60,
-                                        string: 0x9CCBB4, number: 0xE1B78C, key: 0xA9C8EC, comment: 0xA5B8C6,
-                                        main: 0x2B3B47, hover: 0x304655, accentText: 0x98C0DC,
-                                        unsaved: 0xE9BD8B, saved: 0xA7D5BC, panel2: 0x304250,
-                                        accentForeground: 0x19232C)
-                : ReaderThemeDefinition(window: 0xEDF2F5, panel: 0xE0E8EE, editor: 0xF8FBFC,
-                                        text: 0x253540, muted: 0x526575, border: 0x738491,
-                                        accent: 0x386783, selection: 0xD5E5EF,
-                                        string: 0x346B56, number: 0x8C5928, key: 0x386783, comment: 0x526575,
-                                        main: 0xE6EDF2, hover: 0xDBE5EC, accentText: 0x386783,
-                                        unsaved: 0x8C5928, saved: 0x346B56, panel2: 0xEDF3F6,
-                                        accentForeground: 0xFFFFFF)
-        case .mistPurple:
-            return dark
-                ? ReaderThemeDefinition(window: 0x231F29, panel: 0x2D2736, editor: 0x2A2432,
-                                        text: 0xEAE3F1, muted: 0xB9AAC8, border: 0x9C84B2,
-                                        accent: 0xC5ACDF, selection: 0x4E3E60,
-                                        string: 0xC0D2A3, number: 0xE6BA91, key: 0xD1B7EB, comment: 0xB9AAC8,
-                                        main: 0x382E43, hover: 0x453552, accentText: 0xC5ACDF,
-                                        unsaved: 0xE6BA91, saved: 0xAAD0B9, panel2: 0x3D3349,
-                                        accentForeground: 0x231F29)
-                : ReaderThemeDefinition(window: 0xF1EFF4, panel: 0xE6E0EC, editor: 0xFBF9FD,
-                                        text: 0x352F40, muted: 0x685C75, border: 0x8B7999,
-                                        accent: 0x72558D, selection: 0xE5DBEE,
-                                        string: 0x416D59, number: 0x8D5729, key: 0x72558D, comment: 0x685C75,
-                                        main: 0xEBE5F0, hover: 0xE3D9EB, accentText: 0x72558D,
-                                        unsaved: 0x825023, saved: 0x36624E, panel2: 0xF1ECF5,
-                                        accentForeground: 0xFFFFFF)
-        case .inkBlue:
-            return dark
-                ? ReaderThemeDefinition(window: 0x141E30, panel: 0x1D2A41, editor: 0x1A263B,
-                                        text: 0xE0E8F5, muted: 0xA6B6D0, border: 0x7892B5,
-                                        accent: 0xA6C2F1, selection: 0x344D73,
-                                        string: 0xA3CCB2, number: 0xE2BB87, key: 0xA6C2F1, comment: 0xA6B6D0,
-                                        main: 0x263650, hover: 0x304563, accentText: 0xA6C2F1,
-                                        unsaved: 0xE2BB87, saved: 0xA3CCB2, panel2: 0x2B3C58,
-                                        accentForeground: 0x141E30)
-                : ReaderThemeDefinition(window: 0xEEF2F7, panel: 0xE0E7F0, editor: 0xF8FAFE,
-                                        text: 0x25334B, muted: 0x52627B, border: 0x74859E,
-                                        accent: 0x375D9B, selection: 0xD9E4F5,
-                                        string: 0x356B54, number: 0x875825, key: 0x375D9B, comment: 0x52627B,
-                                        main: 0xE6ECF5, hover: 0xD4DFEE, accentText: 0x375D9B,
-                                        unsaved: 0x875825, saved: 0x356B54, panel2: 0xEDF2FA,
+                ? ReaderThemeDefinition(window: 0x1E2320, panel: 0x252C28, editor: 0x2B332E,
+                                        text: 0xDDE5DF, muted: 0x98A89D, border: 0x3D4841,
+                                        accent: 0x76B597, selection: 0x394E43,
+                                        string: 0x9FD0A2, number: 0xDFB882, key: 0x96BCE0, comment: 0x94A599,
+                                        main: 0x242B27, hover: 0x313B35, accentText: 0x8DC6AA,
+                                        unsaved: 0xDFB882, saved: 0x84C4A4, panel2: 0x28302B,
+                                        accentForeground: 0x1A201D)
+                : ReaderThemeDefinition(window: 0xECF1EC, panel: 0xE4EBE4, editor: 0xF5F8F4,
+                                        text: 0x243028, muted: 0x57675C, border: 0xC8D3C8,
+                                        accent: 0x2E6D53, selection: 0xD8E7DC,
+                                        string: 0x356B45, number: 0x8D5624, key: 0x345E85, comment: 0x637468,
+                                        main: 0xE7EEE7, hover: 0xDAE4DA, accentText: 0x286149,
+                                        unsaved: 0x8D5624, saved: 0x2E6D53, panel2: 0xEAF0EA,
                                         accentForeground: 0xFFFFFF)
         case .paper:
             return dark
-                ? ReaderThemeDefinition(window: 0x202321, panel: 0x2B302D, editor: 0x272C29,
-                                        text: 0xE7ECE8, muted: 0xB3BEB6, border: 0x899F91,
-                                        accent: 0xAEC7B7, selection: 0x3E5045,
-                                        string: 0xB3D3BF, number: 0xDDC198, key: 0xC6BDD9, comment: 0xB3BEB6,
-                                        main: 0x343C37, hover: 0x3E4B42, accentText: 0xAEC7B7,
-                                        unsaved: 0xDDC198, saved: 0xB3D3BF, panel2: 0x39433D,
-                                        accentForeground: 0x202321)
-                : ReaderThemeDefinition(window: 0xF2F3F2, panel: 0xE6E9E7, editor: 0xFCFDFC,
-                                        text: 0x2E3532, muted: 0x59655F, border: 0x77877C,
-                                        accent: 0x4D6659, selection: 0xDFE7E1,
-                                        string: 0x3A6B57, number: 0x865B30, key: 0x635B86, comment: 0x59655F,
-                                        main: 0xEBEFEC, hover: 0xDCE3DE, accentText: 0x4D6659,
-                                        unsaved: 0x865B30, saved: 0x3A6B57, panel2: 0xF2F5F2,
+                ? ReaderThemeDefinition(window: 0x1B1C1E, panel: 0x222427, editor: 0x26282B,
+                                        text: 0xE2E4E8, muted: 0x9499A3, border: 0x36393E,
+                                        accent: 0x7BA4D9, selection: 0x324359,
+                                        string: 0x9AC79E, number: 0xE0B680, key: 0x8CB3E4, comment: 0x90959E,
+                                        main: 0x212326, hover: 0x2E3136, accentText: 0x8CB3E4,
+                                        unsaved: 0xE0B680, saved: 0x83C2A3, panel2: 0x242629,
+                                        accentForeground: 0x181A1D)
+                : ReaderThemeDefinition(window: 0xF4F4F5, panel: 0xECECEE, editor: 0xFFFFFF,
+                                        text: 0x222428, muted: 0x61656D, border: 0xD1D1D5,
+                                        accent: 0x2E5C9A, selection: 0xE3ECF7,
+                                        string: 0x2E6E52, number: 0x9A521E, key: 0x2E5C9A, comment: 0x6B7078,
+                                        main: 0xEFEFF1, hover: 0xE4E4E7, accentText: 0x28528A,
+                                        unsaved: 0x9A521E, saved: 0x266B4F, panel2: 0xF0F0F2,
                                         accentForeground: 0xFFFFFF)
         }
     }

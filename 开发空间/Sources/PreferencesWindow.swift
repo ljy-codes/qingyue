@@ -112,11 +112,15 @@ final class ThemeCardButton: NSButton {
 
 private final class PreferencesThemeGrid: NSView {
     var cards: [ThemeCardButton] = []
+    var heightConstraint: NSLayoutConstraint?
     override var isFlipped: Bool { true }
     override func layout() {
         super.layout()
         let gap: CGFloat = 8
         let columns = bounds.width >= 260 ? 2 : 1
+        let rows = (cards.count + columns - 1) / columns
+        let requiredHeight = max(72, CGFloat(rows * 80 - 8))
+        if heightConstraint?.constant != requiredHeight { heightConstraint?.constant = requiredHeight }
         let width = max(1, (bounds.width - CGFloat(columns - 1) * gap) / CGFloat(columns))
         for (index, card) in cards.enumerated() {
             card.frame = NSRect(x: CGFloat(index % columns) * (width + gap),
@@ -341,7 +345,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         categoryPanel.addSubview(appTitle)
         themedLabels.append(appTitle)
         let names = ["阅读排版", "主题外观", "应用图标"]
-        let details = ["字体与阅读节奏", "七套明暗主题", "四款原始图标"]
+        let details = ["字体与阅读节奏", "四套阅读主题", "四款原始图标"]
         let keys = ["reading", "theme", "icon"]
         for index in names.indices {
             let button = NSButton(title: names[index], target: self, action: #selector(changeSection(_:)))
@@ -406,7 +410,9 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         themeGroup.addArrangedSubview(followSystemCheck); themeGroup.addArrangedSubview(darkCheck)
         addRow("当前主题", control: themePopup, to: themeGroup)
         themeGrid.translatesAutoresizingMaskIntoConstraints = false
-        themeGrid.heightAnchor.constraint(equalToConstant: 312).isActive = true
+        let themeGridHeight = themeGrid.heightAnchor.constraint(equalToConstant: 152)
+        themeGrid.heightConstraint = themeGridHeight
+        themeGridHeight.isActive = true
         for id in ReaderThemeID.allCases {
             let card = ThemeCardButton(themeID: id, dark: effectiveDark, selected: id == state.themeID)
             card.onSelect = { [weak self] in self?.state.themeID = id; self?.refreshUI() }

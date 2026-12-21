@@ -65,7 +65,7 @@ struct ReadingHomeWindowTests {
             ReadingHomeChapter(title: "阅读札记", sourceAnchor: 0),
             ReadingHomeChapter(title: "茶与留白", sourceAnchor: 32)
         ], sourceLength: source.utf16.count)
-        var snapshot = ReadingHomeSnapshot(items: [item], annotations: [annotation, crossDocument], documents: [documentURL.path: document], theme: ReaderTheme(id: .inkBlue, dark: true), warnings: [], openDocumentText: [documentURL.path: source])
+        var snapshot = ReadingHomeSnapshot(items: [item], annotations: [annotation, crossDocument], documents: [documentURL.path: document], theme: ReaderTheme(id: .paper, dark: true), warnings: [], openDocumentText: [documentURL.path: source])
         let home = ReadingHomeWindow(supportDirectory: directory.appendingPathComponent("Support"), defaults: defaults)
         home.snapshotProvider = { snapshot }
         var openedItems: [ReadingListItem] = []
