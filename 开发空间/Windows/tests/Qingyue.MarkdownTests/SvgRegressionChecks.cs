@@ -92,7 +92,12 @@ internal static class SvgRegressionChecks
             Sample.Replace("<title>", "<image href=\"https://invalid.test/a.png\"/><title>"),
             Sample.Replace("width=\"1100\"", "width=\"100000\""),
             Sample.Replace("height=\"500\"", "height=\"4000\""),
-            Sample.Replace("<title>", "<!--not in the allowlist--><title>"),
+            Sample.Replace("<title>", "<!DOCTYPE svg><title>"),
+            Sample.Replace("<title>", "<![CDATA[bad]]><title>"),
+            Sample.Replace("<title>", "<!--unclosed comment<title>"),
+            Sample.Replace("<title>", "<style>@import url(https://invalid.test/a.css);</style><title>"),
+            Sample.Replace("<title>", "<style>.a { fill: url(https://invalid.test/a); }</style><title>"),
+            Sample.Replace("<title>", "<style><rect/></style><title>"),
             Sample.Replace("<title>", "<g onload=\"bad()\"/><title>"),
             Sample.Replace("<title>", "<g fill=\"url(https://invalid.test/a)\"/><title>")
         })
@@ -109,6 +114,60 @@ internal static class SvgRegressionChecks
         string nodes = "<svg width=\"10\" height=\"10\">" + string.Concat(Enumerable.Repeat("<rect width=\"1\" height=\"1\"/>", 2001)) + "</svg>";
         Check(!SvgDiagram.TryParse(nodes, out _), "SVG node count is bounded");
         Check(!SvgDiagram.TryParse(Sample.Replace("<title>", new string(' ', 256_000) + "<title>"), out _), "SVG source bytes are bounded");
+    }
+
+    public static void StyledCommentsAndTallDiagram()
+    {
+        const string styled = """
+            <svg width="1170" height="1130" viewBox="0 0 1170 1130" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="t1">
+              <title id="t1">纵向流程图样式与注释回归</title>
+              <style>
+                text { fill: #dce0df; font: 14px "Microsoft YaHei", "PingFang SC", sans-serif; }
+                .diagram-box { fill: #242a2b; stroke: #424b4c; stroke-width: 1; }
+                .diagram-dash { fill: none; stroke: #d5c39d; stroke-width: 1; stroke-dasharray: 5 4; }
+                .diagram-arrow { fill: #b0b9b8; stroke: none; }
+                .diagram-label { fill: #d5c39d; font-size: 13px; font-weight: 700; paint-order: stroke; stroke: #1c2122; stroke-width: 3px; stroke-linejoin: round; }
+              </style>
+              <rect x="0" y="0" width="1170" height="1130" fill="#1c2122"/>
+              <defs>
+                <marker id="q-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" class="diagram-arrow"/>
+                </marker>
+              </defs>
+
+              <!-- 分区注释：不应阻断解析，也不应出现在正文中 -->
+              <rect class="diagram-box" x="100" y="40" width="320" height="60" rx="4"/>
+              <text x="260" y="75" text-anchor="middle">入口校验</text>
+
+              <path class="diagram-dash" d="M 260 100 L 260 220" marker-end="url(#q-arrow)"/>
+              <text x="276" y="165" class="diagram-label">虚线分支</text>
+            </svg>
+            """;
+        Check(SvgDiagram.TryParse(styled, out var diagram), "styled tall SVG with XML comments parses");
+        Check(diagram.Width == 1170 && diagram.Height == 1130, "tall SVG preserves natural size 1170x1130");
+        Check(diagram.Visual is Image { Source: BitmapImage bm } && bm.IsFrozen &&
+            bm.PixelWidth > 1500 && (long)bm.PixelWidth * bm.PixelHeight <= 4_000_000,
+            "tall SVG scales smoothly within 4M pixel cap");
+        var nodes = Descendants(diagram.Canvas).ToArray();
+        var rects = nodes.OfType<Rectangle>().ToArray();
+        Check(rects.Length == 2, "background and diagram box render");
+        Check(rects[1].Fill is SolidColorBrush fill && fill.Color == Color.FromRgb(0x24, 0x2a, 0x2b), "CSS class fill applies to rect");
+        Check(rects[1].Stroke is SolidColorBrush stroke && stroke.Color == Color.FromRgb(0x42, 0x4b, 0x4c), "CSS class stroke applies to rect");
+        var paths = nodes.OfType<System.Windows.Shapes.Path>().ToArray();
+        Check(paths.Length == 2, "connector and marker arrow render");
+        Check(paths[0].StrokeDashArray is { Count: 2 }, "CSS stroke-dasharray applies to path");
+        Check(paths[1].Fill is SolidColorBrush arrowFill && arrowFill.Color == Color.FromRgb(0xb0, 0xb9, 0xb8),
+            "explicit <style> .diagram-arrow overrides built-in fallback color");
+        var texts = nodes.OfType<TextBlock>().ToArray();
+        Check(texts.Length == 2, "both SVG labels render without comment leakage");
+        Check(texts[0].Foreground is SolidColorBrush tf0 && tf0.Color == Color.FromRgb(0xdc, 0xe0, 0xdf) && Math.Abs(texts[0].FontSize - 14) < .01,
+            "CSS text tag rule applies font shorthand and fill");
+        Check(texts[1].Foreground is SolidColorBrush tf1 && tf1.Color == Color.FromRgb(0xd5, 0xc3, 0x9d) &&
+            Math.Abs(texts[1].FontSize - 13) < .01 && texts[1].FontWeight == FontWeights.Bold,
+            "CSS .diagram-label class overrides text fill, px font-size and numeric weight");
+        var preview = new MarkdownPreview(styled, 16, 680);
+        Check(preview.Document.Blocks.OfType<BlockUIContainer>().Count() == 1 && !Visible(preview).Contains("分区注释"),
+            "MarkdownPreview renders styled SVG cleanly without leaking comments");
     }
 
     public static void ResponsiveLayout()

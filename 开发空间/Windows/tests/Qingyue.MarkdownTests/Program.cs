@@ -72,6 +72,7 @@ internal static class Program
             ("preview two-dash table syntax", () => TableSyntaxCompatibility(2)),
             ("preview three-dash table syntax", () => TableSyntaxCompatibility(3)),
             ("preview incomplete table syntax stays text", IncompleteTableSyntax),
+            ("tables and inline code handle literal backslash inside code spans", TableCodeSpanBackslash),
             ("preview update, width and font scale", Update),
             ("dynamic theme resource updates", Theme),
             ("editor token ranges and precedence", Tokens),
@@ -92,6 +93,7 @@ internal static class Program
             ("SVG blank lines, wrappers and source mapping stay together", SvgRegressionChecks.BlocksAndMapping),
             ("SVG fences and indented code remain literal", SvgRegressionChecks.LiteralCode),
             ("SVG rejected input and resource limits preserve source", SvgRegressionChecks.LimitsAndFallback),
+            ("SVG inline style, XML comments and tall diagrams render accurately", SvgRegressionChecks.StyledCommentsAndTallDiagram),
             ("SVG image reflows on narrow and wide Windows panes", SvgRegressionChecks.ResponsiveLayout),
             ("data URI image after a table renders as an image block", ImageChecks.DataUriAfterTable),
             ("local file image renders with alt caption", ImageChecks.LocalFileImage),
@@ -553,6 +555,43 @@ internal static class Program
             using var output = File.Create(Path.Combine(directory, dark ? "markdown-dark.png" : "markdown-light.png"));
             encoder.Save(output);
         }
+    }
+
+    private static void TableCodeSpanBackslash()
+    {
+        const string markdown =
+            "| 用例编号 | 场景 | 前置条件 | 操作步骤 | 预期结果 |\n" +
+            "| --- | --- | --- | --- | --- |\n" +
+            "| TC-01 | 基础 | 准备数据 | 执行查询 | 正常返回 |\n" +
+            "| TC-05 | `wildcard` 转义 | 含 `*`/`?`/`\\`/`%`/`_` 文本 | 用 `keyword` 查询 | `*`/`?`/`\\` 转义不报错，`%`/`_` 字面量匹配 |\n" +
+            "| TC-06 | 管道与未闭合反引号 | a\\|b 与 `c|d` 与孤立 ` 字符 | 校验列数 | 保持完整 5 列 |\n";
+        var model = ReadingModel.Build(markdown, TextKind.Markdown);
+        Equal(1, model.Blocks.Count, "table with `\\` inside code span stays a single Table block");
+        Equal(ReadingBlockKind.Table, model.Blocks[0].Kind, "single block is a Table");
+        var modelRows = model.Blocks[0].Text.Split('\n');
+        Equal(4, modelRows.Length, "header plus all 3 body rows survive");
+        foreach (string row in modelRows)
+            Equal(5, row.Split('\t').Length, "every parsed table row preserves 5 columns");
+        Check(modelRows[2].Contains("含 */?/\\/%/_ 文本", StringComparison.Ordinal),
+            "TC-05 backslash code span renders cleanly without eating closing backtick");
+
+        var preview = new MarkdownPreview(markdown, 16, 680);
+        var table = preview.Document.Blocks.OfType<Table>().Single();
+        Equal(4, table.RowGroups.Single().Rows.Count, "preview table renders all 4 rows");
+        var tc05Row = table.RowGroups.Single().Rows[2];
+        Equal(5, tc05Row.Cells.Count, "TC-05 preview row has 5 cells");
+        var cell2Runs = Runs(((Paragraph)tc05Row.Cells[2].Blocks.FirstBlock).Inlines).ToArray();
+        Check(cell2Runs.Any(r => r.Text == "\\" && r.FontFamily.Source.Contains("Consolas")),
+            "backslash inside `\\` renders as styled inline code");
+        Check(cell2Runs.Any(r => r.Text == "%" && r.FontFamily.Source.Contains("Consolas")),
+            "following `%` code span stays aligned");
+
+        const string quote = "> 规则：`\\` -> `\\\\`、`*` -> `\\*`、`?` -> `\\?`；`%` 与 `_` 无需转义。";
+        var quoteModel = ReadingModel.Build(quote, TextKind.Markdown);
+        Equal("规则：\\ -> \\\\、* -> \\*、? -> \\?；% 与 _ 无需转义。", quoteModel.VisibleText,
+            "inline code spans with backslashes close accurately in prose");
+        Check(MarkdownSyntax.Tokens("`\\` 和 `%`").Count(t => t.ResourceKey == "SyntaxStringBrush") == 2,
+            "syntax highlighter marks both `\\` and `%` as code spans");
     }
 
     private static IEnumerable<Paragraph> AllParagraphs(BlockCollection blocks)

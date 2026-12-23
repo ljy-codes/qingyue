@@ -24,31 +24,39 @@ public static class MarkdownCodeSpan
             int opening = index;
             while (index < text.Length && text[index] == '`') index++;
             int delimiter = index - opening;
-            int probe = index;
-            int closing = -1;
-            while (probe < text.Length)
-            {
-                if (text[probe] != '`' || Escaped(text, probe))
-                {
-                    probe++;
-                    continue;
-                }
-
-                int runStart = probe;
-                while (probe < text.Length && text[probe] == '`') probe++;
-                if (probe - runStart == delimiter)
-                {
-                    closing = probe;
-                    break;
-                }
-            }
-
+            int closing = FindClosing(text, index, text.Length, delimiter);
             if (closing < 0) continue;
             if (start < closing && end > opening && !(start <= opening && end >= closing))
                 return true;
             index = closing;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Finds the exclusive end index of the matching closing backtick run of length
+    /// <paramref name="delimiter"/> within [<paramref name="start"/>, <paramref name="end"/>),
+    /// or -1 when unmatched. Per CommonMark, backslashes inside code spans are literal and
+    /// never escape closing backticks.
+    /// </summary>
+    public static int FindClosing(string text, int start, int end, int delimiter)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        int probe = start;
+        while (probe < end)
+        {
+            if (text[probe] != '`')
+            {
+                probe++;
+                continue;
+            }
+
+            int runStart = probe;
+            while (probe < end && text[probe] == '`') probe++;
+            if (probe - runStart == delimiter)
+                return probe;
+        }
+        return -1;
     }
 
     private static bool Escaped(string text, int index)

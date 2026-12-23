@@ -517,7 +517,9 @@ public sealed class ReadingModel
             if (slashes % 2 == 0) end--;
         }
         var cells = new List<string>();
-        int cellStart = start, ticks = 0;
+        int cellStart = start;
+        ulong unmatchedShort = 0;
+        HashSet<int>? unmatchedLong = null;
         for (int i = start; i < end; i++)
         {
             if (value[i] == '\\') { i++; continue; }
@@ -525,10 +527,19 @@ public sealed class ReadingModel
             {
                 int run = 1;
                 while (i + run < end && value[i + run] == '`') run++;
-                ticks = ticks == run ? 0 : ticks == 0 ? run : ticks;
-                i += run - 1;
+                bool knownUnmatched = run <= 64
+                    ? (unmatchedShort & (1UL << (run - 1))) != 0
+                    : unmatchedLong?.Contains(run) == true;
+                int close = knownUnmatched ? -1 : MarkdownCodeSpan.FindClosing(value, i + run, end, run);
+                if (close >= 0) i = close - 1;
+                else
+                {
+                    if (run <= 64) unmatchedShort |= 1UL << (run - 1);
+                    else (unmatchedLong ??= []).Add(run);
+                    i += run - 1;
+                }
             }
-            else if (value[i] == '|' && ticks == 0)
+            else if (value[i] == '|')
             {
                 cells.Add(value[cellStart..i].Trim());
                 if (cells.Count >= 32) return null;
