@@ -6,25 +6,50 @@ struct QuickOpenItem {
     let title: String
     let subtitle: String
     let isOpen: Bool
+    var badge: String? = nil
+
+    var resolvedBadge: String {
+        if let badge, !badge.isEmpty { return badge }
+        if isOpen { return "已打开" }
+        if id.hasPrefix("command:") { return "命令" }
+        if id.hasPrefix("heading:") { return "章节" }
+        if id.hasPrefix("workspace:") { return "工作区" }
+        return "最近"
+    }
 }
 
-/// A picker for items already supplied by the reader. It never enumerates
-/// directories or opens files, and does not change the parent document state.
+struct QuickOpenPalette {
+    let window: NSColor
+    let editor: NSColor
+    let text: NSColor
+    let muted: NSColor
+    let accent: NSColor
+    let selection: NSColor
+    let dark: Bool
+}
+
+/// A picker for items already supplied by the reader: open tabs, recent files,
+/// workspace files, commands (`>` prefix or direct search) and current-document
+/// headings (`#` prefix). It never enumerates directories or mutates files itself.
 final class QuickOpenController: NSWindowController, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
     private let items: [QuickOpenItem]
     private var results: [QuickOpenItem] = []
     private let onSelect: (String) -> Void
+    private let heading = NSTextField(labelWithString: "搜索已打开、最近与工作区文件 · 输入 > 执行命令 · 输入 # 跳转章节")
     private let search = NSSearchField()
+    private let scroll = NSScrollView()
     private let table = QuickOpenTable()
     private let summary = NSTextField(labelWithString: "")
-    private let emptyLabel = NSTextField(labelWithString: "没有匹配的文件")
+    private let emptyLabel = NSTextField(labelWithString: "没有匹配的结果")
+    private var palette: QuickOpenPalette?
     private weak var parent: NSWindow?
     private var completed = false
 
-    init(items: [QuickOpenItem], onSelect: @escaping (String) -> Void) {
+    init(items: [QuickOpenItem], palette: QuickOpenPalette? = nil, initialQuery: String = "", onSelect: @escaping (String) -> Void) {
         self.items = items
+        self.palette = palette
         self.onSelect = onSelect
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 640, height: 450),
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 660, height: 460),
                             styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         panel.title = "快速打开"
         panel.minSize = NSSize(width: 500, height: 300)
@@ -35,6 +60,8 @@ final class QuickOpenController: NSWindowController, NSWindowDelegate, NSTableVi
         super.init(window: panel)
         panel.delegate = self
         buildInterface()
+        if !initialQuery.isEmpty { search.stringValue = initialQuery }
+        applyPalette()
         reloadResults()
     }
 
@@ -43,8 +70,12 @@ final class QuickOpenController: NSWindowController, NSWindowDelegate, NSTableVi
     func present(relativeTo parent: NSWindow?) {
         self.parent = parent
         completed = false
-        if let parent = parent {
+        if let palette {
+            window?.appearance = NSAppearance(named: palette.dark ? .darkAqua : .aqua)
+        } else if let parent = parent {
             window?.appearance = parent.appearance
+        }
+        if let parent = parent {
             if let panel = window {
                 let desired = NSPoint(x: parent.frame.midX - panel.frame.width / 2,
                                       y: parent.frame.maxY - panel.frame.height - 70)
@@ -63,16 +94,31 @@ final class QuickOpenController: NSWindowController, NSWindowDelegate, NSTableVi
         search.selectText(nil)
     }
 
-    /// Terms match filenames or paths, ignoring case, diacritics and width.
+    /// Terms match filenames, paths, commands or headings, ignoring case, diacritics and width.
+    /// Prefix `>` filters to commands; prefix `#` filters to current-document headings.
     /// Open documents rank first; then filename exact/prefix/substring matches.
-    /// Stable ties retain the caller's tab or recent-file ordering.
     static func filteredItems(_ items: [QuickOpenItem], query: String) -> [QuickOpenItem] {
-        let foldedQuery = folded(query).trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedRaw = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let commandOnly = trimmedRaw.hasPrefix(">") || trimmedRaw.hasPrefix("＞")
+        let headingOnly = trimmedRaw.hasPrefix("#") || trimmedRaw.hasPrefix("＃")
+        let effectiveQuery: String
+        if commandOnly || headingOnly {
+            effectiveQuery = String(trimmedRaw.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)
+        } else {
+            effectiveQuery = trimmedRaw
+        }
+        let foldedQuery = folded(effectiveQuery)
         let terms = foldedQuery.split(whereSeparator: { $0.isWhitespace }).map(String.init)
         var seen = Set<String>()
         let ranked = items.enumerated().compactMap { index, item -> (item: QuickOpenItem, index: Int, rank: Int)? in
             guard seen.insert(item.id).inserted else { return nil }
-            if terms.isEmpty { return (item, index, 0) }
+            let isCommand = item.id.hasPrefix("command:")
+            let isHeading = item.id.hasPrefix("heading:")
+            if commandOnly && !isCommand { return nil }
+            if headingOnly && !isHeading { return nil }
+            // Keep document outline headings tucked behind `#` when browsing files.
+            if !headingOnly && isHeading { return nil }
+            if terms.isEmpty { return (item, index, isCommand && !commandOnly ? 5 : 0) }
             let title = folded(item.title), subtitle = folded(item.subtitle)
             guard terms.allSatisfy({ title.contains($0) || subtitle.contains($0) }) else { return nil }
             let rank: Int
@@ -96,16 +142,14 @@ final class QuickOpenController: NSWindowController, NSWindowDelegate, NSTableVi
 
     private func buildInterface() {
         guard let content = window?.contentView else { return }
-        let heading = NSTextField(labelWithString: "搜索已打开和最近使用的文件")
+        content.wantsLayer = true
         heading.font = .systemFont(ofSize: 12)
         heading.textColor = .secondaryLabelColor
-        search.placeholderString = "输入文件名或路径"
+        search.placeholderString = "输入文件名、路径，或输入 > 命令、# 章节"
         search.setAccessibilityLabel("快速打开搜索")
+        search.setAccessibilityIdentifier("QuickOpenSearch")
         search.font = .systemFont(ofSize: 15)
         search.delegate = self
-        // Enter is handled through the field editor delegate. An NSSearchField
-        // also sends its action when its clear button is used, which must not
-        // accidentally open the first remaining item.
         search.target = nil
         search.action = nil
         search.sendsWholeSearchString = true
@@ -128,7 +172,6 @@ final class QuickOpenController: NSWindowController, NSWindowDelegate, NSTableVi
         column.resizingMask = .autoresizingMask
         table.addTableColumn(column)
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
-        let scroll = NSScrollView()
         scroll.borderType = .bezelBorder
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -145,6 +188,7 @@ final class QuickOpenController: NSWindowController, NSWindowDelegate, NSTableVi
         }
         NSLayoutConstraint.activate([
             heading.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
+            heading.trailingAnchor.constraint(lessThanOrEqualTo: content.trailingAnchor, constant: -20),
             heading.topAnchor.constraint(equalTo: content.topAnchor, constant: 16),
             search.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
             search.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
@@ -163,6 +207,19 @@ final class QuickOpenController: NSWindowController, NSWindowDelegate, NSTableVi
         ])
     }
 
+    private func applyPalette() {
+        guard let palette else { return }
+        window?.appearance = NSAppearance(named: palette.dark ? .darkAqua : .aqua)
+        window?.contentView?.layer?.backgroundColor = palette.window.cgColor
+        heading.textColor = palette.muted
+        summary.textColor = palette.muted
+        emptyLabel.textColor = palette.muted
+        search.backgroundColor = palette.editor
+        search.textColor = palette.text
+        table.backgroundColor = palette.editor
+        scroll.backgroundColor = palette.editor
+    }
+
     private func reloadResults() {
         let oldID = results.indices.contains(table.selectedRow) ? results[table.selectedRow].id : nil
         results = Self.filteredItems(items, query: search.stringValue)
@@ -173,8 +230,15 @@ final class QuickOpenController: NSWindowController, NSWindowDelegate, NSTableVi
             table.scrollRowToVisible(row)
         }
         emptyLabel.isHidden = !results.isEmpty
-        emptyLabel.stringValue = items.isEmpty ? "尚无已打开或最近使用的文件" : "没有匹配的文件"
-        summary.stringValue = "\(results.count) 个结果 · ↑↓ 选择 · Return 打开 · Esc 取消"
+        let raw = search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if raw.hasPrefix("#") || raw.hasPrefix("＃") {
+            emptyLabel.stringValue = "当前文档没有匹配的目录章节"
+        } else if raw.hasPrefix(">") || raw.hasPrefix("＞") {
+            emptyLabel.stringValue = "没有匹配的命令"
+        } else {
+            emptyLabel.stringValue = items.isEmpty ? "尚无已打开或最近使用的文件" : "没有匹配的文件或命令"
+        }
+        summary.stringValue = "\(results.count) 个结果 · ↑↓ 选择 · Return 执行 · > 命令 · # 章节 · Esc 取消"
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { results.count }
@@ -186,10 +250,16 @@ final class QuickOpenController: NSWindowController, NSWindowDelegate, NSTableVi
         if let reused = tableView.makeView(withIdentifier: id, owner: self) as? QuickOpenCell { cell = reused }
         else { cell = QuickOpenCell(); cell.identifier = id }
         let item = results[row]
+        let badge = item.resolvedBadge
         cell.nameLabel.stringValue = item.title
         cell.pathLabel.stringValue = item.subtitle
-        cell.sourceLabel.stringValue = item.isOpen ? "已打开" : "最近"
-        cell.setAccessibilityLabel("\(item.title)，\(item.isOpen ? "已打开" : "最近")，\(item.subtitle)")
+        cell.sourceLabel.stringValue = badge
+        if let palette {
+            cell.nameLabel.textColor = palette.text
+            cell.pathLabel.textColor = palette.muted
+            cell.sourceLabel.textColor = (item.isOpen || item.id.hasPrefix("command:")) ? palette.accent : palette.muted
+        }
+        cell.setAccessibilityLabel("\(item.title)，\(badge)，\(item.subtitle)")
         cell.toolTip = item.subtitle
         return cell
     }
@@ -200,7 +270,6 @@ final class QuickOpenController: NSWindowController, NSWindowDelegate, NSTableVi
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        // Candidate handling stays with the input method until composition commits.
         guard !textView.hasMarkedText() else { return false }
         switch NSStringFromSelector(commandSelector) {
         case "moveDown:": moveSelection(by: 1); return true
@@ -281,7 +350,7 @@ private final class QuickOpenCell: NSTableCellView {
             nameLabel.trailingAnchor.constraint(lessThanOrEqualTo: sourceLabel.leadingAnchor, constant: -10),
             sourceLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
             sourceLabel.centerYAnchor.constraint(equalTo: nameLabel.centerYAnchor),
-            sourceLabel.widthAnchor.constraint(equalToConstant: 48),
+            sourceLabel.widthAnchor.constraint(equalToConstant: 56),
             pathLabel.leadingAnchor.constraint(equalTo: nameLabel.leadingAnchor),
             pathLabel.topAnchor.constraint(equalTo: nameLabel.bottomAnchor, constant: 3),
             pathLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12)

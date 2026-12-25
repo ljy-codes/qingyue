@@ -39,9 +39,32 @@ struct MermaidSequenceTests {
         try check(try MermaidSequence.parse("\u{FEFF}sequenceDiagram %% trailing\r\nautonumber %% trailing\r\nparticipant A\r\n").autoNumber, "BOM CRLF and supported trailing comments")
         try check(try MermaidSequence.parse("sequenceDiagram\nparticipant a-b as A\na-b->>B: <script>literal</script>\n").events[0].text == "<script>literal</script>", "HTML remains literal text")
 
-        let invalid = ["", "   ", "graph TD\nA-->B", "sequenceDiagram", "sequenceDiagram\nalt condition\nA->>B: x\nend",
-                       "sequenceDiagram\nloop 3\nA->>B: x\nend", "sequenceDiagram\nactivate A", "sequenceDiagram\ndeactivate B",
-                       "sequenceDiagram\nA->>+B: x", "sequenceDiagram\nA->>-B: x", "sequenceDiagram\nA=>B: bad",
+        let structuredSeq = try MermaidSequence.parse("""
+        sequenceDiagram
+        participant UI as 界面
+        participant Core as 引擎
+        activate UI
+        loop 轮询检查
+            UI->>+Core: 请求解析
+            alt 命中缓存
+                Core-->>-UI: 直接返回
+            else 需要重算
+                opt 异步预热
+                    Core->>Core: 构建索引
+                end
+                Core-->>UI: 返回新快照
+            end
+        end
+        deactivate UI
+        """)
+        check(structuredSeq.blocks.count == 3 && structuredSeq.activations.count == 2, "alt/else/opt/loop blocks and activations parse cleanly")
+        let structuredLayout = try MermaidSequence.layout(structuredSeq)
+        check(structuredLayout.size.width > 240 && structuredLayout.size.height > 260, "structured sequence layout succeeds")
+        _ = try MermaidSequence.render("sequenceDiagram\nA->>+B: 请求\nalt 成功\nB-->>-A: 响应\nend", fontSize: 13, dark: true)
+
+        let invalid = ["", "   ", "graph TD\nA-->B", "sequenceDiagram", "sequenceDiagram\nalt condition\nA->>B: x",
+                       "sequenceDiagram\nelse 分支\nA->>B: x\nend", "sequenceDiagram\nend", "sequenceDiagram\ndeactivate B",
+                       "sequenceDiagram\nA->>-B: x", "sequenceDiagram\nA=>B: bad",
                        "sequenceDiagram\nA->>B: ", "sequenceDiagram\nA->>B: first; second", "sequenceDiagram\n%%{init: x}%%",
                        "sequenceDiagram\nA->>B: x\nautonumber", "sequenceDiagram\nautonumber 1 2\nparticipant A",
                        "sequenceDiagram\nparticipant A\nparticipant A", "sequenceDiagram\nparticipant A as ",

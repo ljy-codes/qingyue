@@ -30,7 +30,7 @@ struct FileCoreTests {
         }
 
         try test("UTF-8 BOM / UTF-16 BOM / GB18030 roundtrip") {
-            for codec in TextCodec.allCases {
+            for codec in TextCodec.allCases.filter(\.supportsFullUnicode) {
                 let url = directory.appendingPathComponent(codec.rawValue + ".txt")
                 let raw = "你好，世界 😀\r\n配置 = 真\r\n"
                 let data = try codec.encode(raw)
@@ -46,6 +46,26 @@ struct FileCoreTests {
                 try file.save()
                 try expect(codec.decode(Data(contentsOf: url)) == raw + "新增一行\r\n", "edit retains encoding / newline")
                 try expect(!file.isDirty, "successful save resets baseline")
+            }
+        }
+
+        try test("Big5 / Shift-JIS / Windows-1252 legacy encodings roundtrip") {
+            let cases: [(TextCodec, String)] = [
+                (.big5, "繁體中文閱讀測試\r\n設定 = 真\r\n"),
+                (.shiftJIS, "日本語のテキスト表示\r\n設定 = 真\r\n"),
+                (.windows1252, "Café résumé — 100 €\r\nconfig = true\r\n")
+            ]
+            for (codec, raw) in cases {
+                let url = directory.appendingPathComponent("legacy-" + codec.rawValue + ".txt")
+                let data = try codec.encode(raw)
+                try data.write(to: url)
+                let file = try TextFile.open(url, codec: codec)
+                try expect(file.codec == codec && file.lineEnding == .crlf && !file.isDirty, "open \(codec.label)")
+                try file.save()
+                try expect(Data(contentsOf: url) == data, "unchanged roundtrip for \(codec.label)")
+                file.text += "OK\n"
+                try file.save()
+                try expect(codec.decode(Data(contentsOf: url)) == raw + "OK\r\n", "save retains \(codec.label)")
             }
         }
 
@@ -432,7 +452,7 @@ struct FileCoreTests {
         }
 
         try test("Untouched cached mixed snapshots retain exact bytes when copied or explicitly overwritten") {
-            for codec in TextCodec.allCases {
+            for codec in TextCodec.allCases.filter(\.supportsFullUnicode) {
                 let url = directory.appendingPathComponent("cached-mixed-\(codec.rawValue).txt")
                 let copy = directory.appendingPathComponent("cached-mixed-copy-\(codec.rawValue).txt")
                 let original = try codec.encode("甲\r\n乙\n丙\r")
@@ -660,6 +680,33 @@ struct FileCoreTests {
             try handle.truncate(atOffset: UInt64(TextFile.maximumSize + 1))
             try handle.close()
             try expectError({ _ = try TextFile.open(huge) }, matching: .tooLarge)
+        }
+
+        try test("Oversize log files can open their trailing slice in read-only protected mode") {
+            let hugeLog = directory.appendingPathComponent("huge-server.log")
+            let exportedTail = directory.appendingPathComponent("exported-tail.log")
+            fm.createFile(atPath: hugeLog.path, contents: nil)
+            let handle = try FileHandle(forWritingTo: hugeLog)
+            try handle.truncate(atOffset: UInt64(TextFile.maximumSize + 64 * 1024))
+            try handle.seek(toOffset: UInt64(TextFile.maximumSize + 64 * 1024 - 128))
+            let tailMarker = "\n2026-12-25 20:00:01 [INFO] 尾部日志正常读取 😀\n2026-12-25 20:00:02 [WARN] 结束\n"
+            // Fill the last 4096 bytes with valid ASCII log lines so no NUL bytes remain in the tail window.
+            let padding = String(repeating: "2026-12-25 19:59:59 [DEBUG] log line ok\n", count: 120)
+            let payload = Data((padding + tailMarker).utf8)
+            try handle.seek(toOffset: UInt64(TextFile.maximumSize + 64 * 1024 - payload.count))
+            try handle.write(contentsOf: payload)
+            try handle.close()
+            let originalSize = (try fm.attributesOfItem(atPath: hugeLog.path)[.size] as? NSNumber)?.intValue ?? 0
+            try expectError({ _ = try TextFile.open(hugeLog) }, matching: .tooLarge)
+            let tail = try TextFile.openTail(hugeLog, maxBytes: 4096)
+            try expect(tail.isReadOnlyTail && tail.skippedPrefixBytes > TextFile.maximumSize && !tail.isDirty, "tail slice records skipped bytes and starts clean")
+            try expect(tail.text.contains("尾部日志正常读取 😀"), "tail slice decodes final UTF-8 log lines cleanly")
+            try expectIO({ try tail.save() }, contains: "另存为")
+            try expectIO({ try tail.save(to: hugeLog, allowOverwrite: true) }, contains: "不能直接覆盖原文件")
+            let afterSize = (try fm.attributesOfItem(atPath: hugeLog.path)[.size] as? NSNumber)?.intValue ?? 0
+            try expect(afterSize == originalSize, "protected tail save never truncates original huge log")
+            try tail.save(to: exportedTail)
+            try expect(!tail.isReadOnlyTail && (try String(contentsOf: exportedTail, encoding: .utf8)).contains("尾部日志正常读取 😀"), "Save As exports the tail slice safely")
         }
 
         print("FileCoreTests: \(passed) groups passed")

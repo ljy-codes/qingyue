@@ -147,9 +147,21 @@ enum ReadingShare {
             guard value != nil else { return }
             if input.attribute(NSAttributedString.Key("qingyue.blockKind"), at: range.location, effectiveRange: nil) as? String == "diagram" { diagrams.append(range) }
         }
-        // Diagrams keep selectable source immediately below their presentation.
-        // Export that source, not an undocumented raster snapshot of the diagram.
-        for range in diagrams.reversed() { output.replaceCharacters(in: range, with: "") }
+        // Rendered diagrams hide their raw fence in reading mode while storing
+        // `qingyue.mermaidSource` on the attachment. Restore that source when
+        // copying or exporting HTML so recipients still receive clean Mermaid code.
+        for range in diagrams.reversed() {
+            if let source = input.attribute(NSAttributedString.Key("qingyue.mermaidSource"), at: range.location, effectiveRange: nil) as? String,
+               !source.isEmpty {
+                let fence = "```mermaid\n" + source.trimmingCharacters(in: .whitespacesAndNewlines) + "\n```\n"
+                output.replaceCharacters(in: range, with: NSAttributedString(string: fence, attributes: [
+                    NSAttributedString.Key("qingyue.blockKind"): "code",
+                    .font: NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+                ]))
+            } else {
+                output.replaceCharacters(in: range, with: "")
+            }
+        }
         if output.length > 0 {
             // Use an explicit calibrated color for RTF/RTFD serialization.
             // Semantic colors can carry an unresolved color-space marker in a

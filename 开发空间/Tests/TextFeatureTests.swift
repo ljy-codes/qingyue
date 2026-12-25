@@ -165,6 +165,29 @@ struct TextFeatureTests {
         let threeColumns = TextFeatures.markdownPreview("A | B | C\n--- | --- | ---\n" + String(repeating: "x | y | z\n", count: 400), palette: palette, fontSize: 16)
         expect(tableBlocks(threeColumns).count <= 1024, "Native cell budget also holds for column counts that do not divide the limit")
 
+        // Multi-language lexical highlighting, Markdown hanging lists, nested quotes & CSV table preview
+        let pyStorage = NSTextStorage(string: "# 注释\ndef compute(val):\n    return \"ok\" if val > 42 else None\n")
+        TextFeatures.highlight(pyStorage, kind: .python, palette: palette, font: font)
+        expect(pyStorage.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == palette.comment, "Python comment color")
+        let defLoc = (pyStorage.string as NSString).range(of: "def").location
+        expect(pyStorage.attribute(.foregroundColor, at: defLoc, effectiveRange: nil) as? NSColor == palette.accent, "Python keyword color")
+        let sqlStorage = NSTextStorage(string: "-- query\nSELECT name, 100 FROM users WHERE active = TRUE;\n")
+        TextFeatures.highlight(sqlStorage, kind: .sql, palette: palette, font: font)
+        expect(sqlStorage.attribute(.foregroundColor, at: (sqlStorage.string as NSString).range(of: "SELECT").location, effectiveRange: nil) as? NSColor == palette.accent, "SQL keyword color")
+
+        let nestedQuoteAndList = TextFeatures.markdownPreview(">> 二级引用\n\n- 悬挂列表项\n\n```python\ndef run():\n    return 1\n```\n", palette: palette, fontSize: 16)
+        expect(nestedQuoteAndList.string.contains("▎ ▎ 二级引用"), "Nested blockquote renders multi-bar depth")
+        let listLoc = (nestedQuoteAndList.string as NSString).range(of: "• 悬挂列表项").location
+        let listStyle = nestedQuoteAndList.attribute(.paragraphStyle, at: listLoc, effectiveRange: nil) as? NSParagraphStyle
+        expect((listStyle?.headIndent ?? 0) > (listStyle?.firstLineHeadIndent ?? 0), "List paragraph uses hanging indent")
+        let fencedDefLoc = (nestedQuoteAndList.string as NSString).range(of: "def").location
+        expect(nestedQuoteAndList.attribute(.foregroundColor, at: fencedDefLoc, effectiveRange: nil) as? NSColor == palette.accent, "Fenced code block highlights language keywords")
+
+        let csvText = "模块,耗时(ms),备注\n\"解析,词法\",12,\"正常 \"\"OK\"\"\"\n渲染,8,稳定\n"
+        let csvRendered = TextFeatures.csvPreview(csvText, palette: palette, fontSize: 15)
+        expect(tableBlocks(csvRendered.attributed).count == 9 && csvRendered.headings.count == 3, "RFC-4180 CSV renders into native 3x3 table with column outline")
+        expect(csvRendered.attributed.string.contains("解析,词法") && csvRendered.attributed.string.contains("正常 \"OK\""), "Quoted commas and doubled quotes decode accurately")
+
         print("TextFeatureTests: \(checks) checks passed")
     }
 

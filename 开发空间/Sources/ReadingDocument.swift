@@ -65,6 +65,25 @@ struct ReadingDocument {
         let spacing = lineSpacing.isFinite ? min(40, max(0, lineSpacing)) : 6
         let rich = source.length <= richTextLimit
 
+        if kind == .csv && rich {
+            let built = TextFeatures.csvPreview(text, palette: palette, fontSize: size)
+            let rendered = NSMutableAttributedString(attributedString: built.attributed)
+            var mapped: [ReadingSegment] = []
+            rendered.enumerateAttribute(sourceRangeAttribute, in: NSRange(location: 0, length: rendered.length)) { value, display, _ in
+                guard let raw = (value as? NSValue)?.rangeValue,
+                      raw.location != NSNotFound, raw.location >= 0, raw.location <= source.length,
+                      raw.length >= 0, raw.length <= source.length - raw.location else { return }
+                mapped.append(ReadingSegment(sourceRange: raw, displayRange: display))
+            }
+            let first = ReadingDocument(attributedText: rendered.copy() as! NSAttributedString, segments: mapped,
+                                        headings: [], sourceText: source, identityMapping: false)
+            let headings = built.headings.prefix(headingLimit).map {
+                ReadingHeading(title: $0.title, sourceRange: $0.range, displayRange: first.displayRange(forSourceOffset: $0.range.location))
+            }
+            return ReadingDocument(attributedText: first.attributedText, segments: mapped, headings: headings,
+                                   sourceText: source, identityMapping: false)
+        }
+
         if kind == .markdown && rich {
             let rendered = NSMutableAttributedString(attributedString: TextFeatures.markdownPreview(text, palette: palette, fontSize: size))
             applyReadingStyle(rendered, fontName: readingFontName, lineSpacing: spacing, paragraphSpacing: paragraphSpacing)

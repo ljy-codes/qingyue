@@ -20,10 +20,28 @@ struct SequenceEvent {
     let placement: String
 }
 
+struct SequenceBlock {
+    enum Kind: String { case alt, opt, loop }
+    let kind: Kind
+    let label: String
+    let startEvent: Int
+    var branches: [(label: String, eventIndex: Int)]
+    var endEvent: Int
+}
+
+struct SequenceActivation {
+    let participant: String
+    let startEvent: Int
+    var endEvent: Int
+    let depth: Int
+}
+
 struct SequenceDiagram {
     let participants: [SequenceParticipant]
     let events: [SequenceEvent]
     let autoNumber: Bool
+    var blocks: [SequenceBlock] = []
+    var activations: [SequenceActivation] = []
 }
 
 enum MermaidSequenceError: LocalizedError {
@@ -44,6 +62,7 @@ enum MermaidSequence {
     static let maximumLines = 1_000
     static let maximumParticipants = 20
     static let maximumEvents = 200
+    static let maximumBlocks = 40
     static let maximumLabelLength = 2_000
     static let maximumDrawingArea: CGFloat = 24_000_000
 
@@ -74,8 +93,6 @@ enum MermaidSequence {
         return image
     }
 
-    // Internal value-only geometry makes overflow and clipping testable without
-    // loading NSViews or allocating a bitmap for every test diagram.
     struct Layout {
         let size: NSSize
         let translation: NSPoint
@@ -83,7 +100,7 @@ enum MermaidSequence {
         let bounds: NSRect
     }
 
-    enum Tone { case text, muted, accent, panel, note }
+    enum Tone { case text, muted, accent, panel, note, frameFill }
     enum Shape {
         case text(String, NSRect, CGFloat, Bool, NSTextAlignment, Tone)
         case box(NSRect, CGFloat, Tone, Tone)
@@ -149,7 +166,6 @@ enum MermaidSequence {
             if !participant.isActor { shapes.append(.box(box, 6, .panel, .muted)) }
             else {
                 let head = NSRect(x: x - 7, y: 4, width: 14, height: 14)
-                // The head is a small rounded square, rendered as a circle.
                 shapes.append(.box(head, 7, .panel, .accent))
                 shapes.append(.line([NSPoint(x: x, y: 18), NSPoint(x: x, y: 36)], 1.5, false, .accent))
                 shapes.append(.line([NSPoint(x: x - 14, y: 27), NSPoint(x: x + 14, y: 27)], 1.5, false, .accent))
@@ -163,6 +179,11 @@ enum MermaidSequence {
         var y = lifetimeStart + 20
         var number = 0
         var eventShapes: [Shape] = []
+        var eventSpans: [(top: CGFloat, arrowY: CGFloat, bottom: CGFloat)] = []
+        var blockStartYs: [Int: [CGFloat]] = [:]
+        var branchYs: [Int: [(String, CGFloat)]] = [:]
+        var blockEndYs: [Int: CGFloat] = [:]
+
         func arrowHead(x: CGFloat, y: CGFloat, direction: CGFloat, token: String) {
             if token == ">" { return }
             if token == "x" {
@@ -174,9 +195,23 @@ enum MermaidSequence {
                 else { eventShapes.append(.solidArrow(points)) }
             }
         }
-        for event in diagram.events {
+
+        for (eventIndex, event) in diagram.events.enumerated() {
+            for (blockIdx, block) in diagram.blocks.enumerated() where block.startEvent == eventIndex {
+                blockStartYs[blockIdx, default: []].append(y)
+                y += 30
+            }
+            for (blockIdx, block) in diagram.blocks.enumerated() {
+                for branch in block.branches where branch.eventIndex == eventIndex {
+                    y += 8
+                    branchYs[blockIdx, default: []].append((branch.label, y))
+                    y += 26
+                }
+            }
             guard event.text.utf16.count <= maximumLabelLength else { throw MermaidSequenceError.drawingLimit("时序图单条文字超过限制。") }
             let from = try center(event.from), to = try center(event.to)
+            let spanTop = y
+            var spanArrow = y
             if event.kind == .note {
                 var width = min(320, lane - 26)
                 let x: CGFloat
@@ -190,6 +225,7 @@ enum MermaidSequence {
                 let height = textHeight(event.text, width: width - 22, size: fontSize) + 22
                 eventShapes.append(.box(NSRect(x: x, y: y, width: width, height: height), 4, .note, .accent))
                 eventShapes.append(.text(event.text, NSRect(x: x + 11, y: y + 11, width: width - 22, height: height - 20), fontSize, false, .left, .text))
+                spanArrow = y + height / 2
                 y += height + 22
             } else {
                 number += 1
@@ -200,6 +236,7 @@ enum MermaidSequence {
                 let x = selfMessage ? from + 12 : (from + to - width) / 2
                 eventShapes.append(.text(text, NSRect(x: x, y: y, width: width, height: height), fontSize, false, .center, .text))
                 let arrowY = y + height + 10
+                spanArrow = arrowY
                 if selfMessage {
                     let loop = max(48, lane / 3)
                     eventShapes.append(.line([NSPoint(x: from, y: arrowY), NSPoint(x: from + loop, y: arrowY), NSPoint(x: from + loop, y: arrowY + 28), NSPoint(x: from, y: arrowY + 28)], 1.6, event.dashed, .accent))
@@ -211,11 +248,61 @@ enum MermaidSequence {
                     y = arrowY + 28
                 }
             }
+            eventSpans.append((top: spanTop, arrowY: spanArrow, bottom: y - 10))
+            for (blockIdx, block) in diagram.blocks.enumerated() where block.endEvent == eventIndex + 1 {
+                blockEndYs[blockIdx] = y - 6
+                y += 14
+            }
             guard y <= 20_000 else { throw MermaidSequenceError.drawingLimit("时序图排版高度超过限制，请拆分为较小的图；源码仍可查看。") }
         }
+
+        var frameShapes: [Shape] = []
+        if !diagram.blocks.isEmpty {
+            let minLaneX = -headerWidth / 2 - 18
+            let maxLaneX = CGFloat(max(0, diagram.participants.count - 1)) * lane + headerWidth / 2 + 18
+            for (blockIdx, block) in diagram.blocks.enumerated() {
+                let topY = blockStartYs[blockIdx]?.first ?? (lifetimeStart + 12)
+                let bottomY = blockEndYs[blockIdx] ?? max(topY + 36, y - 8)
+                let inset = CGFloat(blockIdx % 3) * 6
+                let rect = NSRect(x: minLaneX + inset, y: topY, width: max(120, maxLaneX - minLaneX - inset * 2), height: max(28, bottomY - topY))
+                frameShapes.append(.box(rect, 6, .frameFill, .muted))
+                let tag = block.kind.rawValue.uppercased()
+                let tagWidth = max(46, CGFloat(tag.count) * (fontSize * 0.7) + 16)
+                let tagRect = NSRect(x: rect.minX, y: rect.minY, width: tagWidth, height: 22)
+                frameShapes.append(.box(tagRect, 4, .panel, .muted))
+                frameShapes.append(.text(tag, NSRect(x: tagRect.minX + 4, y: tagRect.minY + 2, width: tagRect.width - 8, height: 18), max(10, fontSize - 2), true, .center, .accent))
+                if !block.label.isEmpty {
+                    let condRect = NSRect(x: tagRect.maxX + 8, y: rect.minY + 2, width: max(40, rect.width - tagWidth - 16), height: 20)
+                    frameShapes.append(.text("[\(block.label)]", condRect, max(10, fontSize - 1), false, .left, .text))
+                }
+                for (branchLabel, branchY) in branchYs[blockIdx] ?? [] {
+                    frameShapes.append(.line([NSPoint(x: rect.minX, y: branchY), NSPoint(x: rect.maxX, y: branchY)], 1, true, .muted))
+                    let text = branchLabel.isEmpty ? "[else]" : "[else \(branchLabel)]"
+                    frameShapes.append(.text(text, NSRect(x: rect.minX + 10, y: branchY + 4, width: max(40, rect.width - 20), height: 18), max(10, fontSize - 1), false, .left, .muted))
+                }
+            }
+        }
+
+        var activationShapes: [Shape] = []
+        for activation in diagram.activations {
+            guard let participantX = try? center(activation.participant) else { continue }
+            let startY: CGFloat = eventSpans.indices.contains(activation.startEvent)
+                ? eventSpans[activation.startEvent].arrowY
+                : (lifetimeStart + 14)
+            let lastIdx = max(0, min(eventSpans.count - 1, activation.endEvent - 1))
+            let endY: CGFloat = eventSpans.isEmpty
+                ? (startY + 24)
+                : max(startY + 18, eventSpans[lastIdx].arrowY + 4)
+            let shift = CGFloat(min(3, activation.depth)) * 3
+            let bar = NSRect(x: participantX - 5 + shift, y: startY, width: 10, height: endY - startY)
+            activationShapes.append(.box(bar, 2, .panel, .accent))
+        }
+
+        shapes += frameShapes
         for i in diagram.participants.indices {
             shapes.append(.line([NSPoint(x: CGFloat(i) * lane, y: lifetimeStart), NSPoint(x: CGFloat(i) * lane, y: y)], 1, true, .muted))
         }
+        shapes += activationShapes
         shapes += eventShapes
         let bounds = shapes.reduce(NSRect.null) { $0.union($1.bounds) }
         let size = NSSize(width: ceil(bounds.width + 48), height: ceil(bounds.height + 48))
@@ -244,15 +331,16 @@ enum MermaidSequence {
 
     fileprivate struct Palette {
         let dark: Bool
-        var background: NSColor { dark ? NSColor(calibratedWhite: 0.10, alpha: 1) : .white }
+        var background: NSColor { dark ? NSColor(calibratedWhite: 0.15, alpha: 1) : .white }
         var accent: NSColor { dark ? NSColor(calibratedRed: 0.48, green: 0.72, blue: 1, alpha: 1) : NSColor(calibratedRed: 0.16, green: 0.36, blue: 0.7, alpha: 1) }
         func color(_ tone: Tone) -> NSColor {
             switch tone {
-            case .text: return dark ? NSColor(calibratedWhite: 0.9, alpha: 1) : NSColor(calibratedWhite: 0.13, alpha: 1)
-            case .muted: return dark ? NSColor(calibratedWhite: 0.5, alpha: 1) : NSColor(calibratedWhite: 0.65, alpha: 1)
+            case .text: return dark ? NSColor(calibratedWhite: 0.91, alpha: 1) : NSColor(calibratedWhite: 0.13, alpha: 1)
+            case .muted: return dark ? NSColor(calibratedWhite: 0.52, alpha: 1) : NSColor(calibratedWhite: 0.65, alpha: 1)
             case .accent: return accent
-            case .panel: return dark ? NSColor(calibratedWhite: 0.15, alpha: 1) : NSColor(calibratedWhite: 0.96, alpha: 1)
-            case .note: return dark ? NSColor(calibratedRed: 0.22, green: 0.21, blue: 0.13, alpha: 1) : NSColor(calibratedRed: 1, green: 0.97, blue: 0.83, alpha: 1)
+            case .panel: return dark ? NSColor(calibratedWhite: 0.21, alpha: 1) : NSColor(calibratedWhite: 0.96, alpha: 1)
+            case .note: return dark ? NSColor(calibratedRed: 0.25, green: 0.23, blue: 0.15, alpha: 1) : NSColor(calibratedRed: 1, green: 0.97, blue: 0.83, alpha: 1)
+            case .frameFill: return dark ? NSColor(calibratedWhite: 0.18, alpha: 0.55) : NSColor(calibratedRed: 0.95, green: 0.97, blue: 1.0, alpha: 0.6)
             }
         }
     }
@@ -260,6 +348,10 @@ enum MermaidSequence {
     private struct Parser {
         var participants: [SequenceParticipant] = []
         var events: [SequenceEvent] = []
+        var blocks: [SequenceBlock] = []
+        var openBlocks: [Int] = []
+        var activations: [SequenceActivation] = []
+        var activeStacks: [String: [Int]] = [:]
         var indexes: [String: Int] = [:]
         var explicit = Set<String>()
         var autoNumber = false
@@ -272,7 +364,6 @@ enum MermaidSequence {
             var input = source
             if input.first == "\u{FEFF}" { input.removeFirst() }
             let lines = input.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n").components(separatedBy: "\n")
-            // A trailing line terminator does not create an additional source line.
             let lineCount = lines.count - (input.hasSuffix("\n") || input.hasSuffix("\r") ? 1 : 0)
             guard lineCount <= maximumLines else { throw failure("时序图源码不能超过 1,000 行，含空行与注释。") }
             var headerSeen = false
@@ -283,7 +374,7 @@ enum MermaidSequence {
                 if value.isEmpty || value.hasPrefix("%%") { continue }
                 if let comment = value.range(of: "%%") {
                     let prefix = String(value[..<comment.lowerBound]).trimmingCharacters(in: .whitespaces)
-                    if equal(prefix, "sequenceDiagram") || equal(prefix, "autonumber") { value = prefix }
+                    if equal(prefix, "sequenceDiagram") || equal(prefix, "autonumber") || equal(prefix, "end") { value = prefix }
                 }
                 if value.contains(";") { throw failure("不支持半角分号（;）或分号分隔语句，请换行；文字可用全角“；”。") }
                 if !headerSeen {
@@ -292,9 +383,14 @@ enum MermaidSequence {
                 }
                 try statement(value)
             }
+            guard openBlocks.isEmpty else { throw failure("alt / opt / loop 块缺少闭合的 end。") }
+            for stack in activeStacks.values {
+                for idx in stack { activations[idx].endEvent = max(activations[idx].startEvent + 1, events.count) }
+            }
             guard headerSeen && !participants.isEmpty else { throw failure("时序图为空，需要参与者、消息或 Note。") }
-            return SequenceDiagram(participants: participants, events: events, autoNumber: autoNumber)
+            return SequenceDiagram(participants: participants, events: events, autoNumber: autoNumber, blocks: blocks, activations: activations)
         }
+
         mutating func statement(_ value: String) throws {
             var remaining = value
             let word = takeWord(&remaining)
@@ -316,9 +412,62 @@ enum MermaidSequence {
                 autoNumber = true; return
             }
             if equal(word, "note") { try note(remaining); return }
-            if equal(word, "activate") || equal(word, "deactivate") { throw failure("不支持 activate/deactivate 激活语法。") }
+            if equal(word, "alt") || equal(word, "opt") || equal(word, "loop") {
+                guard openBlocks.count < 8, blocks.count < maximumBlocks else {
+                    throw failure("时序图分组块数量或嵌套层级超过限制。")
+                }
+                let kind = SequenceBlock.Kind(rawValue: word.lowercased())!
+                let label = remaining.isEmpty ? "" : try normalizedLabel(remaining)
+                blocks.append(SequenceBlock(kind: kind, label: label, startEvent: events.count, branches: [], endEvent: events.count))
+                openBlocks.append(blocks.count - 1)
+                return
+            }
+            if equal(word, "else") {
+                guard let top = openBlocks.last, blocks[top].kind == .alt else {
+                    throw failure("else 只能出现在 alt 分组块内部。")
+                }
+                let label = remaining.isEmpty ? "" : try normalizedLabel(remaining)
+                blocks[top].branches.append((label: label, eventIndex: events.count))
+                return
+            }
+            if equal(word, "end") && remaining.isEmpty {
+                guard let top = openBlocks.popLast() else {
+                    throw failure("end 缺少匹配的 alt / opt / loop。")
+                }
+                blocks[top].endEvent = events.count
+                return
+            }
+            if equal(word, "activate") {
+                let id = takeWord(&remaining)
+                guard remaining.isEmpty, !id.isEmpty else { throw failure("activate 语法应为 activate 参与者标识。") }
+                try participant(id)
+                try pushActivation(for: id, at: events.count)
+                return
+            }
+            if equal(word, "deactivate") {
+                let id = takeWord(&remaining)
+                guard remaining.isEmpty, !id.isEmpty else { throw failure("deactivate 语法应为 deactivate 参与者标识。") }
+                try popActivation(for: id, at: events.count)
+                return
+            }
             try message(value)
         }
+
+        mutating func pushActivation(for id: String, at eventIndex: Int) throws {
+            guard activations.count < maximumEvents * 2 else { throw failure("激活区间数量超过上限。") }
+            let depth = activeStacks[id]?.count ?? 0
+            activations.append(SequenceActivation(participant: id, startEvent: eventIndex, endEvent: eventIndex + 1, depth: depth))
+            activeStacks[id, default: []].append(activations.count - 1)
+        }
+
+        mutating func popActivation(for id: String, at eventIndex: Int) throws {
+            guard var stack = activeStacks[id], let idx = stack.popLast() else {
+                throw failure("参与者 \(id) 尚未激活，无法停用。")
+            }
+            activeStacks[id] = stack
+            activations[idx].endEvent = max(activations[idx].startEvent + 1, eventIndex)
+        }
+
         mutating func message(_ value: String) throws {
             guard let colon = value.firstIndex(of: ":") else { throw failure("无法识别语法；消息应为 A->>B: 文本。") }
             let endpoints = String(value[..<colon]).trimmingCharacters(in: .whitespaces)
@@ -326,17 +475,35 @@ enum MermaidSequence {
                 let tail = endpoints[index...]
                 for token in arrows where tail.hasPrefix(token) {
                     let from = String(endpoints[..<index]).trimmingCharacters(in: .whitespaces)
-                    let to = String(tail.dropFirst(token.count)).trimmingCharacters(in: .whitespaces)
-                    if to.hasPrefix("+") || to.hasPrefix("-") { throw failure("不支持箭头后的 +/- 激活后缀。") }
+                    var rawTo = String(tail.dropFirst(token.count)).trimmingCharacters(in: .whitespaces)
+                    var activationModifier: Character?
+                    if rawTo.first == "+" || rawTo.first == "-" {
+                        activationModifier = rawTo.removeFirst()
+                        rawTo = rawTo.trimmingCharacters(in: .whitespaces)
+                    }
+                    let to = rawTo
                     let text = try normalizedLabel(String(value[value.index(after: colon)...]))
                     try participant(from); try participant(to)
                     let dashed = token.hasPrefix("--")
+                    let currentEventIndex = events.count
                     try add(SequenceEvent(from: from, to: to, text: text, kind: .message, dashed: dashed, arrow: String(token.dropFirst(dashed ? 2 : 1)), placement: "over"))
+                    if activationModifier == "+" {
+                        try pushActivation(for: to, at: currentEventIndex)
+                    } else if activationModifier == "-" {
+                        if activeStacks[from]?.isEmpty == false {
+                            try popActivation(for: from, at: currentEventIndex + 1)
+                        } else if activeStacks[to]?.isEmpty == false {
+                            try popActivation(for: to, at: currentEventIndex + 1)
+                        } else {
+                            throw failure("参与者尚未激活，无法使用 - 后缀停用。")
+                        }
+                    }
                     return
                 }
             }
             throw failure("不支持此箭头；仅支持 ->、->>、-->、-->>、-x、--x、-) 和 --)。")
         }
+
         mutating func note(_ value: String) throws {
             guard let colon = value.firstIndex(of: ":") else { throw failure("Note 缺少冒号或正文。") }
             var targets = String(value[..<colon]).trimmingCharacters(in: .whitespaces)
@@ -350,6 +517,7 @@ enum MermaidSequence {
             try participant(from); try participant(to)
             try add(SequenceEvent(from: from, to: to, text: text, kind: .note, dashed: false, arrow: ">>", placement: placement))
         }
+
         mutating func participant(_ id: String, label: String? = nil, actor: Bool = false) throws {
             guard id.utf16.count <= maximumLabelLength, safeID(id) else { throw failure("参与者标识只能包含字母、数字、组合字符、下划线、点和内部连字符。") }
             if let i = indexes[id] {

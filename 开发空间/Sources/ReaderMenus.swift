@@ -28,6 +28,7 @@ final class ReaderMenus {
         let file = menu("文件")
         item(file, "新建", #selector(ReaderWindow.newDocument(_:)), "n", target: reader)
         item(file, "打开…", #selector(ReaderWindow.openDocument(_:)), "o", target: reader)
+        item(file, "只读打开大文件尾部…", #selector(ReaderWindow.openOversizedTailDocument(_:)), target: reader)
         item(file, "打开工作区…", #selector(ReaderWindow.openWorkspace(_:)), target: reader)
         let recent = NSMenuItem(title: "最近文件", action: nil, keyEquivalent: "")
         let recentMenu = NSMenu(title: "最近文件"); recent.submenu = recentMenu; file.addItem(recent); reader.attachRecentMenu(recentMenu)
@@ -38,6 +39,8 @@ final class ReaderMenus {
         item(file, "保存全部", #selector(ReaderWindow.saveAllDocuments(_:)), "s", modifiers: [.command, .option], target: reader)
         item(file, "重命名…", #selector(ReaderWindow.renameCurrentDocument(_:)), target: reader)
         item(file, "导出自包含 HTML（含图片）…", #selector(ReaderWindow.exportReadingHTML(_:)), target: reader)
+        item(file, "导出 PDF…", #selector(ReaderWindow.exportReadingPDF(_:)), target: reader)
+        item(file, "打印…", #selector(ReaderWindow.printCurrentDocument(_:)), "p", target: reader)
         item(file, "重新载入磁盘文件", #selector(ReaderWindow.reloadDocument(_:)), "r", modifiers: [.command, .shift], target: reader)
         let reopen = NSMenuItem(title: "按编码重新打开", action: nil, keyEquivalent: "")
         let codecs = NSMenu(title: "按编码重新打开")
@@ -80,6 +83,7 @@ final class ReaderMenus {
         edit.addItem(.separator())
         item(edit, "检查当前文档", #selector(ReaderWindow.validateDocument(_:)), target: reader)
         item(edit, "格式化 / 整理文本", #selector(ReaderWindow.formatDocument(_:)), "f", modifiers: [.command, .option], target: reader)
+        item(edit, "格式化选区", #selector(ReaderWindow.formatSelection(_:)), "f", modifiers: [.command, .option, .shift], target: reader)
         // Preserve the previous Mac shortcut without adding another primary
         // formatting action to the Windows-aligned command list.
         let jsonRoot = NSMenuItem(title: "JSON 工具", action: nil, keyEquivalent: "")

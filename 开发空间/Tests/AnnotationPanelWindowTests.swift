@@ -43,6 +43,20 @@ struct AnnotationPanelWindowTests {
         note.string = String(repeating: "字", count: 4_001); save.performClick(nil)
         expect(status.stringValue.contains("过长") && changeCount == 1, "无效备注显示错误且不宣称保存成功")
         expect(store.items[0].note == "更新后的备注", "验证失败不改动已保存批注")
+        _ = try store.add(AnnotationDraft(documentID: documentID, path: path, sourceStart: 10, sourceEnd: 15, quote: "第二条蓝色摘录", note: "关键结论", tags: ["架构"], color: .blue))
+        panel.reload()
+        expect(table.numberOfRows == 2, "重新加载后展示两条批注")
+        let searchField = views.compactMap { $0 as? NSSearchField }.first { $0.accessibilityLabel() == "搜索批注" }!
+        let colorFilter = views.compactMap { $0 as? NSPopUpButton }.first { $0.accessibilityLabel() == "筛选批注颜色" }!
+        searchField.stringValue = "架构"
+        panel.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: searchField))
+        expect(table.numberOfRows == 1, "按标签关键词实时过滤批注")
+        searchField.stringValue = ""
+        panel.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: searchField))
+        colorFilter.selectItem(at: 2) // 蓝色
+        _ = colorFilter.target?.perform(colorFilter.action, with: colorFilter)
+        expect(table.numberOfRows == 1, "按批注颜色过滤列表")
+        panel.applyTheme(ReaderTheme(id: .coffee, dark: true))
         let empty = AnnotationPanelWindow(store: store, documentID: UUID(), path: nil)
         defer { empty.close() }
         let emptyViews = descendants(empty.window!.contentView!)

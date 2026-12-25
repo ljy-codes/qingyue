@@ -32,7 +32,7 @@ enum TextFileError: LocalizedError {
 }
 
 enum TextCodec: String, CaseIterable, Codable {
-    case utf8, utf8BOM, utf16LE, utf16BE, gb18030
+    case utf8, utf8BOM, utf16LE, utf16BE, gb18030, big5, shiftJIS, windows1252
 
     var label: String {
         switch self {
@@ -41,6 +41,17 @@ enum TextCodec: String, CaseIterable, Codable {
         case .utf16LE: return "UTF-16 LE"
         case .utf16BE: return "UTF-16 BE"
         case .gb18030: return "GB18030"
+        case .big5: return "Big5"
+        case .shiftJIS: return "Shift-JIS"
+        case .windows1252: return "CP1252"
+        }
+    }
+
+    /// True for encodings able to represent every Unicode scalar losslessly.
+    var supportsFullUnicode: Bool {
+        switch self {
+        case .utf8, .utf8BOM, .utf16LE, .utf16BE, .gb18030: return true
+        case .big5, .shiftJIS, .windows1252: return false
         }
     }
 
@@ -52,6 +63,14 @@ enum TextCodec: String, CaseIterable, Codable {
         case .gb18030:
             return String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(
                 CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
+        case .big5:
+            return String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(
+                CFStringEncoding(CFStringEncodings.big5.rawValue)))
+        case .shiftJIS:
+            return String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(
+                CFStringEncoding(CFStringEncodings.shiftJIS.rawValue)))
+        case .windows1252:
+            return .windowsCP1252
         }
     }
 
@@ -118,6 +137,8 @@ enum TextCodec: String, CaseIterable, Codable {
         if data.contains(0) { throw TextFileError.binaryFile }
         if (try? TextCodec.utf8.decode(data)) != nil { return .utf8 }
         if (try? TextCodec.gb18030.decode(data)) != nil { return .gb18030 }
+        if (try? TextCodec.big5.decode(data)) != nil { return .big5 }
+        if (try? TextCodec.shiftJIS.decode(data)) != nil { return .shiftJIS }
         throw TextFileError.decoding
     }
 }
@@ -168,6 +189,7 @@ enum LineEnding: String, CaseIterable, Codable {
 
 final class TextFile {
     static let maximumSize = 50 * 1024 * 1024
+    static let tailPreviewBytes = 8 * 1024 * 1024
 
     let id: UUID
     var url: URL?
@@ -177,6 +199,10 @@ final class TextFile {
     var codec: TextCodec = .utf8
     var lineEnding: LineEnding = .lf
     private(set) var originalData: Data?
+    /// True when opened via `openTail` for an oversized log/text file.
+    /// In-place overwrites are blocked so a partial tail never truncates the source file.
+    private(set) var isReadOnlyTail = false
+    private(set) var skippedPrefixBytes = 0
     private var baselineText: String
     private var baselineCodec: TextCodec = .utf8
     private var baselineLineEnding: LineEnding = .lf
@@ -267,7 +293,53 @@ final class TextFile {
         return file
     }
 
+    /// Opens the trailing slice of a large plain-text or log file (including files > 50 MiB)
+    /// for safe inspection. The returned document cannot overwrite its source file in place.
+    static func openTail(_ url: URL, maxBytes: Int = tailPreviewBytes, codec preferredCodec: TextCodec? = nil) throws -> TextFile {
+        let resolved = resolvedFileURL(url)
+        let attributes = try FileManager.default.attributesOfItem(atPath: resolved.path)
+        guard attributes[.type] as? FileAttributeType == .typeRegular else {
+            throw TextFileError.io("请选择普通文本文件；文件夹和设备文件无法浏览。")
+        }
+        let totalBytes = (attributes[.size] as? NSNumber)?.intValue ?? 0
+        let budget = min(maximumSize, max(4096, maxBytes))
+        guard totalBytes > budget else {
+            return try open(url, codec: preferredCodec)
+        }
+        let handle = try FileHandle(forReadingFrom: resolved)
+        defer { try? handle.close() }
+        let startOffset = UInt64(totalBytes - budget)
+        try handle.seek(toOffset: startOffset)
+        var slice = try handle.readToEnd() ?? Data()
+        guard !slice.contains(0) else { throw TextFileError.binaryFile }
+        var extraSkipped = 0
+        // Align past a split line or UTF-8 continuation bytes at the slice boundary.
+        if let newline = slice.firstIndex(of: 0x0A), newline < min(4096, slice.count - 1) {
+            extraSkipped = newline + 1
+            slice = Data(slice.dropFirst(extraSkipped))
+        } else {
+            while !slice.isEmpty, (slice[slice.startIndex] & 0xC0) == 0x80, extraSkipped < 8 {
+                slice.removeFirst(); extraSkipped += 1
+            }
+        }
+        let selectedCodec = try preferredCodec ?? TextCodec.detect(slice)
+        let rawText = try selectedCodec.decode(slice)
+        guard !rawText.contains("\0") else { throw TextFileError.binaryFile }
+        let file = TextFile(text: rawText, url: url.standardizedFileURL)
+        file.codec = selectedCodec
+        file.lineEnding = LineEnding.detect(rawText)
+        file.baselineText = file.text
+        file.baselineCodec = selectedCodec
+        file.baselineLineEnding = file.lineEnding
+        file.loadedResolvedURL = resolved
+        file.isReadOnlyTail = true
+        file.skippedPrefixBytes = Int(startOffset) + extraSkipped
+        file.wasSaved = true
+        return file
+    }
+
     func diskChanged() throws -> Bool {
+        if isReadOnlyTail { return false }
         guard let url = url, wasSaved else { return false }
         let resolved = Self.resolvedFileURL(url)
         guard resolved == loadedResolvedURL else { return true }
@@ -400,6 +472,15 @@ final class TextFile {
     }
 
     func save(to destination: URL? = nil, allowOverwrite: Bool = false) throws {
+        if isReadOnlyTail {
+            guard let destination = destination else {
+                throw TextFileError.io("当前为超大文件尾部只读片段（已跳过前 \(skippedPrefixBytes) 字节），为保护原文件完整，请使用“另存为”导出片段。")
+            }
+            let targetResolved = Self.resolvedFileURL(destination.standardizedFileURL)
+            if targetResolved == loadedResolvedURL || destination.standardizedFileURL == url?.standardizedFileURL {
+                throw TextFileError.io("超大文件尾部片段不能直接覆盖原文件，请“另存为”新路径。")
+            }
+        }
         guard let target = destination ?? url else { throw TextFileError.missingDestination }
         let requestedURL = target.standardizedFileURL
         let resolvedURL = Self.resolvedFileURL(requestedURL)
@@ -483,6 +564,8 @@ final class TextFile {
         baselineDigest = Self.digest(data)
         originalData = data.count <= 4 * 1024 * 1024 ? data : nil
         hasBOM = !codec.bom.isEmpty && data.starts(with: codec.bom)
+        isReadOnlyTail = false
+        skippedPrefixBytes = 0
         wasSaved = true
     }
 

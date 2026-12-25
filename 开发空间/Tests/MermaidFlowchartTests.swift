@@ -37,7 +37,14 @@ struct MermaidFlowchartTests {
         expect(loop.connections[0].points.allSatisfy { NSRect(origin: .zero, size: loop.size).contains($0) }, "self-loop stays inside render bounds")
         let comments = try MermaidFlowchart.parse("\u{FEFF}\n%% comment\n\nFLOWCHART\tTB\n\n A[中文😀] -->|继续| B")
         expect(comments.direction == "TD" && comments.nodes[0].label == "中文😀", "BOM/comments/blank prefix and TB alias are supported")
-        for bad in ["", "flowchart", "flowchart XX\nA", "flowchart TD\nsubgraph X\nA\nend", "flowchart TD\nA-->B-->C", "flowchart TD\nA-- text -->B", "flowchart TD\nA --> B; B --> C", "flowchart TD\n%%{init: {}}%%\nA", "flowchart TD\nA ==> |missing B", "flowchart TD\nA[/unsupported/]", "flowchart TD\nA@{shape: rect}", "flowchart TD\nclick A callback", "flowchart TD\nA[broken", "flowchart TD\nA[*] --o B"] {
+        let chained = try MermaidFlowchart.parse("flowchart LR\nA[输入] --> B{校验} -->|通过| C((完成)); B -.-> D[重试]")
+        expect(chained.nodes.count == 4 && chained.edges.count == 3, "chained arrows and semicolon statements parse cleanly")
+        let sub = try MermaidFlowchart.parse("flowchart TD\nsubgraph 核心层 [核心解析管线]\nA[读取] --> B[排版]\nend\nB --> C[渲染]")
+        expect(sub.subgraphs.count == 1 && sub.subgraphs[0].title == "核心解析管线" && sub.subgraphs[0].nodeIDs == ["A", "B"], "subgraph records title and enclosed nodes")
+        let subLayout = try MermaidFlowchart.layout(sub)
+        expect(subLayout.subgraphs.count == 1 && subLayout.subgraphs[0].rect.contains(subLayout.bounds["A"]!), "subgraph container encloses member node geometry")
+        _ = try MermaidFlowchart.render("flowchart TD\nsubgraph 模块\nA[一] --> B[二]\nend", fontSize: 13, dark: true)
+        for bad in ["", "flowchart", "flowchart XX\nA", "flowchart TD\nsubgraph\nA\nend", "flowchart TD\nsubgraph X\nA", "flowchart TD\nend", "flowchart TD\nA-- text -->B", "flowchart TD\n; A --> B", "flowchart TD\n%%{init: {}}%%\nA", "flowchart TD\nA ==> |missing B", "flowchart TD\nA[/unsupported/]", "flowchart TD\nA@{shape: rect}", "flowchart TD\nclick A callback", "flowchart TD\nA[broken", "flowchart TD\nA[*] --o B"] {
             do { _ = try MermaidFlowchart.parse(bad); fatalError("unsupported syntax accepted: \(bad)") }
             catch { checks += 1 }
         }

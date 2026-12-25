@@ -166,16 +166,20 @@ final class ReadingHomeCoordinator {
             QuickOpenItem(id: "command:workspace", title: "打开工作区", subtitle: "命令 · 文件夹", isOpen: false),
             QuickOpenItem(id: "command:quotes", title: "全部摘录与批注", subtitle: "命令 · 跨文档摘录", isOpen: false),
             QuickOpenItem(id: "command:settings", title: "主题与设置", subtitle: "命令 · 阅读外观", isOpen: false),
+            QuickOpenItem(id: "command:toggle-dark", title: "切换浅色 / 深色外观", subtitle: "命令 · 主题外观", isOpen: false),
             QuickOpenItem(id: "command:home", title: "返回书房", subtitle: "命令 · 首页", isOpen: false)
         ]
         picker?.close()
-        picker = QuickOpenController(items: reader.homeQuickItems + commands) { [weak self] id in
+        let theme = reader.homeTheme
+        let palette = QuickOpenPalette(window: theme.window, editor: theme.editor, text: theme.text, muted: theme.muted, accent: theme.accent, selection: theme.selection, dark: theme.dark)
+        picker = QuickOpenController(items: reader.homeQuickItems + commands, palette: palette) { [weak self] id in
             guard let self else { return }
             switch id {
             case "command:open": self.openDocument()
             case "command:workspace": self.showWorkspace()
             case "command:quotes": self.showAnnotations()
             case "command:settings": self.showPreferences()
+            case "command:toggle-dark": self.reader.toggleTheme(nil); self.refreshHome()
             case "command:home": self.showHome()
             default: self.reader.homeActivateQuickItem(id)
             }

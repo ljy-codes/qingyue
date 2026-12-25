@@ -111,3 +111,5 @@ xcrun swiftc -whole-module-optimization -Onone -module-cache-path "$reader_test_
 "$reader_test_build/FormattingWorkflowTests"
 xcrun swiftc -whole-module-optimization -Onone -module-cache-path "$reader_test_build/ModuleCache" "${reader_ui_sources[@]}" "$reader_test_root/Tests/SidebarNavigationWorkflowTests.swift" -o "$reader_test_build/SidebarNavigationWorkflowTests"
 "$reader_test_build/SidebarNavigationWorkflowTests"
+xcrun swiftc -whole-module-optimization -Onone -module-cache-path "$reader_test_build/ModuleCache" "${reader_ui_sources[@]}" "$reader_test_root/Tests/Build36EnhancementsTests.swift" -framework PDFKit -o "$reader_test_build/Build36EnhancementsTests"
+"$reader_test_build/Build36EnhancementsTests"

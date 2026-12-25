@@ -54,10 +54,26 @@ struct UpdateServiceTests {
         expect((try! QingyueUpdateService.latestMacRelease(data: newer, currentBuild: 14)) == nil,
                "只提供构建号的旧API不拿语义版本与构建号混比")
         for tag in ["v99.0.0", "v99.0.0-windows", "windows-build-999", "v99.0-macos",
-                    "v99.0.0-beta-macos", "99.0.0-macos", "v99.0.0-macos-extra", "macos-build-+999"] {
+                    "v99.0.0-beta-macos", "99.0.0-macos", "v99.0.0-macos-extra", "macos-build-+999",
+                    "v0.6.7-macos-build0", "v0.6.7-macos-build", "v0.6.7-macos-build+35"] {
             expect((try! QingyueUpdateService.latestMacRelease(data: releaseData([release(tag)]), currentBuild: 14, currentVersion: "0.4.0")) == nil,
                    "忽略Windows或无效Mac标签：\(tag)")
         }
+        let buildTagged = releaseData([
+            release("v0.6.7-macos-build32"),
+            release("v0.6.7-macos-build35"),
+            release("v0.6.7-macos")
+        ])
+        let sameVersionNewerBuild = try! QingyueUpdateService.latestMacRelease(data: buildTagged, currentBuild: 32, currentVersion: "0.6.7")
+        expect(sameVersionNewerBuild?.version?.stringValue == "0.6.7" && sameVersionNewerBuild?.build == 35,
+               "同版本下可识别更高构建号的 -macos-buildN 发布标签")
+        expect(sameVersionNewerBuild?.url.absoluteString == QingyueUpdateService.releasePrefix + "v0.6.7-macos-build35",
+               "返回最高构建号对应的 GitHub Release 地址")
+        expect((try! QingyueUpdateService.latestMacRelease(data: buildTagged, currentBuild: 35, currentVersion: "0.6.7")) == nil,
+               "本机已处于最新同版本构建号时不提示更新")
+        let crossVersionBuild = try! QingyueUpdateService.latestMacRelease(data: buildTagged, currentBuild: 99, currentVersion: "0.6.6")
+        expect(crossVersionBuild?.version?.stringValue == "0.6.7" && crossVersionBuild?.build == 35,
+               "跨版本升级优先选择最高语义版本中的最高构建")
         for item in [release("v99.0.0-macos", draft: true),
                      release("v99.0.0-macos", prerelease: true),
                      release("v99.0.0-macos", url: "https://evil.invalid/mac"),
