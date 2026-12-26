@@ -85,6 +85,22 @@ extension ReaderWindow {
     func readingContextMenu(offset: Int) -> NSMenu {
         contextualOffset = offset
         let menu = NSMenu()
+        if isActiveReadOnly {
+            let dup = NSMenuItem(title: "复制为可编辑副本", action: #selector(duplicateReadOnlyAsEditableCopy(_:)), keyEquivalent: "")
+            dup.target = self
+            menu.addItem(dup)
+            menu.addItem(.separator())
+        } else {
+            let hasSelection = preview.selectedRange().length > 0
+            let editItem = NSMenuItem(
+                title: hasSelection ? "编辑所选" : "在此处编辑",
+                action: hasSelection ? #selector(editSelectionFromPreview(_:)) : #selector(editAtContextOffsetFromPreview(_:)),
+                keyEquivalent: ""
+            )
+            editItem.target = self
+            menu.addItem(editItem)
+            menu.addItem(.separator())
+        }
         for (title, action) in [
             ("复制选中图文", #selector(copyReadingSelection(_:))),
             ("复制全文（含图片）", #selector(copyReadingFull(_:))),

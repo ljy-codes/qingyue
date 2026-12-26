@@ -11,6 +11,7 @@ enum ReaderFormattingSettings {
         options.headingGap = values["headingGap"] as? Bool ?? true
         options.renumber = values["renumber"] as? Bool ?? false
         options.continueNumbers = values["continueNumbers"] as? Bool ?? true
+        options.outlineWritingMode = values["outlineWritingMode"] as? Bool ?? false
         options.trimTrailingWhitespace = values["trimTrailingWhitespace"] as? Bool ?? true
         options.collapseBlankLines = values["collapseBlankLines"] as? Bool ?? true
         options.expandLeadingTabs = values["expandLeadingTabs"] as? Bool ?? true
@@ -26,6 +27,7 @@ enum ReaderFormattingSettings {
                       "outline": options.outline, "outlineWidth": 2,
                       "headingGap": options.headingGap,
                       "renumber": options.renumber, "continueNumbers": options.continueNumbers,
+                      "outlineWritingMode": options.outlineWritingMode,
                       "collapseBlankLines": options.collapseBlankLines,
                       "expandLeadingTabs": options.expandLeadingTabs,
                       "indentParagraphs": options.indentParagraphs,
@@ -362,7 +364,8 @@ final class FormattingOptionsController: FormattingPanelController {
             check("outline", "整理多级数字标题", options.outline)
             check("headingGap", "一级标题前留空行", options.headingGap)
             check("renumber", "整理标题时重新编号（先预览）", options.renumber)
-            check("continueNumbers", "回车续号，Tab 调整标题层级", options.continueNumbers)
+            check("continueNumbers", "回车续号，Tab 调整标题层级（按上下文自动判断）", options.continueNumbers)
+            check("outlineWritingMode", "大纲写作模式（单行一级标题直接回车续号）", options.outlineWritingMode)
             check("trimTrailingWhitespace", "清理行尾空格与 Tab", options.trimTrailingWhitespace)
             check("collapseBlankLines", "连续空行合并为一行", options.collapseBlankLines)
             check("expandLeadingTabs", "行首 Tab 按两列制表位转为空格", options.expandLeadingTabs)
@@ -401,6 +404,7 @@ final class FormattingOptionsController: FormattingPanelController {
             value.headingGap = checks["headingGap"]?.state == .on
             value.renumber = checks["renumber"]?.state == .on
             value.continueNumbers = checks["continueNumbers"]?.state == .on
+            value.outlineWritingMode = checks["outlineWritingMode"]?.state == .on
         }
         if let control = checks["trimTrailingWhitespace"] { value.trimTrailingWhitespace = control.state == .on }
         if let control = checks["collapseBlankLines"] { value.collapseBlankLines = control.state == .on }
@@ -437,14 +441,26 @@ final class FormattingPreviewController: FormattingPanelController {
     private var next: ActionButton!
     private let pagers: [FormattingPreviewPager]
     private var pageIndex = 0
-    init(source: String, result: TextFormatting.Analysis, theme: ReaderTheme) {
+    init(source: String, result: TextFormatting.Analysis, theme: ReaderTheme, startingLine: Int = 1, scopeTitle: String? = nil) {
         var diff = ""
         let original = source as NSString
-        var cursor = 0, line = 1
+        var cursor = 0, line = max(1, startingLine)
         for (index, edit) in result.edits.enumerated() {
             line += original.substring(with: NSRange(location: cursor, length: edit.range.location - cursor)).filter { $0 == "\n" }.count
             cursor = edit.range.location
-            let context = original.lineRange(for: edit.range)
+            let baseContext = original.lineRange(for: edit.range)
+            var contextStart = baseContext.location
+            var contextEnd = NSMaxRange(baseContext)
+            let removedText = original.substring(with: edit.range)
+            if removedText.contains("\n") && contextEnd < original.length {
+                let nextLine = original.lineRange(for: NSRange(location: contextEnd, length: 0))
+                contextEnd = NSMaxRange(nextLine)
+            }
+            if edit.replacement.contains("\n") && contextStart > 0 {
+                let prevLine = original.lineRange(for: NSRange(location: contextStart - 1, length: 0))
+                contextStart = prevLine.location
+            }
+            let context = NSRange(location: contextStart, length: contextEnd - contextStart)
             let before = original.substring(with: context)
             let local = NSRange(location: edit.range.location - context.location, length: edit.range.length)
             let after = (before as NSString).replacingCharacters(in: local, with: edit.replacement)
@@ -457,9 +473,10 @@ final class FormattingPreviewController: FormattingPanelController {
         }
         pagers = [FormattingPreviewPager(diff), FormattingPreviewPager(source), FormattingPreviewPager(result.text)]
         let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1200, height: 800)
-        super.init(title: "格式化预览", size: NSSize(width: min(980, screen.width - 80), height: min(660, screen.height - 100)), theme: theme)
+        let headingTitle = scopeTitle.map { "格式化预览（\($0)）" } ?? "格式化预览"
+        super.init(title: headingTitle, size: NSSize(width: min(980, screen.width - 80), height: min(660, screen.height - 100)), theme: theme)
         content.setAccessibilityIdentifier("FormattingPreview")
-        add(label("格式化预览 · \(result.changedCount) 处更改", size: 18))
+        add(label("\(headingTitle) · \(result.changedCount) 处更改", size: 18))
         add(label("\(result.skipped.isEmpty ? "" : "保留 \(result.skipped.count) 处复杂区块。")核对后应用完整结果；可一次撤销，保存时才写入文件。", muted: true))
         mode.selectedSegment = 0; mode.target = self; mode.action = #selector(changePreviewMode(_:))
         mode.setAccessibilityIdentifier("FormattingPreviewMode"); add(mode, fullWidth: false)

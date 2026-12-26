@@ -89,7 +89,7 @@ final class ReaderTab {
     func invalidateWordStats() { statsCacheLength = -1 }
 }
 
-final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelegate, NSSearchFieldDelegate, NSMenuItemValidation, NSSplitViewDelegate {
+final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelegate, NSSearchFieldDelegate, NSMenuItemValidation, NSSplitViewDelegate, NSMenuDelegate {
     var onDocumentActivated: (() -> Void)?
     var onReadingSelection: (() -> Void)?
     var onDocumentOpenFailure: ((Error) -> Bool)?
@@ -128,6 +128,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     var searchVisible = false
     var recent: [String] { get { preferenceDefaults.stringArray(forKey: "recent") ?? [] } set { preferenceDefaults.set(newValue, forKey: "recent") } }
     var active: ReaderTab? { tabs.indices.contains(current) ? tabs[current] : nil }
+    var isActiveReadOnly: Bool { active?.file.isReadOnlyTail == true }
     let root = ColorView()
     let navigation = ReaderNavigationRail()
     var navigationWidth: NSLayoutConstraint!
@@ -200,8 +201,13 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     let caseCheck = NSButton(checkboxWithTitle: "区分大小写", target: nil, action: nil)
     let regexCheck = NSButton(checkboxWithTitle: "正则", target: nil, action: nil)
     let wordCheck = NSButton(checkboxWithTitle: "全词", target: nil, action: nil)
+    let replaceInSelectionCheck = NSButton(checkboxWithTitle: "仅在选区内", target: nil, action: nil)
     let findCounter = NSTextField(labelWithString: "")
     var cancelSearchButton: ActionButton!
+    var replacementScopeRange: NSRange?
+    var replacementScopeInvalidated = false
+    var replacementScopeTabID: UUID?
+    var isReplacingWithinScope = false
     let searchQueue = DispatchQueue(label: "qingyue.search", qos: .userInitiated)
     var searchTask: DispatchWorkItem?
     var searchCancellation: TextSearchCancellation?
@@ -223,6 +229,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     var openingGeneration = 0
     let fileOpenQueue = DispatchQueue(label: "qingyue.file-open", qos: .userInitiated)
     var showLineNumbers: Bool
+    var showInvisibles: Bool
     var readingFontName: String
     var readingLineSpacing: CGFloat
     var readingParagraphSpacing: CGFloat
@@ -239,6 +246,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     var buttons: [ActionButton] = []
     var themeButton: ActionButton!
     var readButton: ActionButton!
+    var duplicateCopyButton: ActionButton!
     var wrapButton: ActionButton!
     var formatButton: ActionButton!
     var formatOptionsMenu: WindowsPopupButton!
@@ -316,6 +324,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         let typography = ReadingRhythm.stored(in: preferenceDefaults).typography(in: preferenceDefaults)
         readingWidth = CGFloat(typography.width)
         showLineNumbers = preferenceDefaults.object(forKey: "lineNumbers") as? Bool ?? true
+        showInvisibles = preferenceDefaults.object(forKey: "showInvisibles") as? Bool ?? false
         readingFontName = typography.fontName
         readingLineSpacing = CGFloat(typography.lineSpacing)
         readingParagraphSpacing = CGFloat(typography.paragraphSpacing)
@@ -432,13 +441,16 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         saveButton = button("保存", primary: true) { [weak self] in _ = self?.saveCurrent() }
         saveButton.setAccessibilityIdentifier("ReaderSave")
         readButton = button("阅读模式", primary: true) { [weak self] in self?.toggleReading(nil) }
+        duplicateCopyButton = button("复制为可编辑副本", primary: true) { [weak self] in self?.duplicateReadOnlyAsEditableCopy(nil) }
+        duplicateCopyButton.setAccessibilityIdentifier("ReaderDuplicateEditableCopy")
+        duplicateCopyButton.isHidden = true
         focusButton = button("专注") { [weak self] in self?.toggleFocus(nil) }
         let settingsButton = button("设置", symbol: "gearshape") { [weak self] in self?.showPreferences(nil) }
         settingsButton.setAccessibilityLabel("阅读外观与编辑设置")
         let homeButton = button("", symbol: "house") { [weak self] in self?.onReturnHome?() }
         homeButton.setAccessibilityIdentifier("ReaderReturnHome"); homeButton.setAccessibilityLabel("返回书房")
         add(homeButton, to: tabRow)
-        let headerActions = stack([open, saveButton, readButton, focusButton], spacing: 8); add(headerActions, to: header)
+        let headerActions = stack([open, saveButton, readButton, duplicateCopyButton, focusButton], spacing: 8); add(headerActions, to: header)
         themeButton = button("切换明暗主题") { [weak self] in self?.toggleTheme(nil) }
         tabsStack.orientation = .horizontal; tabsStack.alignment = .centerY; tabsStack.spacing = 3; tabsStack.translatesAutoresizingMaskIntoConstraints = false
         tabsStack.reorder = { [weak self] id, insertion in self?.reorderTab(id: id, insertion: insertion) }
@@ -457,11 +469,15 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         replacementButtons = [button("替换") { [weak self] in self?.replaceOne(nil) }, button("全部替换") { [weak self] in self?.replaceAll(nil) }]
         [replaceField, replacementButtons[0], replacementButtons[1]].forEach { replaceBar.addArrangedSubview($0) }; replaceField.setContentHuggingPriority(.defaultLow, for: .horizontal)
         for c in [caseCheck, regexCheck, wordCheck] { c.font = .systemFont(ofSize: 12); c.target = self; c.action = #selector(searchOptionsChanged) }
+        replaceInSelectionCheck.font = .systemFont(ofSize: 12)
+        replaceInSelectionCheck.target = self
+        replaceInSelectionCheck.action = #selector(toggleReplaceInSelection(_:))
+        replaceInSelectionCheck.setAccessibilityIdentifier("ReplaceInSelectionCheck")
         findCounter.font = .systemFont(ofSize: 11); findCounter.lineBreakMode = .byTruncatingTail
         findCounter.setContentHuggingPriority(.defaultLow, for: .horizontal)
         cancelSearchButton = button("取消查找") { [weak self] in self?.hideFind() }
         cancelSearchButton.setAccessibilityLabel("取消查找")
-        [caseCheck, regexCheck, wordCheck, findCounter, cancelSearchButton].forEach { searchOptionsRow.addArrangedSubview($0) }
+        [caseCheck, regexCheck, wordCheck, replaceInSelectionCheck, findCounter, cancelSearchButton].forEach { searchOptionsRow.addArrangedSubview($0) }
         searchContainer.isHidden = true; replaceBar.isHidden = true
 
         add(sidebar, to: workspaceBody); add(canvas, to: workspaceBody)
@@ -504,10 +520,8 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         formatOptionsMenu.setAccessibilityIdentifier("ReaderFormatOptions")
         formatOptionsMenu.setAccessibilityLabel("格式化操作")
         let formattingMenu = NSMenu()
-        formattingMenu.addItem(NSMenuItem(title: "▾", action: nil, keyEquivalent: ""))
-        for (title, action) in [("格式化选区", #selector(formatSelection(_:))), ("预览更改…", #selector(previewFormatting(_:))), ("格式化选项…", #selector(showFormattingOptions(_:))), ("查看保留原因…", #selector(showFormattingSkips(_:)))] {
-            let item = NSMenuItem(title: title, action: action, keyEquivalent: ""); item.target = self; formattingMenu.addItem(item)
-        }
+        formattingMenu.delegate = self
+        refreshFormattingOptionsMenu(formattingMenu)
         formatOptionsMenu.menu = formattingMenu
         formatToolbarGroup = FormattingToolbarGroup(command: formatButton, menu: formatOptionsMenu)
         structureButton = button("JSON 结构") { [weak self] in self?.showJSONStructure(nil) }
@@ -583,6 +597,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             }
             return menu
         }
+        editor.selectionFormatMenu = { [weak self] in self?.plainSelectionContextMenu() }
         editor.tableEditHandler = { [weak self] selection, backward in
             guard let self, self.canEditTable else { return nil }
             return MarkdownTableEditing.edit(text: self.editor.string, selection: selection, action: .tab(backward: backward))
@@ -596,14 +611,18 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             return MarkdownTableEditing.insertCellBreak(text: self.editor.string, selection: selection)
         }
         editor.listEditHandler = { [weak self] selection, action in
-            guard let self, !self.reading, !self.restoringWorkspace, !self.shuttingDown else { return nil }
+            guard let self, !self.reading, !self.isActiveReadOnly, !self.restoringWorkspace, !self.shuttingDown else { return nil }
             if self.active?.kind == .plain {
                 let options = ReaderFormattingSettings.load(from: self.preferenceDefaults)
-                return options.continueNumbers ? TextFormatting.headingEdit(self.editor.string, selection: selection, action: action, width: options.outlineWidth) : nil
+                return options.continueNumbers
+                    ? TextFormatting.headingEdit(self.editor.string, selection: selection, action: action,
+                                                 width: options.outlineWidth, explicitOutlineMode: options.outlineWritingMode)
+                    : nil
             }
             guard self.canEditTable else { return nil }
             return MarkdownListEditing.edit(text: self.editor.string, selection: selection, action: action)
         }
+        editor.showsInvisibleCharacters = showInvisibles
         editor.imagesDropped = { [weak self] urls in self?.insertMarkdownImages(urls) ?? false }
         editor.imagePasteHandler = { [weak self] in self?.pasteMarkdownImage() ?? false }
         editor.pasteTable = { [weak self] in self?.pasteTable(explicit: false) ?? false }
@@ -697,6 +716,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         statusLeft.textColor = theme.muted; statusRight.textColor = theme.muted
         findCounter.textColor = theme.muted
         editor.backgroundColor = theme.editor; editor.textColor = theme.text; editor.insertionPointColor = theme.accent
+        editor.invisibleCharacterColor = theme.muted.withAlphaComponent(dark ? 0.50 : 0.46)
         editor.selectedTextAttributes = [.backgroundColor: theme.selection, .foregroundColor: theme.text]
         previewScroll.backgroundColor = theme.editor
         editorScroll.backgroundColor = theme.editor; preview.backgroundColor = theme.editor; preview.textColor = theme.text
@@ -779,6 +799,11 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         recent = []; preferenceDefaults.removeObject(forKey: "positions"); refreshRecent(); refreshRecentMenu()
     }
     func configureWindowMenus(_ groups: [WindowMenuGroup]) { windowMenuBar.setGroups(groups) }
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        if menu === formatOptionsMenu?.menu {
+            refreshFormattingOptionsMenu(menu)
+        }
+    }
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard let action = item.action else { return true }
         if action == #selector(toggleSidebar(_:)) { item.state = showingSidebar ? .on : .off }
@@ -786,6 +811,8 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         if action == #selector(toggleReading(_:)) { item.state = reading ? .on : .off }
         if action == #selector(toggleFocus(_:)) { item.state = focused ? .on : .off }
         if action == #selector(toggleWrap(_:)) { item.state = wrapping ? .on : .off }
+        if action == #selector(toggleLineNumbers(_:)) { item.state = showLineNumbers ? .on : .off }
+        if action == #selector(toggleInvisibles(_:)) { item.state = showInvisibles ? .on : .off }
         if action == #selector(toggleCurrentDraftRecovery(_:)) { item.state = active?.recoverDraft == true ? .on : .off }
         if modalDepth > 0 { return false }
         if action == #selector(toggleNavigation(_:)) { return !focused || isHomePresented?() == true }
@@ -798,16 +825,44 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             #selector(checkForUpdates(_:))
         ]
         if documentIndependent.contains(action) { return true }
+        if action == #selector(duplicateReadOnlyAsEditableCopy(_:)) { return isActiveReadOnly && !shuttingDown && !restoringWorkspace }
+        if isActiveReadOnly {
+            let readOnlyBlocked: Set<Selector> = [
+                #selector(toggleReading(_:)), #selector(toggleSplitPreview(_:)),
+                #selector(showReplace(_:)), #selector(replaceOne(_:)), #selector(replaceAll(_:)),
+                #selector(saveDocument(_:)), #selector(renameCurrentDocument(_:)),
+                #selector(toggleCurrentDraftRecovery(_:)), #selector(reopenEncoding(_:)),
+                #selector(formatDocument(_:)), #selector(formatSelection(_:)),
+                #selector(previewFormatting(_:)), #selector(showFormattingOptions(_:)),
+                #selector(formatJSON(_:)), #selector(insertBlock(_:)),
+                #selector(openGridTableEditor(_:)), #selector(normalizeCurrentTable(_:)),
+                #selector(insertMarkdownTableRow(_:)), #selector(deleteMarkdownTableRow(_:)),
+                #selector(insertMarkdownTableColumn(_:)), #selector(deleteMarkdownTableColumn(_:)),
+                #selector(alignMarkdownTableLeft(_:)), #selector(alignMarkdownTableCenter(_:)),
+                #selector(alignMarkdownTableRight(_:)), #selector(toggleMarkdownTask(_:)),
+                #selector(pasteMarkdownTable(_:)), #selector(insertMarkdownImage(_:)),
+                #selector(moveLinesUp(_:)), #selector(moveLinesDown(_:)),
+                #selector(duplicateLines(_:)), #selector(deleteLines(_:)),
+                #selector(quickFormatPlain(_:))
+            ]
+            if readOnlyBlocked.contains(action) { return false }
+        }
         if action == #selector(undoEdit(_:)) || action == #selector(redoEdit(_:)) {
             let fieldUndo = (window?.firstResponder as? NSTextView).flatMap { $0.isFieldEditor ? $0.undoManager : nil }
-            if reading && fieldUndo == nil { return false }
+            if (reading || isActiveReadOnly) && fieldUndo == nil { return false }
             let manager = fieldUndo ?? active?.undo
             return action == #selector(undoEdit(_:)) ? manager?.canUndo == true : manager?.canRedo == true
         }
-        if action == #selector(formatSelection(_:)) {
-            return active != nil && !reading && !shuttingDown && !restoringWorkspace && editor.selectedRange().length > 0
+        if action == #selector(moveLinesUp(_:)) || action == #selector(moveLinesDown(_:)) || action == #selector(duplicateLines(_:)) || action == #selector(deleteLines(_:)) {
+            return active != nil && !reading && !isActiveReadOnly && !shuttingDown && !restoringWorkspace
         }
-        if action == #selector(formatDocument(_:)) || action == #selector(previewFormatting(_:)) || action == #selector(showFormattingOptions(_:)) { return active != nil && !reading && !shuttingDown && !restoringWorkspace }
+        if action == #selector(quickFormatPlain(_:)) {
+            return active?.kind == .plain && !reading && !isActiveReadOnly && !shuttingDown && !restoringWorkspace
+        }
+        if action == #selector(formatSelection(_:)) {
+            return active != nil && !reading && !isActiveReadOnly && !shuttingDown && !restoringWorkspace && editor.selectedRange().length > 0
+        }
+        if action == #selector(formatDocument(_:)) || action == #selector(previewFormatting(_:)) || action == #selector(showFormattingOptions(_:)) { return active != nil && !reading && !isActiveReadOnly && !shuttingDown && !restoringWorkspace }
         if action == #selector(showFormattingSkips(_:)) { return !lastFormattingSkips.isEmpty && !shuttingDown }
         if action == #selector(formatJSON(_:)) { return active?.kind == .json && !reading }
         let markdownEdits: Set<Selector> = [
@@ -828,6 +883,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     @objc func renameContextTab(_ item: NSMenuItem) { if let id = item.representedObject as? UUID { renameDocument(id: id) } }
     func renameDocument(id: UUID) {
         guard !restoringWorkspace, modalDepth == 0, let i = tabs.firstIndex(where: { $0.file.id == id }) else { return }
+        guard !tabs[i].file.isReadOnlyTail else { updateStatus("只读尾部片段不能直接重命名原文件"); return }
         selectTab(i, userInitiated: true); stashCurrent()
         let tab = tabs[i], file = tab.file
         let oldPath = file.url?.path
@@ -907,11 +963,47 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             if window?.isVisible == false { showWindow(nil) }
             if file.isReadOnlyTail {
                 let mb = String(format: "%.1f", Double(file.skippedPrefixBytes) / (1024 * 1024))
-                updateStatus("已只读打开文件尾部片段（已跳过前 \(mb) MB · 如需导出请用另存为）")
+                updateStatus("已只读打开文件尾部片段（已跳过前 \(mb) MB · 如需修改请“复制为可编辑副本”，导出请用另存为）")
             }
         } catch {
             if onDocumentOpenFailure?(error) != true { showError(error) }
         }
+    }
+    @objc func duplicateReadOnlyAsEditableCopy(_ sender: Any?) {
+        guard !restoringWorkspace, !shuttingDown, modalDepth == 0, let tab = active, tab.file.isReadOnlyTail else { return }
+        let anchor = currentSourceOffset()
+        let sourceText = tab.file.text
+        let baseTitle = tab.file.url?.lastPathComponent ?? tab.file.title
+        let nsBase = baseTitle as NSString
+        let ext = nsBase.pathExtension
+        let stem = ext.isEmpty ? baseTitle : nsBase.deletingPathExtension
+        let suffix = ext.isEmpty ? "" : "." + ext
+        var candidate = "\(stem)-尾部副本\(suffix)"
+        var seq = 2
+        while tabs.contains(where: { $0.file.title == candidate }) {
+            candidate = "\(stem)-尾部副本\(seq)\(suffix)"
+            seq += 1
+        }
+        let copyFile = TextFile()
+        copyFile.suggestedName = candidate
+        copyFile.codec = tab.file.codec
+        if tab.file.lineEnding != .mixed { copyFile.lineEnding = tab.file.lineEnding }
+        copyFile.text = sourceText
+        let copyTab = ReaderTab(copyFile)
+        copyTab.automaticKind = tab.automaticKind
+        copyTab.kind = tab.kind
+        copyTab.automaticallyNamed = false
+        copyTab.recoverDraft = true
+        copyTab.isReading = false
+        let clampedAnchor = min(max(0, anchor), sourceText.utf16.count)
+        copyTab.sourceAnchor = clampedAnchor
+        copyTab.selection = NSRange(location: clampedAnchor, length: 0)
+        copyTab.hasWorkspacePosition = true
+        stashCurrent()
+        tabs.append(copyTab)
+        selectTab(tabs.count - 1, stash: false, userInitiated: true)
+        writeRecovery()
+        updateStatus("已创建可编辑副本“\(candidate)” · 原文件保持不变")
     }
     @objc func openWorkspace(_ sender: Any?) {
         let panel = NSOpenPanel(); panel.canChooseFiles = false; panel.canChooseDirectories = true; panel.allowsMultipleSelection = false; panel.prompt = "打开工作区"
@@ -1077,6 +1169,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         guard modalDepth == 0 else { return }
         guard tabs.indices.contains(index) else { return }
         formattingGeneration += 1
+        clearReplacementScope()
         if stash { stashCurrent() }
         changing = true
         for button in [keepExternalButton!, acceptExternalButton!, recheckExternalButton!] { button.isHidden = true }
@@ -1086,7 +1179,9 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         pendingFind = nil
         changing = true; current = index
         guard let tab = active else { changing = false; return }
+        if tab.file.isReadOnlyTail { tab.isReading = true; tab.splitPreview = false }
         reading = tab.isReading
+        editor.isEditable = !restoringWorkspace && !tab.file.isReadOnlyTail
         editor.tabUndo = tab.undo
         editor.string = tab.file.text; editor.font = editorFont(); applyEditorTabLayout()
         editor.setSelectedRange(NSRange(location: min(tab.selection.location, (editor.string as NSString).length), length: min(tab.selection.length, max(0, (editor.string as NSString).length - tab.selection.location))))
@@ -1319,7 +1414,9 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     }
     func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
         guard textView === editor else { return false }
+        if isActiveReadOnly { return false }
         if !changing, !reading, let replacement = replacementString {
+            adjustReplacementScope(forEditIn: affectedCharRange, replacementLength: (replacement as NSString).length)
             ruler.applyEdit(range: affectedCharRange, replacement: replacement)
             lineIndexUpdated = true
         }
@@ -1527,13 +1624,23 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         tabsHeight.constant = focused ? 0 : 34; tabRow.isHidden = focused
         headerHeight.constant = 40; branding.isHidden = false
         updateNavigationLayout()
-        focusButton.isHidden = !focused; saveButton.isHidden = reading
-        saveButton.isEmphasized = !reading; readButton.isEmphasized = reading; formatButton.isEmphasized = false
-        [saveButton!, readButton!, formatButton!].forEach { style($0) }
+        let readOnlyTail = isActiveReadOnly
+        if readOnlyTail {
+            reading = true
+            active?.isReading = true
+            active?.splitPreview = false
+            replacementVisible = false
+        }
+        editor.isEditable = !restoringWorkspace && !readOnlyTail
+        focusButton.isHidden = !focused; saveButton.isHidden = reading || readOnlyTail
+        readButton.isHidden = readOnlyTail; readButton.isEnabled = !readOnlyTail
+        duplicateCopyButton.isHidden = !readOnlyTail
+        saveButton.isEmphasized = !reading; readButton.isEmphasized = reading; duplicateCopyButton.isEmphasized = true; formatButton.isEmphasized = false
+        [saveButton!, readButton!, duplicateCopyButton!, formatButton!].forEach { style($0) }
         titleLabel.stringValue = active?.file.title ?? "轻阅"
         titleLabel.lineBreakMode = .byTruncatingMiddle
         titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        subtitle.stringValue = reading ? "正在阅读" : "编辑原文"
+        subtitle.stringValue = readOnlyTail ? "只读尾部片段" : (reading ? "正在阅读" : "编辑原文")
         focusButton.title = focused ? "退出专注" : "专注"
         toolbarOptions.menu?.items.first(where: { $0.action == #selector(toggleFocus(_:)) })?.title = focused ? "退出专注" : "专注阅读"
         readButton.title = reading ? "编辑原文" : "返回预览"
@@ -1560,6 +1667,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         presentationHint.stringValue = md ? (reading ? "Markdown 预览 · 需要修改时点击编辑原文" : active?.splitPreview == true ? "左侧编辑 · 右侧预览" : "Markdown 原文 · 可开启分屏编辑") : ""
         kindPopup.isHidden = reading; codecPopup.isHidden = reading; endingPopup.isHidden = reading; statusLeft.isHidden = false
         replaceBar.isHidden = !replacementVisible
+        replaceInSelectionCheck.isHidden = reading || readOnlyTail
         editorScroll.isHidden = reading; previewScroll.isHidden = !reading && active?.splitPreview != true
         ruler.isHidden = reading || !showLineNumbers; rulerWidth.constant = reading || !showLineNumbers ? 0 : 48
         window?.contentView?.layoutSubtreeIfNeeded(); updateContextToolbar()
@@ -1615,6 +1723,33 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     }
     @objc func toggleLineNumbers(_ sender: Any?) {
         showLineNumbers.toggle(); preferenceDefaults.set(showLineNumbers, forKey: "lineNumbers"); updateModeControls()
+    }
+    @objc func toggleInvisibles(_ sender: Any?) {
+        showInvisibles.toggle()
+        preferenceDefaults.set(showInvisibles, forKey: "showInvisibles")
+        editor.showsInvisibleCharacters = showInvisibles
+        updateStatus(showInvisibles ? "已显示编辑态空白符（空格· / 全角□ / Tab→ / 硬换行↵）" : "已隐藏空白符")
+    }
+    private func applyLineEdit(_ edit: TextEditResult?, actionName: String) {
+        guard !reading, !isActiveReadOnly, !restoringWorkspace, !shuttingDown, !editor.hasMarkedText() else { return }
+        guard let edit else { return }
+        if editor.applyExternalEdit(edit) {
+            active?.undo.setActionName(actionName)
+            editor.scrollRangeToVisible(edit.selection)
+            scheduleSplitRender(); scheduleHighlight()
+        }
+    }
+    @objc func moveLinesUp(_ sender: Any?) {
+        applyLineEdit(TextEditing.moveLines(text: editor.string, selection: editor.selectedRange(), direction: .up), actionName: "上移行")
+    }
+    @objc func moveLinesDown(_ sender: Any?) {
+        applyLineEdit(TextEditing.moveLines(text: editor.string, selection: editor.selectedRange(), direction: .down), actionName: "下移行")
+    }
+    @objc func duplicateLines(_ sender: Any?) {
+        applyLineEdit(TextEditing.duplicateLines(text: editor.string, selection: editor.selectedRange()), actionName: "复制行")
+    }
+    @objc func deleteLines(_ sender: Any?) {
+        applyLineEdit(TextEditing.deleteLines(text: editor.string, selection: editor.selectedRange()), actionName: "删除行")
     }
     @objc func changeReadingWidth(_ sender: NSMenuItem) {
         let anchor = currentSourceOffset(); readingWidth = CGFloat(sender.tag == 5000 ? 1_000_000 : sender.tag)
@@ -1685,9 +1820,26 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     }
     @objc func toggleReading(_ sender: Any?) {
         guard let tab = active else { return }
+        guard !tab.file.isReadOnlyTail else {
+            updateStatus("只读尾部片段不支持直接编辑 · 请使用“复制为可编辑副本”或另存为导出")
+            return
+        }
+        let sourceView = displayedTextView
+        let sourceScroll = reading ? previewScroll : editorScroll
+        let sourceSelection = sourceView.selectedRange()
         let anchor = currentSourceOffset()
+        let plainIdentical: Bool = {
+            guard tab.kind == .plain else { return false }
+            if reading {
+                return (tab.rendered?.identityMapping ?? true) && preview.string.utf8.elementsEqual(tab.file.text.utf8)
+            }
+            return true
+        }()
+        let viewportAnchor = plainIdentical ? viewportReferenceOffset(in: sourceView, selection: sourceSelection) : anchor
+        let preservedRelativeY = plainIdentical ? relativeViewportY(for: viewportAnchor, in: sourceView, scroll: sourceScroll) : nil
         pendingFind = nil
         formattingGeneration += 1
+        clearReplacementScope()
         stashCurrent(); reading.toggle(); tab.isReading = reading; tab.sourceAnchor = anchor
         updateModeControls()
         if reading || active?.splitPreview == true {
@@ -1697,8 +1849,89 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             tab.releasePresentation(); installedPresentation = nil; preview.textStorage?.setAttributedString(NSAttributedString(string: "")); editor.font = editorFont(); applyEditorTabLayout(); updateWrap(); scheduleHighlight(immediate: true)
             if outlineMode { refreshRecent() }
         }
-        scrollToSource(anchor); scheduleSearch(); scheduleSelectionHighlight()
+        if plainIdentical {
+            let targetView = displayedTextView
+            let targetScroll = reading ? previewScroll : editorScroll
+            let maxLen = targetView.string.utf16.count
+            let loc = min(max(0, sourceSelection.location), maxLen)
+            let len = min(max(0, sourceSelection.length), max(0, maxLen - loc))
+            let preservedSelection = NSRange(location: loc, length: len)
+            restoreViewportAndSelection(in: targetView, scroll: targetScroll,
+                                        anchorOffset: min(max(0, viewportAnchor), maxLen),
+                                        relativeY: preservedRelativeY,
+                                        selection: preservedSelection)
+            tab.sourceAnchor = loc
+            tab.selection = preservedSelection
+        } else {
+            scrollToSource(anchor)
+        }
+        scheduleSearch(); scheduleSelectionHighlight()
         window?.makeFirstResponder(reading ? preview : editor); updateStatus()
+    }
+    private func viewportReferenceOffset(in view: NSTextView, selection: NSRange) -> Int {
+        guard let lm = view.layoutManager, let tc = view.textContainer, !view.string.isEmpty else { return 0 }
+        let rect = view.visibleRect.offsetBy(dx: -view.textContainerOrigin.x, dy: -view.textContainerOrigin.y)
+        let glyphs = lm.glyphRange(forBoundingRect: rect, in: tc)
+        let visible = lm.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        if selection.location >= visible.location && selection.location <= NSMaxRange(visible) {
+            return selection.location
+        }
+        let top = NSPoint(x: 2, y: max(0, rect.minY + 5))
+        return min(lm.characterIndex(for: top, in: tc, fractionOfDistanceBetweenInsertionPoints: nil), view.string.utf16.count)
+    }
+    private func relativeViewportY(for offset: Int, in view: NSTextView, scroll: NSScrollView) -> CGFloat? {
+        guard let lm = view.layoutManager else { return nil }
+        let length = view.string.utf16.count
+        let clamped = min(max(0, offset), length)
+        lm.ensureLayout(forCharacterRange: NSRange(location: clamped, length: 0))
+        let lineY: CGFloat
+        if clamped == length {
+            if !lm.extraLineFragmentRect.isEmpty { lineY = lm.extraLineFragmentRect.minY }
+            else if clamped > 0 { lineY = lm.lineFragmentRect(forGlyphAt: lm.glyphIndexForCharacter(at: clamped - 1), effectiveRange: nil).minY }
+            else { lineY = 0 }
+        } else {
+            let glyph = lm.glyphIndexForCharacter(at: clamped)
+            lineY = lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY
+        }
+        let relative = lineY + view.textContainerOrigin.y - scroll.contentView.bounds.minY
+        return min(max(0, relative), max(0, scroll.contentSize.height))
+    }
+    private func restoreViewportAndSelection(in view: NSTextView, scroll: NSScrollView,
+                                             anchorOffset: Int, relativeY: CGFloat?, selection: NSRange) {
+        guard let lm = view.layoutManager else {
+            view.setSelectedRange(selection)
+            return
+        }
+        restoringLocation = true
+        defer { restoringLocation = false }
+        let length = view.string.utf16.count
+        let clampedAnchor = min(max(0, anchorOffset), length)
+        lm.ensureLayout(forCharacterRange: NSRange(location: clampedAnchor, length: 0))
+        if selection.length > 0 {
+            lm.ensureLayout(forCharacterRange: selection)
+        }
+        let y: CGFloat
+        if clampedAnchor == length {
+            if !lm.extraLineFragmentRect.isEmpty { y = lm.extraLineFragmentRect.minY }
+            else if clampedAnchor > 0 { y = lm.lineFragmentRect(forGlyphAt: lm.glyphIndexForCharacter(at: clampedAnchor - 1), effectiveRange: nil).minY }
+            else { y = 0 }
+        } else {
+            let glyph = lm.glyphIndexForCharacter(at: clampedAnchor)
+            y = lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY
+        }
+        let targetOriginY = max(0, y + view.textContainerOrigin.y - (relativeY ?? 6))
+        scrollDocument(scroll, to: NSPoint(x: 0, y: targetOriginY))
+        view.setSelectedRange(selection)
+    }
+    @objc func editSelectionFromPreview(_ sender: Any?) {
+        guard reading, !isActiveReadOnly else { return }
+        toggleReading(nil)
+    }
+    @objc func editAtContextOffsetFromPreview(_ sender: Any?) {
+        guard reading, !isActiveReadOnly else { return }
+        let clamped = min(max(0, contextualOffset), preview.string.utf16.count)
+        preview.setSelectedRange(NSRange(location: clamped, length: 0))
+        toggleReading(nil)
     }
     var displayedTextView: NSTextView { reading ? preview : editor }
     func visibleOffset(in view: NSTextView) -> Int {
@@ -1849,7 +2082,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         refreshAutomaticKind(tab); updateModeControls(); updateStatus()
     }
     @objc func codecChanged() {
-        guard let file = active?.file else { return }
+        guard let file = active?.file, !file.isReadOnlyTail else { return }
         let chosen = TextCodec.allCases[codecPopup.indexOfSelectedItem]
         if chosen == file.codec { return }
         let result = alert("保存编码改为 \(chosen.label)？", "这会在下次保存时转换文件编码。若只是打开后发现乱码，请取消并从“文件”菜单选择按编码重新打开。", buttons: ["转换编码", "取消"])
@@ -1857,13 +2090,13 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         else { codecPopup.selectItem(at: TextCodec.allCases.firstIndex(of: file.codec) ?? 0) }
     }
     @objc func endingChanged() {
-        guard let file = active?.file else { return }
+        guard let file = active?.file, !file.isReadOnlyTail else { return }
         let chosen: [LineEnding] = [.lf, .crlf, .cr, .mixed]
         if endingPopup.indexOfSelectedItem == 3 && file.lineEnding != .mixed { endingPopup.selectItem(at: chosen.firstIndex(of: file.lineEnding) ?? 0); return }
         file.lineEnding = chosen[endingPopup.indexOfSelectedItem]; refreshTabs(); scheduleRecovery(); updateStatus("换行符已选择，下次保存生效")
     }
     @objc func reopenEncoding(_ sender: NSMenuItem) {
-        guard let tab = active, let url = tab.file.url, TextCodec.allCases.indices.contains(sender.tag) else { return }
+        guard let tab = active, !tab.file.isReadOnlyTail, let url = tab.file.url, TextCodec.allCases.indices.contains(sender.tag) else { return }
         if tab.file.isDirty && alert("按编码重新打开？", "当前未保存的内容将被替换。", buttons: ["取消", "重新打开"]) != .alertSecondButtonReturn { return }
         do { tabs[current] = ReaderTab(try TextFile.open(url, codec: TextCodec.allCases[sender.tag])); selectTab(current, stash: false); writeRecovery() } catch { showError(error) }
     }
@@ -1892,7 +2125,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         updateWrap(); updateReadingWidth()
     }
     @objc func toggleSplitPreview(_ sender: Any?) {
-        guard let tab = active, tab.kind == .markdown else { return }
+        guard let tab = active, !tab.file.isReadOnlyTail, tab.kind == .markdown else { return }
         if reading { toggleReading(nil) }
         tab.splitPreview.toggle(); updateModeControls()
         if tab.splitPreview { renderReading() }

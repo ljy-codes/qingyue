@@ -192,21 +192,134 @@ extension ReaderWindow {
         replacementVisible = false; showSearchPanel()
     }
     @objc func showReplace(_ sender: Any?) {
+        if isActiveReadOnly {
+            showFind(sender)
+            updateStatus("只读尾部片段不支持替换，已切换为查找")
+            return
+        }
         if !searchVisible { searchReturnOffset = currentSourceOffset() }
         replacementVisible = true; showSearchPanel()
     }
     func showSearchPanel() {
         searchVisible = true; searchContainer.isHidden = false; searchBar.isHidden = false; searchOptionsRow.isHidden = false
         replaceBar.isHidden = !replacementVisible; searchHeight.constant = replacementVisible ? 110 : 76
-        if displayedTextView.selectedRange().length > 0 { searchField.stringValue = (displayedTextView.string as NSString).substring(with: displayedTextView.selectedRange()) }
+        replaceInSelectionCheck.isHidden = reading || isActiveReadOnly
+        let selected = displayedTextView.selectedRange()
+        if selected.length > 0 && NSMaxRange(selected) <= displayedTextView.string.utf16.count {
+            let text = (displayedTextView.string as NSString).substring(with: selected)
+            let isMultiline = text.contains("\n") || text.contains("\r")
+            if !reading && !isActiveReadOnly && replacementVisible && (isMultiline || selected.length > 200) {
+                lockReplacementScope(selected)
+            } else if !isMultiline {
+                searchField.stringValue = text
+            }
+        }
+        updateReplaceScopeUI()
         scheduleSearch(); window?.makeFirstResponder(searchField)
     }
     func hideFind() {
         searchVisible = false; replacementVisible = false; searchContainer.isHidden = true; searchBar.isHidden = true; searchOptionsRow.isHidden = true; replaceBar.isHidden = true; searchHeight.constant = 0
+        clearReplacementScope()
         searchVersion += 1; searchTask?.cancel(); searchMatches = []; searchReady = false; pendingFind = nil
         searchCancellation?.cancel(); searchCancellation = nil
         paintSearchMatches(); if let offset = searchReturnOffset { scrollToSource(offset) }; searchReturnOffset = nil
         window?.makeFirstResponder(displayedTextView)
+    }
+    func lockReplacementScope(_ range: NSRange) {
+        guard !reading, !isActiveReadOnly, let tab = active,
+              range.location >= 0, range.length > 0, NSMaxRange(range) <= editor.string.utf16.count else { return }
+        replacementScopeRange = range
+        replacementScopeInvalidated = false
+        replacementScopeTabID = tab.file.id
+        replaceInSelectionCheck.state = .on
+        updateReplaceScopeUI()
+        paintSearchMatches()
+    }
+    func clearReplacementScope() {
+        replacementScopeRange = nil
+        replacementScopeInvalidated = false
+        replacementScopeTabID = nil
+        replaceInSelectionCheck.state = .off
+        updateReplaceScopeUI()
+    }
+    @objc func toggleReplaceInSelection(_ sender: Any?) {
+        guard !reading, !isActiveReadOnly, active != nil else {
+            clearReplacementScope()
+            return
+        }
+        if replaceInSelectionCheck.state == .on {
+            let selected = editor.selectedRange()
+            if selected.length > 0 && NSMaxRange(selected) <= editor.string.utf16.count {
+                lockReplacementScope(selected)
+                scheduleSearch()
+            } else {
+                clearReplacementScope()
+                updateStatus("请先选中文本范围，再启用“仅在选区内”")
+            }
+        } else {
+            clearReplacementScope()
+            paintSearchMatches()
+            scheduleSearch()
+        }
+    }
+    func adjustReplacementScope(forEditIn affectedRange: NSRange, replacementLength: Int) {
+        guard replaceInSelectionCheck.state == .on else { return }
+        if isReplacingWithinScope { return }
+        guard let scope = replacementScopeRange, !replacementScopeInvalidated,
+              replacementScopeTabID == active?.file.id else {
+            replacementScopeInvalidated = true
+            replacementScopeRange = nil
+            updateReplaceScopeUI()
+            return
+        }
+        let editStart = affectedRange.location
+        let editEnd = NSMaxRange(affectedRange)
+        let scopeStart = scope.location
+        let scopeEnd = NSMaxRange(scope)
+        let delta = replacementLength - affectedRange.length
+        if editEnd <= scopeStart {
+            replacementScopeRange = NSRange(location: max(0, scopeStart + delta), length: scope.length)
+        } else if editStart >= scopeEnd {
+            // Outside after the locked scope; unchanged.
+        } else if editStart >= scopeStart && editEnd <= scopeEnd {
+            let newLength = scope.length + delta
+            if newLength <= 0 {
+                replacementScopeInvalidated = true
+                replacementScopeRange = nil
+            } else {
+                replacementScopeRange = NSRange(location: scopeStart, length: newLength)
+            }
+        } else {
+            // Edit crosses a boundary of the locked selection; invalidate safely without falling back to full document.
+            replacementScopeInvalidated = true
+            replacementScopeRange = nil
+        }
+        updateReplaceScopeUI()
+    }
+    func updateReplaceScopeUI() {
+        guard replacementButtons.count >= 2 else { return }
+        if isActiveReadOnly {
+            replacementButtons[0].isEnabled = false
+            replacementButtons[1].title = "全部替换"
+            replacementButtons[1].isEnabled = false
+            return
+        }
+        if replaceInSelectionCheck.state == .on {
+            if replacementScopeInvalidated || replacementScopeRange == nil || replacementScopeTabID != active?.file.id {
+                replacementButtons[0].isEnabled = false
+                replacementButtons[1].title = "选区已失效"
+                replacementButtons[1].isEnabled = false
+            } else {
+                let count = searchMatches.count
+                replacementButtons[0].isEnabled = searchReady && count > 0
+                replacementButtons[1].title = "替换选区内 \(count) 处"
+                replacementButtons[1].isEnabled = searchReady && count > 0
+            }
+        } else {
+            replacementButtons[0].isEnabled = true
+            replacementButtons[1].title = "全部替换"
+            replacementButtons[1].isEnabled = true
+        }
     }
     @objc func searchOptionsChanged() { scheduleSearch() }
     func controlTextDidChange(_ obj: Notification) { scheduleSearch() }
@@ -214,19 +327,47 @@ extension ReaderWindow {
         searchTask?.cancel(); searchCancellation?.cancel(); searchCancellation = nil
         searchVersion += 1; searchReady = false; searchMatches = []; searchIndex = -1
         paintSearchMatches()
-        guard searchVisible, let tab = active else { return }
+        guard searchVisible, let tab = active else { updateReplaceScopeUI(); return }
+        let scopedMode = !reading && !isActiveReadOnly && replaceInSelectionCheck.state == .on
+        if scopedMode {
+            if replacementScopeInvalidated || replacementScopeRange == nil || replacementScopeTabID != tab.file.id {
+                searchReady = true
+                findCounter.stringValue = "原选区已失效，请重新选区或取消勾选"
+                findCounter.textColor = .systemOrange
+                updateReplaceScopeUI()
+                return
+            }
+        }
         let query = searchField.stringValue
-        if query.isEmpty { findCounter.stringValue = "输入查找内容"; return }
-        let version = searchVersion, id = tab.file.id, mode = reading, source = displayedTextView.string, replacement = reading ? "" : replaceField.stringValue
+        if query.isEmpty {
+            findCounter.stringValue = scopedMode ? "已锁定选区 · 输入查找内容" : "输入查找内容"
+            findCounter.textColor = theme.muted
+            updateReplaceScopeUI()
+            return
+        }
+        let version = searchVersion, id = tab.file.id, mode = reading, fullSource = displayedTextView.string, replacement = reading ? "" : replaceField.stringValue
+        let activeScope: NSRange? = scopedMode ? replacementScopeRange : nil
+        if let scope = activeScope, NSMaxRange(scope) > fullSource.utf16.count {
+            replacementScopeInvalidated = true
+            replacementScopeRange = nil
+            searchReady = true
+            findCounter.stringValue = "原选区已失效，请重新选区或取消勾选"
+            findCounter.textColor = .systemOrange
+            updateReplaceScopeUI()
+            return
+        }
+        let searchSource = activeScope.map { (fullSource as NSString).substring(with: $0) } ?? fullSource
+        let baseOffset = activeScope?.location ?? 0
         var options = SearchOptions(); options.caseSensitive = caseCheck.state == .on; options.regularExpression = regexCheck.state == .on; options.wholeWord = wordCheck.state == .on
         findCounter.stringValue = "正在查找…"; findCounter.textColor = theme.muted
+        updateReplaceScopeUI()
         let cancellation = TextSearchCancellation()
         searchCancellation = cancellation
         let task = DispatchWorkItem { [weak self] in
             guard let self = self else { return }
             self.searchQueue.async { [weak self] in
                 let result = Result {
-                    try TextSearch.matches(in: source, query: query, replacement: replacement, options: options,
+                    let rawMatches = try TextSearch.matches(in: searchSource, query: query, replacement: replacement, options: options,
                                           progress: { [weak self] progress in
                                               guard let self = self else { return }
                                               DispatchQueue.main.async {
@@ -236,16 +377,24 @@ extension ReaderWindow {
                                                   self.findCounter.stringValue = "正在查找… \(percent)%"
                                               }
                                           }, cancellation: cancellation)
+                    return baseOffset == 0 ? rawMatches : rawMatches.map {
+                        SearchMatch(range: NSRange(location: $0.range.location + baseOffset, length: $0.range.length), replacement: $0.replacement)
+                    }
                 }
                 DispatchQueue.main.async {
                     guard let self = self, self.searchVersion == version, self.active?.file.id == id, self.reading == mode, self.searchVisible else { return }
                     switch result {
                     case .success(let matches):
-                        self.searchMatches = matches; self.searchReady = true; self.findCounter.stringValue = "共 \(matches.count) 处"
+                        self.searchMatches = matches; self.searchReady = true
+                        self.findCounter.stringValue = activeScope != nil ? "选区内共 \(matches.count) 处" : "共 \(matches.count) 处"
+                        self.findCounter.textColor = self.theme.muted
+                        self.updateReplaceScopeUI()
                         self.paintSearchMatches()
                         if self.pendingFind == nil && !matches.isEmpty { self.find(backward: false) }
                         if let backward = self.pendingFind { self.pendingFind = nil; self.find(backward: backward) }
-                    case .failure(let error): self.findCounter.stringValue = error.localizedDescription; self.findCounter.textColor = .systemRed; self.pendingFind = nil
+                    case .failure(let error):
+                        self.findCounter.stringValue = error.localizedDescription; self.findCounter.textColor = .systemRed; self.pendingFind = nil
+                        self.updateReplaceScopeUI()
                     }
                     if self.searchCancellation === cancellation { self.searchCancellation = nil }
                 }
@@ -269,13 +418,18 @@ extension ReaderWindow {
         guard let lm = displayedTextView.layoutManager else { return }
         let length = displayedTextView.string.utf16.count
         var ranges: [NSRange] = []
+        if !reading && searchVisible && replaceInSelectionCheck.state == .on && !replacementScopeInvalidated,
+           let scope = replacementScopeRange, scope.length > 0, NSMaxRange(scope) <= length {
+            lm.addTemporaryAttribute(.backgroundColor, value: theme.accent.withAlphaComponent(dark ? 0.13 : 0.10), forCharacterRange: scope)
+            ranges.append(scope)
+        }
         for match in selectionHighlightMatches.prefix(3000) where match.range.length > 0 && NSMaxRange(match.range) <= length {
             lm.addTemporaryAttribute(.backgroundColor, value: theme.accent.withAlphaComponent(0.22), forCharacterRange: match.range)
             ranges.append(match.range)
         }
         if searchVisible {
             for match in searchMatches.prefix(3000) where match.range.length > 0 && NSMaxRange(match.range) <= length {
-                lm.addTemporaryAttribute(.backgroundColor, value: theme.accent.withAlphaComponent(0.18), forCharacterRange: match.range)
+                lm.addTemporaryAttribute(.backgroundColor, value: theme.accent.withAlphaComponent(0.26), forCharacterRange: match.range)
                 ranges.append(match.range)
             }
         }
@@ -399,10 +553,41 @@ extension ReaderWindow {
         }
         let match = searchMatches[searchIndex].range
         displayedTextView.setSelectedRange(match); displayedTextView.scrollRangeToVisible(match)
-        findCounter.stringValue = "\(searchIndex + 1) / \(searchMatches.count) 处"
+        let scoped = !reading && replaceInSelectionCheck.state == .on && !replacementScopeInvalidated && replacementScopeRange != nil
+        findCounter.stringValue = scoped ? "选区内 \(searchIndex + 1) / \(searchMatches.count) 处" : "\(searchIndex + 1) / \(searchMatches.count) 处"
     }
     @objc func replaceOne(_ sender: Any?) {
+        guard !isActiveReadOnly else { updateStatus("只读尾部片段不支持替换"); return }
         if reading { toggleReading(nil); pendingFind = false; return }
+        if replaceInSelectionCheck.state == .on {
+            guard !replacementScopeInvalidated, let scope = replacementScopeRange, replacementScopeTabID == active?.file.id else {
+                updateStatus("原选区已失效，未执行替换；请重新选区或取消勾选")
+                return
+            }
+            guard searchReady else { return }
+            let selected = editor.selectedRange()
+            let match = searchMatches.first(where: { $0.range == selected && $0.range.location >= scope.location && NSMaxRange($0.range) <= NSMaxRange(scope) })
+            guard let match = match else { find(backward: false); return }
+            if match.range.length == 0 && match.replacement.isEmpty { find(backward: false); return }
+            let delta = match.replacement.utf16.count - match.range.length
+            editor.breakUndoCoalescing()
+            isReplacingWithinScope = true
+            defer { isReplacingWithinScope = false }
+            if editor.shouldChangeText(in: match.range, replacementString: match.replacement) {
+                editor.replaceCharacters(in: match.range, with: match.replacement); editor.didChangeText()
+                let newLength = scope.length + delta
+                if newLength <= 0 {
+                    replacementScopeInvalidated = true
+                    replacementScopeRange = nil
+                } else {
+                    replacementScopeRange = NSRange(location: scope.location, length: newLength)
+                }
+                editor.setSelectedRange(NSRange(location: match.range.location + match.replacement.utf16.count, length: 0))
+                pendingFind = false
+                updateReplaceScopeUI()
+            }
+            return
+        }
         guard searchReady else { return }
         let selected = editor.selectedRange()
         let match = searchMatches.first(where: { $0.range == selected })
@@ -416,7 +601,43 @@ extension ReaderWindow {
         }
     }
     @objc func replaceAll(_ sender: Any?) {
+        guard !isActiveReadOnly else { updateStatus("只读尾部片段不支持替换"); return }
         if reading { toggleReading(nil); pendingFind = false; return }
+        if replaceInSelectionCheck.state == .on {
+            guard !replacementScopeInvalidated, let scope = replacementScopeRange,
+                  replacementScopeTabID == active?.file.id,
+                  NSMaxRange(scope) <= editor.string.utf16.count else {
+                updateStatus("原选区已失效，未执行替换；请重新选区或取消勾选")
+                return
+            }
+            guard searchReady, !searchMatches.isEmpty else { return }
+            let scopedMatches = searchMatches.filter { $0.range.location >= scope.location && NSMaxRange($0.range) <= NSMaxRange(scope) }
+            guard !scopedMatches.isEmpty else { return }
+            let count = scopedMatches.count
+            if count > 1000 && alert("替换选区内 \(count) 处？", "这会修改当前选中范围内的内容，保存前仍可按 ⌘Z 撤销。", buttons: ["替换", "取消"]) != .alertFirstButtonReturn { return }
+            let originalNS = editor.string as NSString
+            let scopedOriginal = originalNS.substring(with: scope)
+            let localMatches = scopedMatches.map {
+                SearchMatch(range: NSRange(location: $0.range.location - scope.location, length: $0.range.length), replacement: $0.replacement)
+            }
+            let scopedResult = TextSearch.replacingAll(in: scopedOriginal, matches: localMatches)
+            if scopedResult.utf8.elementsEqual(scopedOriginal.utf8) { updateStatus("选区内替换前后内容相同"); return }
+            editor.breakUndoCoalescing()
+            isReplacingWithinScope = true
+            defer { isReplacingWithinScope = false }
+            if editor.shouldChangeText(in: scope, replacementString: scopedResult) {
+                editor.replaceCharacters(in: scope, with: scopedResult); editor.didChangeText(); editor.breakUndoCoalescing()
+                let newScope = NSRange(location: scope.location, length: scopedResult.utf16.count)
+                replacementScopeRange = newScope.length > 0 ? newScope : nil
+                replacementScopeInvalidated = newScope.length == 0
+                editor.setSelectedRange(newScope)
+                active?.undo.setActionName("替换选区内内容")
+                window?.makeFirstResponder(editor)
+                updateReplaceScopeUI()
+                updateStatus("已替换选区内 \(count) 处 · ⌘Z 撤销")
+            }
+            return
+        }
         guard searchReady, !searchMatches.isEmpty else { return }
         let count = searchMatches.count
         if count > 1000 && alert("替换全部 \(count) 处？", "这会修改当前文件，保存前仍可按 ⌘Z 撤销。", buttons: ["替换", "取消"]) != .alertFirstButtonReturn { return }
@@ -427,16 +648,31 @@ extension ReaderWindow {
         editor.breakUndoCoalescing()
         if editor.shouldChangeText(in: range, replacementString: result) {
             editor.replaceCharacters(in: range, with: result); editor.didChangeText(); editor.breakUndoCoalescing()
+            window?.makeFirstResponder(editor)
             updateStatus("已替换 \(count) 处 · ⌘Z 撤销")
         }
     }
     @objc func goToLine(_ sender: Any?) {
-        if reading { toggleReading(nil) }
+        guard active != nil else { return }
         let a = NSAlert(); a.messageText = "跳转到行"; a.addButton(withTitle: "跳转"); a.addButton(withTitle: "取消")
         let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 26)); input.placeholderString = "行号，如 42"; a.accessoryView = input
-        guard runDocumentModal({ a.runModal() }) == .alertFirstButtonReturn, let number = Int(input.stringValue), number > 0 else { return }
-        let starts = ruler.starts; let index = min(number - 1, starts.count - 1)
-        editor.setSelectedRange(NSRange(location: starts[index], length: 0)); editor.scrollRangeToVisible(editor.selectedRange()); window?.makeFirstResponder(editor)
+        a.window.initialFirstResponder = input
+        guard runDocumentModal({ a.runModal() }) == .alertFirstButtonReturn, let number = Int(input.stringValue.trimmingCharacters(in: .whitespaces)), number > 0 else { return }
+        let starts = ruler.starts
+        let index = min(number - 1, max(0, starts.count - 1))
+        let targetOffset = starts.indices.contains(index) ? starts[index] : 0
+        if reading {
+            pushNavigation()
+            scrollToSource(targetOffset)
+            window?.makeFirstResponder(preview)
+            updateStatus("已跳转到第 \(index + 1) 行")
+        } else {
+            let clamped = min(max(0, targetOffset), editor.string.utf16.count)
+            editor.setSelectedRange(NSRange(location: clamped, length: 0))
+            editor.scrollRangeToVisible(editor.selectedRange())
+            window?.makeFirstResponder(editor)
+            updateStatus("已跳转到第 \(index + 1) 行")
+        }
     }
     @objc func showOutline(_ sender: Any?) {
         guard let tab = active else { return }

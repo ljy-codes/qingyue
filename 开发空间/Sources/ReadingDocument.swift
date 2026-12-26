@@ -24,7 +24,7 @@ struct ReadingDocument {
     let segments: [ReadingSegment]
     let headings: [ReadingHeading]
     private let sourceText: NSString
-    private let identityMapping: Bool
+    let identityMapping: Bool
 
     /// Returns the rendered block containing this source point. A hidden Markdown
     /// marker maps to the next visible block. Identity presentations return a point.

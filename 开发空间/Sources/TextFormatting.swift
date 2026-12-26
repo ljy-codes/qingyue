@@ -10,33 +10,163 @@ enum TextFormattingError: LocalizedError {
 
 /// Source-preserving formatting with explicit rules and complete, bounded results.
 enum TextFormatting {
-    static func headingEdit(_ text: String, selection: NSRange, action: MarkdownListAction, width: Int) -> TextEditResult? {
+    static func headingEdit(_ text: String, selection: NSRange, action: MarkdownListAction, width: Int, explicitOutlineMode: Bool = false) -> TextEditResult? {
         let source = text as NSString
-        guard selection.length == 0, selection.location <= source.length, source.length <= maximumLength else { return nil }
+        guard selection.length == 0, selection.location >= 0, selection.location <= source.length else { return nil }
         var start = 0, end = 0
         source.getLineStart(&start, end: nil, contentsEnd: &end, for: selection)
         let range = NSRange(location: start, length: end - start)
         let line = source.substring(with: range)
         guard let h = PlainHeading.parse(line) else { return nil }
-        let lines = text.components(separatedBy: "\n")
-        let index = source.substring(to: start).reduce(0) { $0 + ($1 == "\n" ? 1 : 0) }
-        let headings = PlainHeading.scan(lines)
-        guard headings[index] != nil || (h.level == 1 && (!h.title.isEmpty || line.hasSuffix("  "))) else { return nil }
+        if action == .newline {
+            guard selection.location == end, let lastPart = h.parts.last, lastPart < 999 else { return nil }
+        } else if action == .toggleTask {
+            return nil
+        }
+
+        // Fast UTF-8/UTF-16 pre-filtered scan up to `start`: skips ordinary prose lines
+        // in O(bytes) without splitting the document into [String] or running regex on prose.
+        let context = scanHeadingContext(in: text, beforeUTF16Offset: start)
+        guard !context.inFence else { return nil }
+
+        let parentParts = Array(h.parts.dropLast())
+        let hasParent = !parentParts.isEmpty && context.parents.contains(parentParts)
+        let prev = context.previous
+        let isSiblingOfPrevious: Bool = {
+            guard let p = prev else { return false }
+            return p.parts.dropLast().elementsEqual(parentParts) && p.parts.last! + 1 == h.parts.last!
+        }()
+        let isNextRoot: Bool = {
+            guard h.level == 1, let p = prev else { return false }
+            return p.parts[0] + 1 == h.parts[0] && (context.previousRecognized || p.level > 1)
+        }()
+        let hasOutlineContext = hasParent || isSiblingOfPrevious || isNextRoot
+
         var parts = h.parts
         let value: String
         switch action {
         case .newline:
-            guard selection.location == end, parts.last! < 999 else { return nil }
+            guard hasOutlineContext || explicitOutlineMode else { return nil }
             parts[parts.count - 1] += 1
-            value = h.title.isEmpty && line.hasSuffix("  ") ? "" : line + "\n" + String(repeating: " ", count: width * (h.level - 1)) + parts.map(String.init).joined(separator: ".") + "  "
+            value = h.title.isEmpty && line.hasSuffix("  ")
+                ? ""
+                : line + "\n" + String(repeating: " ", count: width * (h.level - 1)) + parts.map(String.init).joined(separator: ".") + "  "
         case .indent, .outdent:
             let depth = h.level + (action == .indent ? 1 : -1)
-            guard (1...6).contains(depth), let previous = headings.keys.filter({ $0 < index }).max(), let p = headings[previous], p.level >= depth - 1 else { return nil }
+            guard (1...6).contains(depth), let p = prev, p.level >= depth - 1 else { return nil }
             parts = Array(p.parts.prefix(depth - 1)) + [p.level >= depth ? p.parts[depth - 1] + 1 : 1]
             value = PlainHeading(parts: parts, title: h.title).formatted(width: width) + (h.title.isEmpty ? "  " : "")
         case .toggleTask: return nil
         }
         return TextEditResult(range: range, replacement: value, selection: NSRange(location: start + value.utf16.count, length: 0))
+    }
+
+    private struct HeadingScanContext {
+        var inFence: Bool = false
+        var parents: Set<[Int]> = []
+        var previous: PlainHeading?
+        var previousRecognized: Bool = false
+    }
+
+    private static func scanHeadingContext(in text: String, beforeUTF16Offset limitUTF16: Int) -> HeadingScanContext {
+        var ctx = HeadingScanContext()
+        guard limitUTF16 > 0 else { return ctx }
+        let utf8 = text.utf8
+        let endIndex = String.Index(utf16Offset: limitUTF16, in: text)
+        var fenceByte: UInt8 = 0
+        var recognizedParents = Set<[Int]>()
+
+        func processBytes(_ buf: UnsafeBufferPointer<UInt8>, count: Int) {
+            var pos = 0
+            while pos < count {
+                let lineStart = pos
+                while pos < count && buf[pos] != 10 { pos += 1 }
+                var lineEnd = pos
+                if lineEnd > lineStart && buf[lineEnd - 1] == 13 { lineEnd -= 1 }
+                pos += 1 // skip '\n'
+
+                // Skip leading ASCII spaces/tabs.
+                var lead = lineStart
+                while lead < lineEnd && (buf[lead] == 32 || buf[lead] == 9) { lead += 1 }
+                guard lead < lineEnd else { continue }
+                let first = buf[lead]
+
+                // Check code fence markers (``` or ~~~).
+                if first == 96 || first == 126 {
+                    if lead + 2 < lineEnd && buf[lead + 1] == first && buf[lead + 2] == first {
+                        if fenceByte == 0 { fenceByte = first }
+                        else if fenceByte == first { fenceByte = 0 }
+                    }
+                    continue
+                }
+                guard fenceByte == 0 else { continue }
+
+                // Fast reject: heading lines must start with ASCII '1'...'9' (49...57)
+                // and be bounded in length.
+                guard first >= 49 && first <= 57 else { continue }
+                let trimmedByteLen = lineEnd - lead
+                guard trimmedByteLen <= 480 else { continue }
+
+                // Validate quick numeric prefix before constructing a String.
+                var scan = lead + 1
+                var digits = 1
+                while scan < lineEnd {
+                    let b = buf[scan]
+                    if b >= 48 && b <= 57 {
+                        digits += 1
+                        if digits > 3 { break }
+                        scan += 1
+                    } else if b == 46 { // '.'
+                        digits = 0
+                        scan += 1
+                    } else {
+                        break
+                    }
+                }
+                guard digits <= 3 else { continue }
+                // After the number, must be EOL, space, tab, or ideographic space (0xE3 0x80 0x80).
+                if scan < lineEnd {
+                    let sep = buf[scan]
+                    let isIdeographicSpace = sep == 0xE3 && scan + 2 < lineEnd && buf[scan + 1] == 0x80 && buf[scan + 2] == 0x80
+                    guard sep == 32 || sep == 9 || isIdeographicSpace else { continue }
+                }
+
+                let slice = UnsafeBufferPointer(start: buf.baseAddress! + lead, count: trimmedByteLen)
+                let lineStr = String(decoding: slice, as: UTF8.self)
+                guard let h = PlainHeading.parse(lineStr) else { continue }
+
+                let parent = Array(h.parts.dropLast())
+                var recognized = false
+                if !parent.isEmpty && ctx.parents.contains(parent) {
+                    recognized = true
+                    recognizedParents.insert(parent)
+                }
+                if let p = ctx.previous {
+                    let sibling = p.parts.dropLast().elementsEqual(parent) && p.parts.last! + 1 == h.parts.last!
+                    let nextRoot = h.level == 1 && h.parts[0] == p.parts[0] + 1 && ctx.previousRecognized
+                    if nextRoot || (sibling && (!p.title.isEmpty && !h.title.isEmpty || ctx.previousRecognized)) {
+                        recognized = true
+                    }
+                }
+                ctx.parents.insert(h.parts)
+                ctx.previous = h
+                ctx.previousRecognized = recognized
+            }
+        }
+
+        let utf8Distance = utf8.distance(from: utf8.startIndex, to: endIndex)
+        let handled = utf8.withContiguousStorageIfAvailable { buf -> Bool in
+            processBytes(buf, count: min(utf8Distance, buf.count))
+            return true
+        } ?? false
+        if !handled {
+            let bytes = Array(utf8[utf8.startIndex..<endIndex])
+            bytes.withUnsafeBufferPointer { buf in
+                processBytes(buf, count: buf.count)
+            }
+        }
+        ctx.inFence = (fenceByte != 0)
+        return ctx
     }
     static let maximumLength = 500_000
     struct Options: Equatable {
@@ -53,6 +183,17 @@ enum TextFormatting {
         var headingGap = true
         var renumber = false
         var continueNumbers = true
+        var outlineWritingMode = false
+    }
+    enum SelectionRenumberMode: Equatable {
+        case continueContext
+        case restartFromOne
+    }
+    struct SelectionAnalysis {
+        let analysis: Analysis
+        let structuralChange: Bool
+        let warning: String?
+        let startingLine: Int
     }
     struct Edit { let range: NSRange; let replacement: String }
     struct Skip { let range: NSRange; let reason: String }
@@ -64,6 +205,71 @@ enum TextFormatting {
     }
     static func format(_ text: String, kind: String, options: Options = Options()) throws -> String {
         try analyze(text, kind: kind, options: options).text
+    }
+    static func analyzeSelection(in fullText: String, range: NSRange, kind: String, options: Options = Options(),
+                                 renumberMode: SelectionRenumberMode = .continueContext,
+                                 cancelled: @escaping () -> Bool = { false }) throws -> SelectionAnalysis {
+        try check(cancelled)
+        let fullNS = fullText as NSString
+        guard range.location >= 0, range.length > 0, NSMaxRange(range) <= fullNS.length else {
+            throw TextFormattingError.invalid("选区范围无效。")
+        }
+        guard range.length <= maximumLength else {
+            throw TextFormattingError.invalid("超过当前选区处理上限（500,000 个文本单元）。")
+        }
+        let snippet = fullNS.substring(with: range)
+        let startsAtLineStart = range.location == 0
+            || fullNS.character(at: range.location - 1) == 10
+            || fullNS.character(at: range.location - 1) == 13
+        let hadTrailingNewline = snippet.hasSuffix("\n") || snippet.hasSuffix("\r")
+        let endOffset = NSMaxRange(range)
+        let endsAtLineEnd = hadTrailingNewline
+            || endOffset == fullNS.length
+            || fullNS.character(at: endOffset) == 10
+            || fullNS.character(at: endOffset) == 13
+        var startingLine = 1
+        var scan = 0
+        while scan < range.location {
+            if fullNS.character(at: scan) == 10 { startingLine += 1 }
+            scan += 1
+        }
+
+        let lowerKind = kind.lowercased()
+        if lowerKind == "plain" || lowerKind == "txt" {
+            let plainResult = try formatPlainSelection(
+                fullText: fullText, range: range, snippet: snippet,
+                startsAtLineStart: startsAtLineStart, endsAtLineEnd: endsAtLineEnd,
+                hadTrailingNewline: hadTrailingNewline, options: options,
+                renumberMode: renumberMode, cancelled: cancelled
+            )
+            let edits = try changes(from: snippet, to: plainResult.output, cancelled: cancelled)
+            let analysis = Analysis(text: plainResult.output, edits: edits, skipped: [])
+            return SelectionAnalysis(analysis: analysis,
+                                     structuralChange: plainResult.structuralChange,
+                                     warning: plainResult.warning,
+                                     startingLine: startingLine)
+        }
+
+        var localOptions = options
+        localOptions.appendFinalNewline = false
+        let baseAnalysis = try analyze(snippet, kind: kind, options: localOptions, cancelled: cancelled)
+        var formatted = baseAnalysis.text
+        if !hadTrailingNewline && formatted.hasSuffix("\n") {
+            formatted.removeLast()
+        } else if hadTrailingNewline && !formatted.hasSuffix("\n") {
+            formatted.append("\n")
+        }
+        // Preserve mid-line trailing spaces when generic whitespace cleanup runs on an inline selection.
+        if !endsAtLineEnd && !["json", "jsonc", "xml", "markdown", "md"].contains(lowerKind) {
+            let trailing = String(snippet.reversed().prefix { $0 == " " || $0 == "\t" }.reversed())
+            if !trailing.isEmpty && !formatted.hasSuffix(trailing) {
+                formatted += trailing
+            }
+        }
+        let edits = try changes(from: snippet, to: formatted, cancelled: cancelled)
+        let analysis = Analysis(text: formatted, edits: edits, skipped: baseAnalysis.skipped)
+        let structural = !["json", "jsonc", "xml", "markdown", "md"].contains(lowerKind) && !edits.isEmpty
+        return SelectionAnalysis(analysis: analysis, structuralChange: structural, warning: nil, startingLine: startingLine)
     }
     static func analyze(_ text: String, kind: String, options: Options = Options(),
                         cancelled: @escaping () -> Bool = { false }) throws -> Analysis {
@@ -169,6 +375,275 @@ enum TextFormatting {
             }
         }
         return lines.joined(separator: "\n")
+    }
+
+    private struct PlainSelectionResult {
+        let output: String
+        let structuralChange: Bool
+        let warning: String?
+    }
+
+    private static func formatPlainSelection(fullText: String, range: NSRange, snippet: String,
+                                             startsAtLineStart: Bool, endsAtLineEnd: Bool,
+                                             hadTrailingNewline: Bool, options: Options,
+                                             renumberMode: SelectionRenumberMode,
+                                             cancelled: () -> Bool) throws -> PlainSelectionResult {
+        let normalizedSnippet = normalizeNewlines(snippet)
+        var rawLines = normalizedSnippet.components(separatedBy: "\n")
+        if hadTrailingNewline && rawLines.last == "" { rawLines.removeLast() }
+
+        // Inspect text before the selection for blank-line, code-fence, and heading context.
+        let fullNS = fullText as NSString
+        let prefixRaw = range.location > 0 ? normalizeNewlines(fullNS.substring(to: range.location)) : ""
+        var prefixLines: [String] = []
+        if !prefixRaw.isEmpty {
+            prefixLines = prefixRaw.components(separatedBy: "\n")
+            if prefixRaw.hasSuffix("\n") && prefixLines.last == "" { prefixLines.removeLast() }
+        }
+        let previousLineWasBlank = prefixLines.last.map { $0.trimmingCharacters(in: .whitespaces).isEmpty } ?? true
+        var prefixFence: String?
+        for line in prefixLines {
+            try check(cancelled)
+            let body = line.trimmingCharacters(in: .whitespaces)
+            if body.hasPrefix("```") || body.hasPrefix("~~~") {
+                let marker = String(body.prefix(3))
+                if prefixFence == nil { prefixFence = marker } else if prefixFence == marker { prefixFence = nil }
+            }
+        }
+
+        // Step 1: Whitespace & blank-line normalization respecting partial line boundaries.
+        var lines: [String] = []
+        var lineIsPartialStart: [Bool] = []
+        var lineIsPartialEnd: [Bool] = []
+        var previousBlank = startsAtLineStart && range.location > 0 ? previousLineWasBlank : false
+        for (i, raw) in rawLines.enumerated() {
+            try check(cancelled)
+            let partialStart = (i == 0 && !startsAtLineStart)
+            let partialEnd = (i == rawLines.count - 1 && !endsAtLineEnd)
+            var line = (options.trimTrailingWhitespace && !partialEnd) ? trimTrailingWhitespace(raw) : raw
+            let blank = !partialStart && !partialEnd && line.trimmingCharacters(in: .whitespaces).isEmpty
+            if options.collapseBlankLines && blank && previousBlank { continue }
+            previousBlank = blank
+            if options.expandLeadingTabs && !partialStart {
+                var columns = 0, position = line.startIndex
+                while position < line.endIndex && (line[position] == " " || line[position] == "\t") {
+                    columns += line[position] == "\t" ? ReaderTabLayout.columns - columns % ReaderTabLayout.columns : 1
+                    position = line.index(after: position)
+                }
+                line = String(repeating: " ", count: columns) + line[position...]
+            }
+            lines.append(line)
+            lineIsPartialStart.append(partialStart)
+            lineIsPartialEnd.append(partialEnd)
+        }
+
+        var didRenumber = false
+        var didInsertHeadingGap = false
+        var warning: String?
+
+        // Step 2: Context-aware outline & renumbering.
+        if options.outline {
+            let combinedLines = prefixLines + lines
+            let combinedHeadings = PlainHeading.scan(combinedLines)
+            let prefixCount = prefixLines.count
+
+            // Compute heading counters accumulated from the prefix before the selection.
+            var prefixCounters: [Int] = []
+            for idx in 0..<prefixCount {
+                guard let h = combinedHeadings[idx] else { continue }
+                if prefixCounters.count >= h.level {
+                    prefixCounters = Array(prefixCounters.prefix(h.level))
+                    prefixCounters[h.level - 1] = h.parts[h.level - 1]
+                } else {
+                    while prefixCounters.count < h.level - 1 {
+                        let pos = prefixCounters.count
+                        prefixCounters.append(pos < h.parts.count ? h.parts[pos] : 1)
+                    }
+                    prefixCounters.append(h.parts[h.level - 1])
+                }
+            }
+
+            var selectionHeadings: [Int: PlainHeading] = [:]
+            for i in lines.indices where !lineIsPartialStart[i] {
+                if let h = combinedHeadings[prefixCount + i] {
+                    selectionHeadings[i] = h
+                }
+            }
+
+            // When renumbering an explicit selection, also recognize explicit titled headings
+            // (number + 2+ spaces/tab + title) whose numbers are currently out of order.
+            func explicitTitledHeading(_ rawLine: String) -> PlainHeading? {
+                guard let h = PlainHeading.parse(rawLine), !h.title.isEmpty else { return nil }
+                let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+                let num = h.number
+                guard trimmed.hasPrefix(num) else { return nil }
+                let rest = trimmed.dropFirst(num.count)
+                guard rest.hasPrefix("  ") || rest.hasPrefix("\t") || rest.hasPrefix("　") else { return nil }
+                return h
+            }
+
+            if options.renumber {
+                var selFence = prefixFence
+                for i in lines.indices {
+                    let body = lines[i].trimmingCharacters(in: .whitespaces)
+                    if !lineIsPartialStart[i] && (body.hasPrefix("```") || body.hasPrefix("~~~")) {
+                        let marker = String(body.prefix(3))
+                        if selFence == nil { selFence = marker } else if selFence == marker { selFence = nil }
+                        continue
+                    }
+                    guard selFence == nil, !lineIsPartialStart[i], selectionHeadings[i] == nil else { continue }
+                    if let explicitH = explicitTitledHeading(lines[i]) {
+                        selectionHeadings[i] = explicitH
+                    }
+                }
+                if prefixCounters.isEmpty && !selectionHeadings.isEmpty {
+                    var pFence: String?
+                    for line in prefixLines {
+                        let body = line.trimmingCharacters(in: .whitespaces)
+                        if body.hasPrefix("```") || body.hasPrefix("~~~") {
+                            let marker = String(body.prefix(3))
+                            if pFence == nil { pFence = marker } else if pFence == marker { pFence = nil }
+                            continue
+                        }
+                        guard pFence == nil, let h = explicitTitledHeading(line) else { continue }
+                        if prefixCounters.count >= h.level {
+                            prefixCounters = Array(prefixCounters.prefix(h.level))
+                            prefixCounters[h.level - 1] = h.parts[h.level - 1]
+                        } else {
+                            while prefixCounters.count < h.level - 1 {
+                                let pos = prefixCounters.count
+                                prefixCounters.append(pos < h.parts.count ? h.parts[pos] : 1)
+                            }
+                            prefixCounters.append(h.parts[h.level - 1])
+                        }
+                    }
+                }
+            }
+
+            var counters: [Int] = []
+            var allowRenumber = options.renumber
+            if options.renumber, let firstIndex = selectionHeadings.keys.min(), let firstH = selectionHeadings[firstIndex] {
+                switch renumberMode {
+                case .restartFromOne:
+                    counters = []
+                case .continueContext:
+                    if firstH.level == 1 {
+                        if !prefixCounters.isEmpty {
+                            counters = [prefixCounters[0]]
+                        } else if firstH.parts[0] == 1 {
+                            counters = []
+                        } else {
+                            allowRenumber = false
+                            warning = "选区前无上文标题，无法确认起始编号，已保留原编号；如需重置请使用“整理编号（从 1 开始）”"
+                        }
+                    } else {
+                        if prefixCounters.count >= firstH.level - 1 {
+                            counters = prefixCounters
+                        } else {
+                            allowRenumber = false
+                            warning = "选区前缺少上级标题，无法推导编号层级，已保留原编号；如需重置请使用“整理编号（从 1 开始）”"
+                        }
+                    }
+                }
+            }
+
+            var formatted: [String] = []
+            var formattedPartialStart: [Bool] = []
+            var formattedPartialEnd: [Bool] = []
+            var fence = prefixFence
+            for i in lines.indices {
+                try check(cancelled)
+                let line = lines[i], body = line.trimmingCharacters(in: .whitespaces)
+                if !lineIsPartialStart[i] && (body.hasPrefix("```") || body.hasPrefix("~~~")) {
+                    let marker = String(body.prefix(3))
+                    if fence == nil { fence = marker } else if fence == marker { fence = nil }
+                }
+                if fence == nil, let h = selectionHeadings[i] {
+                    if h.level == 1, options.headingGap, let last = formatted.last,
+                       !last.trimmingCharacters(in: .whitespaces).isEmpty {
+                        formatted.append("")
+                        formattedPartialStart.append(false)
+                        formattedPartialEnd.append(false)
+                        didInsertHeadingGap = true
+                    }
+                    if allowRenumber {
+                        if counters.count >= h.level {
+                            counters = Array(counters.prefix(h.level))
+                            counters[h.level - 1] += 1
+                        } else {
+                            counters += Array(repeating: 1, count: h.level - counters.count)
+                        }
+                        if counters != h.parts { didRenumber = true }
+                    }
+                    let rendered = h.formatted(width: options.outlineWidth, numbers: allowRenumber ? counters : nil)
+                    formatted.append(rendered)
+                    formattedPartialStart.append(lineIsPartialStart[i])
+                    formattedPartialEnd.append(lineIsPartialEnd[i])
+                } else {
+                    formatted.append(line)
+                    formattedPartialStart.append(lineIsPartialStart[i])
+                    formattedPartialEnd.append(lineIsPartialEnd[i])
+                }
+            }
+            lines = formatted
+            lineIsPartialStart = formattedPartialStart
+            lineIsPartialEnd = formattedPartialEnd
+        }
+
+        // Step 3: Wrapped line joining (only across complete lines inside the selection).
+        var didJoinLines = false
+        if options.joinWrappedLines {
+            var joined: [String] = []
+            var joinedPartialStart: [Bool] = []
+            var joinedPartialEnd: [Bool] = []
+            for i in lines.indices {
+                try check(cancelled)
+                let line = lines[i]
+                if let previous = joined.last,
+                   !(joinedPartialStart.last ?? false), !(joinedPartialEnd.last ?? false),
+                   !lineIsPartialStart[i],
+                   joinable(previous), joinable(line),
+                   leadingIndent(previous) == leadingIndent(line), !sentenceEnd(previous) {
+                    let left = trimTrailingWhitespace(previous)
+                    let right = line.trimmingCharacters(in: .whitespaces)
+                    let leftChar = left.last!, rightChar = right.first!
+                    let space = leftChar != "-" && wordCharacter(leftChar) && wordCharacter(rightChar) ? " " : ""
+                    joined[joined.count - 1] = left + space + right
+                    joinedPartialEnd[joinedPartialEnd.count - 1] = lineIsPartialEnd[i]
+                    didJoinLines = true
+                } else {
+                    joined.append(line)
+                    joinedPartialStart.append(lineIsPartialStart[i])
+                    joinedPartialEnd.append(lineIsPartialEnd[i])
+                }
+            }
+            lines = joined
+            lineIsPartialStart = joinedPartialStart
+            lineIsPartialEnd = joinedPartialEnd
+        }
+
+        // Step 4: Paragraph indentation respecting whether the selection starts a real paragraph.
+        var didIndentParagraphs = false
+        if options.indentParagraphs {
+            for i in lines.indices {
+                try check(cancelled)
+                guard !lineIsPartialStart[i], joinable(lines[i]) else { continue }
+                let isParagraphHead: Bool
+                if i == 0 {
+                    isParagraphHead = startsAtLineStart && (range.location == 0 || previousLineWasBlank)
+                } else {
+                    isParagraphHead = lines[i - 1].trimmingCharacters(in: .whitespaces).isEmpty
+                }
+                guard isParagraphHead else { continue }
+                lines[i] = "　　" + lines[i].trimmingCharacters(in: .whitespaces)
+                didIndentParagraphs = true
+            }
+        }
+
+        var output = lines.joined(separator: "\n")
+        if hadTrailingNewline { output.append("\n") }
+        let structural = didJoinLines || didIndentParagraphs || didRenumber || didInsertHeadingGap
+        return PlainSelectionResult(output: output, structuralChange: structural, warning: warning)
     }
     private static func leadingIndent(_ text: String) -> String { String(text.prefix { $0 == " " || $0 == "\t" || $0 == "　" }) }
     private static func sentenceEnd(_ line: String) -> Bool { ".!?。！？：:；;".contains(line.trimmingCharacters(in: .whitespaces).last ?? "\0") }

@@ -76,7 +76,20 @@ case "$reader_expected_arch" in
 esac
 
 /usr/bin/codesign --verify --deep --strict "$reader_app_dir" || fail "应用签名校验失败"
-(cd "$reader_product_dir" && /usr/bin/shasum -a 256 -c SHA256SUMS.txt) || fail "SHA256 校验失败"
+(cd "$reader_product_dir" && /usr/bin/shasum -a 256 -c SHA256SUMS.txt) || fail "包内 SHA256 校验失败"
+
+[ -f "$reader_product_root/SHA256SUMS.txt" ] || fail "找不到顶层交付清单：$reader_product_root/SHA256SUMS.txt"
+(cd "$reader_product_root" && /usr/bin/shasum -a 256 -c SHA256SUMS.txt) || fail "顶层 SHA256SUMS.txt 校验失败"
+
+if [ -f "$reader_product_root/README.md" ]; then
+    /usr/bin/python3 - "$reader_product_root/README.md" "$reader_version" "$reader_build_number" <<'PY' || fail "交付产品/README.md 中 macOS 版本或构建号与 Info.plist 不一致"
+import sys
+path, version, build_no = sys.argv[1:4]
+text = open(path, "r", encoding="utf-8").read()
+expected = f"{version} / Mac 构建 {build_no}"
+sys.exit(0 if expected in text else 1)
+PY
+fi
 
 reader_unpack_dir="$(mktemp -d "$TMPDIR/qingyue-artifact.XXXXXX")"
 trap 'rm -rf "$reader_unpack_dir"' EXIT

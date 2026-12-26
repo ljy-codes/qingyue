@@ -96,6 +96,54 @@ mkdir -p "$reader_app_dir/Contents/MacOS" "$reader_app_dir/Contents/Resources/Ic
 /bin/rm -f "$reader_product_root/轻阅-macOS-$reader_version-交付.zip"
 /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$reader_product_dir" "$reader_product_root/轻阅-macOS-$reader_version-交付.zip"
 
+# Synchronize top-level delivery manifest and release note with the newly built ZIP.
+reader_zip_name="轻阅-macOS-$reader_version-交付.zip"
+reader_zip_sha="$(cd "$reader_product_root" && /usr/bin/shasum -a 256 "$reader_zip_name" | awk '{print $1}')"
+/usr/bin/python3 - "$reader_product_root" "$reader_zip_name" "$reader_zip_sha" "$reader_version" "$reader_build_number" <<'PY'
+import os, re, sys
+root, zip_name, sha, version, build_no = sys.argv[1:6]
+sums_path = os.path.join(root, "SHA256SUMS.txt")
+lines = []
+if os.path.exists(sums_path):
+    with open(sums_path, "r", encoding="utf-8") as f:
+        lines = [line.rstrip("\n") for line in f if line.strip()]
+updated = False
+new_lines = []
+for line in lines:
+    parts = line.split("  ", 1)
+    if len(parts) == 2 and parts[1].startswith("轻阅-macOS-") and parts[1].endswith("-交付.zip"):
+        new_lines.append(f"{sha}  {zip_name}")
+        updated = True
+    else:
+        new_lines.append(line)
+if not updated:
+    new_lines.insert(0, f"{sha}  {zip_name}")
+with open(sums_path, "w", encoding="utf-8") as f:
+    f.write("\n".join(new_lines) + "\n")
+
+readme_path = os.path.join(root, "README.md")
+if os.path.exists(readme_path):
+    with open(readme_path, "r", encoding="utf-8") as f:
+        text = f.read()
+    text = re.sub(
+        r"(\|\s*macOS\s*\|\s*)[0-9]+\.[0-9]+\.[0-9]+(\s*/\s*Mac 构建\s*)[0-9]+",
+        rf"\g<1>{version}\g<2>{build_no}",
+        text,
+    )
+    text = re.sub(
+        r"`轻阅-macOS-[0-9]+\.[0-9]+\.[0-9]+-交付\.zip`",
+        f"`{zip_name}`",
+        text,
+    )
+    text = re.sub(
+        r"`轻阅-macOS-[0-9]+\.[0-9]+\.[0-9]+/`",
+        f"`轻阅-macOS-{version}/`",
+        text,
+    )
+    with open(readme_path, "w", encoding="utf-8") as f:
+        f.write(text)
+PY
+
 echo "构建完成：轻阅 $reader_version（Mac 构建 $reader_build_number）"
 echo "$reader_product_dir"
 /usr/bin/du -sh "$reader_product_dir" "$reader_product_root/轻阅-macOS-$reader_version-交付.zip"

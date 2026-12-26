@@ -8,12 +8,107 @@ struct TextEditResult {
 }
 
 enum MarkdownListAction: Equatable { case newline, indent, outdent, toggleTask }
+enum LineMoveDirection: Equatable { case up, down }
 
 enum TextEditing {
     private struct PrefixEdit {
         let location: Int
         let removed: Int
         let inserted: Int
+    }
+
+    private static func logicalLineBlock(in source: NSString, selection: NSRange) -> NSRange {
+        let finalLocation = selection.length == 0
+            ? selection.location
+            : max(selection.location, NSMaxRange(selection) - 1)
+        let first = source.lineRange(for: NSRange(location: selection.location, length: 0))
+        let last = source.lineRange(for: NSRange(location: finalLocation, length: 0))
+        return NSRange(location: first.location, length: NSMaxRange(last) - first.location)
+    }
+
+    /// Moves the logical line(s) covering `selection` up or down without touching
+    /// the pasteboard, preserving original EOF trailing-newline presence and selection.
+    static func moveLines(text: String, selection: NSRange, direction: LineMoveDirection) -> TextEditResult? {
+        let source = text as NSString
+        guard valid(selection, in: text, length: source.length), source.length > 0 else { return nil }
+        let block = logicalLineBlock(in: source, selection: selection)
+        let blockEnd = NSMaxRange(block)
+        let blockText = source.substring(with: block)
+        let blockHasLF = blockText.hasSuffix("\n")
+
+        switch direction {
+        case .up:
+            guard block.location > 0 else { return nil }
+            let prev = source.lineRange(for: NSRange(location: block.location - 1, length: 0))
+            let prevText = source.substring(with: prev)
+            let combinedRange = NSRange(location: prev.location, length: prev.length + block.length)
+            let replacement: String
+            if blockHasLF {
+                replacement = blockText + prevText
+            } else {
+                // `block` is the final line without trailing LF; `prevText` ends with "\n".
+                let prevWithoutLF = prevText.hasSuffix("\n") ? String(prevText.dropLast()) : prevText
+                replacement = blockText + "\n" + prevWithoutLF
+            }
+            let newSelLoc = max(0, selection.location - prev.length)
+            return TextEditResult(range: combinedRange, replacement: replacement,
+                                  selection: NSRange(location: newSelLoc, length: selection.length))
+
+        case .down:
+            guard blockEnd < source.length else { return nil }
+            let next = source.lineRange(for: NSRange(location: blockEnd, length: 0))
+            let nextText = source.substring(with: next)
+            let nextHasLF = nextText.hasSuffix("\n")
+            let combinedRange = NSRange(location: block.location, length: block.length + next.length)
+            let replacement: String
+            let shift: Int
+            if nextHasLF {
+                replacement = nextText + blockText
+                shift = next.length
+            } else {
+                // `next` is the final line without trailing LF; `blockText` ends with "\n".
+                let blockWithoutLF = blockText.hasSuffix("\n") ? String(blockText.dropLast()) : blockText
+                replacement = nextText + "\n" + blockWithoutLF
+                shift = next.length + 1
+            }
+            let newSelLoc = selection.location + shift
+            return TextEditResult(range: combinedRange, replacement: replacement,
+                                  selection: NSRange(location: newSelLoc, length: selection.length))
+        }
+    }
+
+    /// Duplicates the logical line(s) covering `selection` below without using the pasteboard.
+    static func duplicateLines(text: String, selection: NSRange) -> TextEditResult? {
+        let source = text as NSString
+        guard valid(selection, in: text, length: source.length) else { return nil }
+        let block = logicalLineBlock(in: source, selection: selection)
+        let blockText = source.substring(with: block)
+        let blockHasLF = blockText.hasSuffix("\n")
+        let replacement = blockHasLF ? (blockText + blockText) : (blockText + "\n" + blockText)
+        let shift = blockHasLF ? block.length : (block.length + 1)
+        return TextEditResult(range: block, replacement: replacement,
+                              selection: NSRange(location: selection.location + shift, length: selection.length))
+    }
+
+    /// Deletes the logical line(s) covering `selection` without using the pasteboard.
+    static func deleteLines(text: String, selection: NSRange) -> TextEditResult? {
+        let source = text as NSString
+        guard valid(selection, in: text, length: source.length), source.length > 0 else { return nil }
+        let block = logicalLineBlock(in: source, selection: selection)
+        let blockText = source.substring(with: block)
+        let blockHasLF = blockText.hasSuffix("\n")
+        if blockHasLF {
+            return TextEditResult(range: block, replacement: "",
+                                  selection: NSRange(location: block.location, length: 0))
+        }
+        if block.location > 0 && source.character(at: block.location - 1) == 10 {
+            let deleteRange = NSRange(location: block.location - 1, length: block.length + 1)
+            let prevLine = source.lineRange(for: NSRange(location: deleteRange.location, length: 0))
+            return TextEditResult(range: deleteRange, replacement: "",
+                                  selection: NSRange(location: prevLine.location, length: 0))
+        }
+        return TextEditResult(range: block, replacement: "",
+                              selection: NSRange(location: 0, length: 0))
     }
 
     /// Empty selections insert spaces. Nonempty selections indent their complete

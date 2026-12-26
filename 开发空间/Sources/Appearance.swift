@@ -422,10 +422,15 @@ final class EditorTextView: NSTextView {
         let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let isReturn = event.keyCode == 36 || event.keyCode == 76 ||
             event.charactersIgnoringModifiers == "\r" || event.charactersIgnoringModifiers == "\n"
-        if isReturn, modifiers.contains(.shift), !hasMarkedText(),
-           let edit = tableSoftBreakHandler?(selectedRange()) {
-            applyEdit(edit)
-            return
+        if isReturn, modifiers.contains(.shift), !hasMarkedText() {
+            if let edit = tableSoftBreakHandler?(selectedRange()) {
+                applyEdit(edit)
+                return
+            }
+            if let edit = TextEditing.newline(text: string, selection: selectedRange()) {
+                applyEdit(edit)
+                return
+            }
         }
         super.keyDown(with: event)
     }
@@ -445,8 +450,78 @@ final class EditorTextView: NSTextView {
     var tableNewlineHandler: ((NSRange) -> TextEditResult?)?
     var tableSoftBreakHandler: ((NSRange) -> TextEditResult?)?
     var tableMenu: ((Int) -> NSMenu?)?
+    var selectionFormatMenu: (() -> NSMenu?)?
     var pasteTable: (() -> Bool)?
     var openTableGrid: (() -> Void)?
+    var showsInvisibleCharacters = false {
+        didSet {
+            if oldValue != showsInvisibleCharacters { needsDisplay = true }
+        }
+    }
+    var invisibleCharacterColor: NSColor = NSColor.secondaryLabelColor.withAlphaComponent(0.45) {
+        didSet {
+            if showsInvisibleCharacters { needsDisplay = true }
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard showsInvisibleCharacters,
+              let lm = layoutManager, let tc = textContainer,
+              let storage = textStorage, storage.length > 0 else { return }
+        let origin = textContainerOrigin
+        let containerRect = dirtyRect.offsetBy(dx: -origin.x, dy: -origin.y)
+        let visibleGlyphs = lm.glyphRange(forBoundingRect: containerRect, in: tc)
+        guard visibleGlyphs.length > 0 else { return }
+        let visibleChars = lm.characterRange(forGlyphRange: visibleGlyphs, actualGlyphRange: nil)
+        let ns = storage.string as NSString
+        let baseFont = font ?? NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+        let markerFont = NSFont.monospacedSystemFont(ofSize: max(10, baseFont.pointSize * 0.85), weight: .regular)
+        let attrs: [NSAttributedString.Key: Any] = [.font: markerFont, .foregroundColor: invisibleCharacterColor]
+        let dotSize = ("·" as NSString).size(withAttributes: attrs)
+        let boxSize = ("□" as NSString).size(withAttributes: attrs)
+        let tabSize = ("→" as NSString).size(withAttributes: attrs)
+        let nlSize = ("↵" as NSString).size(withAttributes: attrs)
+
+        let end = min(NSMaxRange(visibleChars), ns.length)
+        var i = visibleChars.location
+        while i < end {
+            let unit = ns.character(at: i)
+            if unit == 0x0020 || unit == 0x3000 || unit == 0x0009 || unit == 0x000A {
+                let glyphIndex = lm.glyphIndexForCharacter(at: i)
+                if glyphIndex < lm.numberOfGlyphs {
+                    if unit == 0x000A {
+                        let usedRect = lm.lineFragmentUsedRect(forGlyphAt: glyphIndex, effectiveRange: nil)
+                            .offsetBy(dx: origin.x, dy: origin.y)
+                        let drawPoint = NSPoint(x: usedRect.maxX + 1,
+                                                y: usedRect.midY - nlSize.height * 0.5)
+                        if dirtyRect.intersects(NSRect(origin: drawPoint, size: nlSize)) {
+                            ("↵" as NSString).draw(at: drawPoint, withAttributes: attrs)
+                        }
+                    } else {
+                        let rect = lm.boundingRect(forGlyphRange: NSRange(location: glyphIndex, length: 1), in: tc)
+                            .offsetBy(dx: origin.x, dy: origin.y)
+                        if rect.intersects(dirtyRect) {
+                            switch unit {
+                            case 0x0020:
+                                let p = NSPoint(x: rect.midX - dotSize.width * 0.5, y: rect.midY - dotSize.height * 0.5)
+                                ("·" as NSString).draw(at: p, withAttributes: attrs)
+                            case 0x3000:
+                                let p = NSPoint(x: rect.midX - boxSize.width * 0.5, y: rect.midY - boxSize.height * 0.5)
+                                ("□" as NSString).draw(at: p, withAttributes: attrs)
+                            case 0x0009:
+                                let p = NSPoint(x: rect.minX + 1, y: rect.midY - tabSize.height * 0.5)
+                                ("→" as NSString).draw(at: p, withAttributes: attrs)
+                            default:
+                                break
+                            }
+                        }
+                    }
+                }
+            }
+            i += 1
+        }
+    }
 
     private(set) var editorTables: [TextFeatures.EditorTableLayout] = []
     private var tableTheme: ReaderTheme?
@@ -718,11 +793,18 @@ final class EditorTextView: NSTextView {
         let menu = super.menu(for: event)
         let point = convert(event.locationInWindow, from: nil)
         let offset = characterIndexForInsertion(at: point)
-        guard let submenu = tableMenu?(offset) else { return menu }
+        var result = menu
+        if let txtMenu = selectionFormatMenu?() {
+            let target = result ?? NSMenu()
+            target.insertItem(withTitle: "整理所选 TXT", action: nil, keyEquivalent: "", at: 0).submenu = txtMenu
+            target.insertItem(.separator(), at: 1)
+            result = target
+        }
+        guard let submenu = tableMenu?(offset) else { return result }
         setSelectedRange(NSRange(location: offset, length: 0))
-        let result = menu ?? NSMenu()
-        result.insertItem(withTitle: "表格", action: nil, keyEquivalent: "", at: 0).submenu = submenu
-        return result
+        let target = result ?? NSMenu()
+        target.insertItem(withTitle: "表格", action: nil, keyEquivalent: "", at: 0).submenu = submenu
+        return target
     }
     @discardableResult func applyExternalEdit(_ edit: TextEditResult) -> Bool { applyEdit(edit) }
     override func paste(_ sender: Any?) {

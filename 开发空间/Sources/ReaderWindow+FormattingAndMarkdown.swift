@@ -3,12 +3,64 @@ import Foundation
 import UniformTypeIdentifiers
 
 extension ReaderWindow {
+    enum PlainQuickFormatAction: Int {
+        case trimTrailingWhitespace = 1
+        case joinWrappedLines = 2
+        case indentParagraphs = 3
+        case renumberContinue = 4
+        case renumberFromOne = 5
+
+        var title: String {
+            switch self {
+            case .trimTrailingWhitespace: return "只清行尾空格"
+            case .joinWrappedLines: return "合并复制断行"
+            case .indentParagraphs: return "段首缩进"
+            case .renumberContinue: return "整理编号（沿用上文）"
+            case .renumberFromOne: return "整理编号（从 1 开始）"
+            }
+        }
+
+        func makeOptions(base: TextFormatting.Options) -> (options: TextFormatting.Options, renumberMode: TextFormatting.SelectionRenumberMode) {
+            var opt = TextFormatting.Options()
+            opt.trimTrailingWhitespace = false
+            opt.collapseBlankLines = false
+            opt.expandLeadingTabs = false
+            opt.indentParagraphs = false
+            opt.joinWrappedLines = false
+            opt.appendFinalNewline = false
+            opt.outline = false
+            opt.outlineWidth = base.outlineWidth
+            opt.headingGap = false
+            opt.renumber = false
+            opt.continueNumbers = base.continueNumbers
+            switch self {
+            case .trimTrailingWhitespace:
+                opt.trimTrailingWhitespace = true
+                return (opt, .continueContext)
+            case .joinWrappedLines:
+                opt.joinWrappedLines = true
+                return (opt, .continueContext)
+            case .indentParagraphs:
+                opt.indentParagraphs = true
+                return (opt, .continueContext)
+            case .renumberContinue:
+                opt.outline = true
+                opt.renumber = true
+                return (opt, .continueContext)
+            case .renumberFromOne:
+                opt.outline = true
+                opt.renumber = true
+                return (opt, .restartFromOne)
+            }
+        }
+    }
+
     var canEditTable: Bool {
-        !reading && !restoringWorkspace && !shuttingDown && active?.kind == .markdown
+        !reading && !isActiveReadOnly && !restoringWorkspace && !shuttingDown && active?.kind == .markdown
     }
 
     @objc func formatJSON(_ sender: Any?) {
-        guard active?.kind == .json else { return }
+        guard !isActiveReadOnly, active?.kind == .json else { return }
         formatDocument(sender)
     }
 
@@ -30,7 +82,7 @@ extension ReaderWindow {
     }
 
     @objc func showFormattingOptions(_ sender: Any?) {
-        guard !reading, !restoringWorkspace, !shuttingDown, modalDepth == 0, let tab = active else { return }
+        guard !reading, !isActiveReadOnly, !restoringWorkspace, !shuttingDown, modalDepth == 0, let tab = active else { return }
         let controller = FormattingOptionsController(kind: tab.kind.rawValue, options: ReaderFormattingSettings.load(from: preferenceDefaults), theme: theme)
         if runDocumentModal({ controller.run(relativeTo: window) }) {
             ReaderFormattingSettings.save(controller.options, to: preferenceDefaults)
@@ -47,11 +99,80 @@ extension ReaderWindow {
     @objc func previewFormatting(_ sender: Any?) { beginFormatting(previewChanges: true) }
     @objc func formatDocument(_ sender: Any?) { beginFormatting(previewChanges: false) }
 
+    @objc func quickFormatPlain(_ sender: NSMenuItem) {
+        guard !reading, !isActiveReadOnly, !restoringWorkspace, !shuttingDown, modalDepth == 0,
+              let tab = active, tab.kind == .plain,
+              let action = PlainQuickFormatAction(rawValue: sender.tag) else { return }
+        let base = ReaderFormattingSettings.load(from: preferenceDefaults)
+        let config = action.makeOptions(base: base)
+        let forceSelection = (sender.representedObject as? String) == "selection"
+        let forceDocument = (sender.representedObject as? String) == "document"
+        let hasSelection = editor.selectedRange().length > 0
+        if forceSelection || (!forceDocument && hasSelection) {
+            runSelectionFormatting(options: config.options, renumberMode: config.renumberMode,
+                                   previewChanges: false, actionTitle: action.title)
+        } else {
+            beginFormatting(previewChanges: false, overrideOptions: config.options, actionTitle: action.title)
+        }
+    }
+
+    func refreshFormattingOptionsMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+        menu.addItem(NSMenuItem(title: "▾", action: nil, keyEquivalent: ""))
+        let isPlain = active?.kind == .plain
+        let hasSelection = !reading && !isActiveReadOnly && editor.selectedRange().length > 0
+        if isPlain {
+            let selTitle = hasSelection ? "整理所选范围（按规则）" : "整理所选范围（请先选中）"
+            let selItem = NSMenuItem(title: selTitle, action: #selector(formatSelection(_:)), keyEquivalent: "")
+            selItem.target = self; menu.addItem(selItem)
+            let docItem = NSMenuItem(title: "整理全文（按规则）", action: #selector(formatDocument(_:)), keyEquivalent: "")
+            docItem.target = self; menu.addItem(docItem)
+            menu.addItem(.separator())
+            let scopePrefix = hasSelection ? "所选 · " : "全文 · "
+            let scopeTag = hasSelection ? "selection" : "document"
+            for action in [PlainQuickFormatAction.trimTrailingWhitespace, .joinWrappedLines, .indentParagraphs, .renumberContinue, .renumberFromOne] {
+                let item = NSMenuItem(title: scopePrefix + action.title, action: #selector(quickFormatPlain(_:)), keyEquivalent: "")
+                item.target = self; item.tag = action.rawValue; item.representedObject = scopeTag
+                menu.addItem(item)
+            }
+            menu.addItem(.separator())
+        } else {
+            let selItem = NSMenuItem(title: hasSelection ? "格式化所选内容" : "格式化选区", action: #selector(formatSelection(_:)), keyEquivalent: "")
+            selItem.target = self; menu.addItem(selItem)
+        }
+        for (title, action) in [("预览全文更改…", #selector(previewFormatting(_:))), ("格式化选项…", #selector(showFormattingOptions(_:))), ("查看保留原因…", #selector(showFormattingSkips(_:)))] {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: ""); item.target = self; menu.addItem(item)
+        }
+    }
+
+    func plainSelectionContextMenu() -> NSMenu? {
+        guard !reading, !isActiveReadOnly, !restoringWorkspace, !shuttingDown,
+              active?.kind == .plain, editor.selectedRange().length > 0 else { return nil }
+        let menu = NSMenu(title: "整理所选 TXT")
+        for action in [PlainQuickFormatAction.trimTrailingWhitespace, .joinWrappedLines, .indentParagraphs, .renumberContinue, .renumberFromOne] {
+            let item = NSMenuItem(title: action.title, action: #selector(quickFormatPlain(_:)), keyEquivalent: "")
+            item.target = self; item.tag = action.rawValue; item.representedObject = "selection"
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        let fullRule = NSMenuItem(title: "按选项整理所选…", action: #selector(formatSelection(_:)), keyEquivalent: "")
+        fullRule.target = self
+        menu.addItem(fullRule)
+        return menu
+    }
+
     @objc func formatSelection(_ sender: Any?) {
-        guard !reading, !restoringWorkspace, !shuttingDown, modalDepth == 0, let tab = active else { return }
-        guard !editor.hasMarkedText() else { updateStatus("请先完成当前输入，再格式化选区"); return }
+        let options = ReaderFormattingSettings.load(from: preferenceDefaults)
+        runSelectionFormatting(options: options, renumberMode: .continueContext, previewChanges: false, actionTitle: "格式化选区")
+    }
+
+    func runSelectionFormatting(options: TextFormatting.Options, renumberMode: TextFormatting.SelectionRenumberMode,
+                                previewChanges: Bool, actionTitle: String) {
+        guard !reading, !isActiveReadOnly, !restoringWorkspace, !shuttingDown, modalDepth == 0, let tab = active else { return }
+        guard !editor.hasMarkedText() else { updateStatus("请先完成当前输入，再整理选区"); return }
         let selected = editor.selectedRange()
-        let ns = editor.string as NSString
+        let fullText = editor.string
+        let ns = fullText as NSString
         guard selected.length > 0, selected.location >= 0, NSMaxRange(selected) <= ns.length else {
             updateStatus("请先选中需要整理的文本范围")
             return
@@ -61,9 +182,6 @@ extension ReaderWindow {
             return
         }
         let snippet = ns.substring(with: selected)
-        let hadTrailingNewline = snippet.hasSuffix("\n") || snippet.hasSuffix("\r")
-        var options = ReaderFormattingSettings.load(from: preferenceDefaults)
-        options.appendFinalNewline = false
         var effectiveKind = tab.kind.rawValue
         let trimmed = snippet.trimmingCharacters(in: .whitespacesAndNewlines)
         if (tab.kind == .markdown || tab.kind == .plain) && (trimmed.hasPrefix("{") || trimmed.hasPrefix("[")) {
@@ -72,16 +190,31 @@ extension ReaderWindow {
             }
         }
         do {
-            let analysis = try TextFormatting.analyze(snippet, kind: effectiveKind, options: options)
-            var formatted = analysis.text
-            if !hadTrailingNewline && formatted.hasSuffix("\n") {
-                formatted.removeLast()
-            } else if hadTrailingNewline && !formatted.hasSuffix("\n") {
-                formatted.append("\n")
-            }
+            let selectionResult = try TextFormatting.analyzeSelection(
+                in: fullText, range: selected, kind: effectiveKind,
+                options: options, renumberMode: renumberMode
+            )
+            let analysis = selectionResult.analysis
+            let formatted = analysis.text
             guard !formatted.utf8.elementsEqual(snippet.utf8) else {
-                updateStatus("所选范围已符合排版规则")
+                updateStatus(selectionResult.warning ?? "所选范围已符合排版规则")
                 return
+            }
+            if previewChanges || selectionResult.structuralChange {
+                let preview = FormattingPreviewController(
+                    source: snippet, result: analysis, theme: theme,
+                    startingLine: selectionResult.startingLine, scopeTitle: "所选范围"
+                )
+                guard runDocumentModal({ preview.run(relativeTo: window) }) else {
+                    editor.setSelectedRange(selected)
+                    updateStatus("已取消选区整理")
+                    return
+                }
+                guard !reading, !isActiveReadOnly, active === tab,
+                      editor.string.utf8.elementsEqual(fullText.utf8) else {
+                    updateStatus("内容已变化，本次结果未应用")
+                    return
+                }
             }
             editor.breakUndoCoalescing()
             if editor.shouldChangeText(in: selected, replacementString: formatted) {
@@ -89,24 +222,28 @@ extension ReaderWindow {
                 editor.didChangeText()
                 editor.breakUndoCoalescing()
                 editor.setSelectedRange(NSRange(location: selected.location, length: formatted.utf16.count))
-                tab.undo.setActionName("格式化选区")
+                tab.undo.setActionName(actionTitle)
                 lastFormattingSkips = analysis.skipped.map { $0.reason }
-                updateStatus("已整理选区（\(analysis.changedCount) 处更改） · ⌘Z 撤销")
+                if let warning = selectionResult.warning {
+                    updateStatus("已整理选区（\(analysis.changedCount) 处）· \(warning)")
+                } else {
+                    updateStatus("已整理选区（\(analysis.changedCount) 处更改） · ⌘Z 撤销")
+                }
             }
         } catch {
             showError(error)
         }
     }
 
-    private func beginFormatting(previewChanges: Bool) {
-        guard !reading, !restoringWorkspace, !shuttingDown, modalDepth == 0, let tab = active else { return }
+    private func beginFormatting(previewChanges: Bool, overrideOptions: TextFormatting.Options? = nil, actionTitle: String = "格式化") {
+        guard !reading, !isActiveReadOnly, !restoringWorkspace, !shuttingDown, modalDepth == 0, let tab = active else { return }
         guard !editor.hasMarkedText() else { updateStatus("请先完成当前输入，再整理文本"); return }
         stashCurrent()
         formattingGeneration += 1
         let token = formattingGeneration
         let source = tab.file.text, kind = tab.kind.rawValue, id = tab.file.id
         guard source.utf16.count <= TextFormatting.maximumLength else { updateStatus("超过当前全文处理上限（50万文本单元，可选中局部使用“格式化选区”）"); return }
-        let options = ReaderFormattingSettings.load(from: preferenceDefaults)
+        let options = overrideOptions ?? ReaderFormattingSettings.load(from: preferenceDefaults)
         let needsPreview = previewChanges || !["plain", "markdown", "json", "jsonc", "xml"].contains(kind) || (kind == "plain" && (options.indentParagraphs || options.joinWrappedLines || options.renumber))
         operation?.cancelOperation()
         let cancellation = FormattingCancellation()
@@ -136,17 +273,17 @@ extension ReaderWindow {
                         return
                     }
                     if needsPreview {
-                        let preview = FormattingPreviewController(source: source, result: analysis, theme: self.theme)
+                        let preview = FormattingPreviewController(source: source, result: analysis, theme: self.theme, startingLine: 1, scopeTitle: "全文")
                         guard self.runDocumentModal({ preview.run(relativeTo: self.window) }) else { self.updateStatus("已取消格式化"); return }
                     }
                     guard self.canApplyFormatting(id: id, source: source, kind: kind, token: token) else { self.updateStatus("内容已变化，本次结果未应用"); return }
-                    self.applyFormatting(analysis, source: source)
+                    self.applyFormatting(analysis, source: source, actionTitle: actionTitle)
                 }
             }
         }
     }
 
-    private func applyFormatting(_ result: TextFormatting.Analysis, source: String) {
+    private func applyFormatting(_ result: TextFormatting.Analysis, source: String, actionTitle: String = "格式化") {
         guard let first = result.edits.first, let last = result.edits.last else { return }
         let selection = editor.selectedRange(), anchor = currentSourceOffset()
         let oldLength = source.utf16.count, newLength = result.text.utf16.count
@@ -160,14 +297,14 @@ extension ReaderWindow {
             editor.setSelectedRange(NSRange(location: start, length: max(0, end - start)))
             scrollToSource(FormattingPositionMapper.map(anchor, source: source, result: result))
             editor.setSelectedRange(NSRange(location: start, length: max(0, end - start)))
-            active?.undo.setActionName("格式化")
+            active?.undo.setActionName(actionTitle)
             lastFormattingSkips = result.skipped.map { $0.reason }
             updateStatus("已整理 \(result.changedCount) 处 · 可撤销" + (result.skipped.isEmpty ? "" : " · 保留 \(result.skipped.count) 处复杂区块（格式化菜单可查看原因）"))
         }
     }
 
     private func canApplyFormatting(id: UUID, source: String, kind: String, token: Int) -> Bool {
-        guard !reading, !restoringWorkspace, !shuttingDown, modalDepth == 0,
+        guard !reading, !isActiveReadOnly, !restoringWorkspace, !shuttingDown, modalDepth == 0,
               formattingGeneration == token, let tab = active, tab.file.id == id, tab.kind.rawValue == kind,
               !editor.hasMarkedText(), tab.file.text.utf8.elementsEqual(source.utf8),
               editor.string.utf8.elementsEqual(source.utf8) else { return false }
