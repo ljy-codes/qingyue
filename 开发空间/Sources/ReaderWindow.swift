@@ -1979,14 +1979,41 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         scrollDocument(scroll, to: NSPoint(x: 0, y: max(0, y + view.textContainerOrigin.y - 6)))
         tab.sourceAnchor = min(max(0, offset), tab.file.text.utf16.count)
     }
+    static func effectiveReadingWidth(in text: NSAttributedString?, baseWidth: CGFloat, available: CGFloat, fontSize: CGFloat, isLiteral: Bool, isCSV: Bool) -> CGFloat {
+        guard !isLiteral else { return max(100, available) }
+        let base = isCSV ? max(baseWidth, 940) : baseWidth
+        guard let text, text.length > 0, available > base + 48 else { return base }
+        let scale = min(30, max(10, fontSize)) / 16.0
+        var desired = base
+        text.enumerateAttribute(TextFeatures.desiredTableWidthAttribute, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+            guard let rawWidth = (value as? NSNumber)?.doubleValue, rawWidth > 0 else { return }
+            let columns = (text.attribute(TextFeatures.tableColumnCountAttribute, at: range.location, effectiveRange: nil) as? NSNumber)?.intValue ?? 0
+            guard columns >= 4 else { return }
+            let tableDesired = CGFloat(rawWidth) * scale
+            guard tableDesired > base else { return }
+            if columns >= 5 || available >= 1200 {
+                desired = max(desired, tableDesired)
+            }
+        }
+        guard desired > base else { return base }
+        return min(max(base, available - 64), desired)
+    }
+
     func updateReadingWidth() {
         guard reading || active?.splitPreview == true else { return }
         let available = max(100, previewScroll.contentSize.width)
         let literal = active?.kind == .plain
         let isCSV = active?.kind == .csv
-        let targetMaxWidth = isCSV ? max(readingWidth, 940) : readingWidth
+        let effective = Self.effectiveReadingWidth(
+            in: preview.textStorage,
+            baseWidth: readingWidth,
+            available: available,
+            fontSize: literal ? fontSize : fontSize + 1,
+            isLiteral: literal,
+            isCSV: isCSV
+        )
         let width = literal ? max(100, available - editor.textContainerInset.width * 2)
-            : min(max(100, available - 48), targetMaxWidth)
+            : min(max(100, available - 48), effective)
         let margin = literal ? editor.textContainerInset.width : max(24, (available - width) / 2)
         preview.textContainerInset = NSSize(width: margin, height: literal ? editor.textContainerInset.height : 26)
         preview.setFrameSize(NSSize(width: max(available, width + margin * 2), height: max(previewScroll.contentSize.height, preview.frame.height)))
@@ -2047,7 +2074,16 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         paintSearchMatches()
         if tab.kind == .markdown, tab.mediaTask == nil {
             tab.mediaGeneration += 1; let mediaGeneration = tab.mediaGeneration
-            tab.mediaTask = ReadingMediaLoader.load(document: document.attributedText, baseURL: tab.file.url, maxWidth: min(readingWidth, max(100, previewScroll.contentSize.width - 48))) { [weak self, weak tab] text, notices in
+            let available = max(100, previewScroll.contentSize.width)
+            let effective = Self.effectiveReadingWidth(
+                in: document.attributedText,
+                baseWidth: readingWidth,
+                available: available,
+                fontSize: fontSize + 1,
+                isLiteral: false,
+                isCSV: false
+            )
+            tab.mediaTask = ReadingMediaLoader.load(document: document.attributedText, baseURL: tab.file.url, maxWidth: min(effective, max(100, available - 48))) { [weak self, weak tab] text, notices in
                 guard let self = self, let tab = tab, tab.renderKey == key, tab.mediaGeneration == mediaGeneration, self.tabs.contains(where: { $0 === tab }) else { return }
                 tab.mediaNotices = Array(Set(tab.mediaNotices + notices)).sorted()
                 tab.rendered = document.replacingPresentation(text)

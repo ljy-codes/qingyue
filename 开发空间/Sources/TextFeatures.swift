@@ -16,61 +16,130 @@ enum ReaderTabLayout {
     }
 }
 
-/// Local SVG diagrams are parsed into an allowlisted tree and serialized again
-/// before AppKit decodes them. No browser, CSS engine, external files or scripts.
+/// Local SVG diagrams are parsed into an allowlisted tree, resolved against
+/// allowlisted `<style>` rules, and serialized again before AppKit decodes them.
+/// No browser, external files, network fetches or scripts.
 private enum MarkdownSVGRenderer {
     struct Result { let image: NSImage; let title: String; let pixels: Int }
     static let maximumPixels = 4_000_000
+    private static let maximumBytes = 256_000
+    private static let maximumStyleBytes = 32_000
+    private static let maximumStyleRules = 256
     private static let names: [String: String] = [
         "viewbox": "viewBox", "markerwidth": "markerWidth", "markerheight": "markerHeight",
         "refx": "refX", "refy": "refY", "markerunits": "markerUnits", "preserveaspectratio": "preserveAspectRatio"
     ]
-    private static let elements: Set<String> = ["svg", "title", "desc", "defs", "marker", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan"]
+    private static let elements: Set<String> = [
+        "svg", "title", "desc", "defs", "style", "marker", "g",
+        "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan"
+    ]
     private static let attributes: Set<String> = [
-        "width", "height", "viewbox", "preserveaspectratio", "role", "aria-labelledby", "id", "class",
+        "width", "height", "viewbox", "preserveaspectratio", "role", "aria-labelledby", "id", "class", "type",
         "x", "y", "dx", "dy", "cx", "cy", "r", "rx", "ry", "x1", "x2", "y1", "y2", "d", "points",
-        "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "fill-rule", "opacity",
+        "fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-linecap", "stroke-linejoin", "fill-rule", "opacity",
         "fill-opacity", "stroke-opacity", "text-anchor", "transform", "marker-start", "marker-mid",
         "marker-end", "orient", "refx", "refy", "markerwidth", "markerheight", "markerunits",
         "font-size", "font-family", "font-weight", "font-style", "dominant-baseline"
     ]
-    private static let presentation: Set<String> = ["fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "fill-rule", "opacity", "fill-opacity", "stroke-opacity", "text-anchor", "font-size", "font-family", "font-weight", "font-style", "dominant-baseline"]
+    private static let presentation: Set<String> = [
+        "fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-linecap", "stroke-linejoin",
+        "fill-rule", "opacity", "fill-opacity", "stroke-opacity", "text-anchor",
+        "font-size", "font-family", "font-weight", "font-style", "dominant-baseline"
+    ]
+    private static let numericAttributes: Set<String> = [
+        "width", "height", "viewbox", "x", "y", "dx", "dy", "cx", "cy", "r", "rx", "ry",
+        "x1", "x2", "y1", "y2", "d", "points", "transform", "stroke-width", "stroke-dasharray",
+        "font-size", "refx", "refy", "markerwidth", "markerheight", "opacity", "fill-opacity", "stroke-opacity"
+    ]
+    private static let ignoredCSSProperties: Set<String> = [
+        "paint-order", "letter-spacing", "word-spacing", "line-height",
+        "text-rendering", "shape-rendering", "vector-effect", "cursor",
+        "user-select", "pointer-events", "white-space", "font-variant", "box-sizing"
+    ]
+    private static let numberRegex = try! NSRegularExpression(pattern: #"[-+]?(?:[0-9]*\.)?[0-9]+(?:[eE][-+]?[0-9]+)?"#)
+    private static let simpleSelectorRegex = try! NSRegularExpression(
+        pattern: #"^(?:(?<tag>[a-zA-Z][a-zA-Z0-9_-]*))?(?:\.(?<class>[a-zA-Z_][a-zA-Z0-9_-]*)|#(?<id>[a-zA-Z_][a-zA-Z0-9_-]*))?$"#
+    )
+    private static let fontSizeTokenRegex = try! NSRegularExpression(
+        pattern: #"^(?<size>[0-9]+(?:\.[0-9]+)?)(?<unit>px|pt)?(?:/[^\s]+)?$"#,
+        options: [.caseInsensitive]
+    )
+
+    private struct StyleRule {
+        let tag: String?
+        let className: String?
+        let id: String?
+        let specificity: Int
+        let order: Int
+        let declarations: [String: String]
+    }
 
     static func render(_ source: String, remainingPixels: Int, palette: EditorPalette? = nil) -> Result? {
-        guard source.utf8.count <= 256_000,
-              source.range(of: #"(?is)<!|<\?"#, options: .regularExpression) == nil else { return nil }
+        guard source.utf8.count <= maximumBytes,
+              !hasDisallowedBang(source),
+              !source.contains("<?") else { return nil }
         let isDarkCanvas: Bool = {
             guard let bg = palette?.background.usingColorSpace(.sRGB) else { return false }
             let lum = 0.2126 * bg.redComponent + 0.7152 * bg.greenComponent + 0.0722 * bg.blueComponent
             return lum < 0.35
         }()
-        let delegate = SafeTree(dark: isDarkCanvas)
+        let delegate = SafeTree()
         let parser = XMLParser(data: Data(source.utf8))
         parser.shouldResolveExternalEntities = false; parser.delegate = delegate
         guard parser.parse(), !delegate.rejected, let root = delegate.root else { return nil }
-        let viewBox = root.attrs["viewBox"]?.split { $0.isWhitespace || $0 == "," }.compactMap { Double($0) }
-        if let box = viewBox, box.count != 4 || !box.allSatisfy({ $0.isFinite && abs($0) <= 100_000 }) { return nil }
+        let viewBox = parseNumbers(root.ownAttrs["viewBox"] ?? "")
+        if root.ownAttrs["viewBox"] != nil {
+            guard let box = viewBox, box.count == 4, box.allSatisfy({ $0.isFinite && abs($0) <= 100_000 }) else { return nil }
+        }
         func dimension(_ name: String, fallback: Double?) -> Double? {
-            guard let raw = root.attrs[name] else { return fallback }
-            return Double(raw.hasSuffix("px") ? String(raw.dropLast(2)) : raw)
+            guard let raw = root.ownAttrs[name] else { return fallback }
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            let stripped = trimmed.lowercased().hasSuffix("px") ? String(trimmed.dropLast(2)).trimmingCharacters(in: .whitespaces) : trimmed
+            return Double(stripped)
         }
         guard let w = dimension("width", fallback: viewBox?[2]), let h = dimension("height", fallback: viewBox?[3]),
               w.isFinite, h.isFinite, w > 0, h > 0, w <= 4096, h <= 4096,
+              w * h <= Double(maximumPixels),
               viewBox == nil || (viewBox![2] > 0 && viewBox![3] > 0) else { return nil }
-        let scale = min(2, 4096 / max(w, h))
-        let pw = Int(ceil(w * scale)), ph = Int(ceil(h * scale))
+        var scale = min(2.0, 4096.0 / max(w, h))
+        let pixelCapScale = sqrt(Double(maximumPixels) / (w * h))
+        if pixelCapScale < scale { scale = pixelCapScale }
+        var pw = max(1, Int(ceil(w * scale)))
+        var ph = max(1, Int(ceil(h * scale)))
+        if pw * ph > maximumPixels {
+            pw = max(1, Int(floor(w * scale)))
+            ph = max(1, Int(floor(h * scale)))
+        }
         let pixels = pw * ph
         guard pixels <= maximumPixels, pixels <= remainingPixels else { return nil }
-        root.attrs["width"] = String(w); root.attrs["height"] = String(h)
-        root.attrs["xmlns"] = "http://www.w3.org/2000/svg"
-        root.attrs["font-family"] = root.attrs["font-family"] ?? "PingFang SC, sans-serif"
-        root.attrs["font-size"] = root.attrs["font-size"] ?? "16"
-        let defaultInk = (isDarkCanvas && !delegate.usesSemanticLightBoxes) ? "#e5eaf2" : "#1e293b"
-        root.attrs["fill"] = root.attrs["fill"] ?? defaultInk
-        if isDarkCanvas && !delegate.usesSemanticLightBoxes {
-            delegate.applyDarkDefaultInk(defaultInk)
+
+        let definedClasses = Set(delegate.styleRules.compactMap(\.className))
+        let hasCustomStyles = !delegate.styleRules.isEmpty
+        let usesSemanticLightBoxes = delegate.usesSemanticLightBoxes(definedClasses: definedClasses)
+        let defaultInk = (isDarkCanvas && !hasCustomStyles && !usesSemanticLightBoxes) ? "#e5eaf2" : "#1e293b"
+        let defaults: [String: String] = [
+            "fill": defaultInk,
+            "font-size": "16",
+            "font-family": "PingFang SC, sans-serif"
+        ]
+        var markers: [String: Node] = [:]
+        delegate.collectMarkers(from: root, into: &markers)
+        for marker in markers.values {
+            delegate.resolveTree(marker, inherited: defaults, definedClasses: definedClasses,
+                                 dark: isDarkCanvas, hasCustomStyles: hasCustomStyles,
+                                 usesSemanticLightBoxes: usesSemanticLightBoxes, markers: markers, insideMarker: true)
         }
-        guard let vector = NSImage(data: Data(root.xml.utf8)),
+        delegate.resolveTree(root, inherited: defaults, definedClasses: definedClasses,
+                             dark: isDarkCanvas, hasCustomStyles: hasCustomStyles,
+                             usesSemanticLightBoxes: usesSemanticLightBoxes, markers: markers, insideMarker: false)
+        root.outputAttrs["width"] = String(w)
+        root.outputAttrs["height"] = String(h)
+        root.outputAttrs["xmlns"] = "http://www.w3.org/2000/svg"
+        root.outputAttrs["font-family"] = root.outputAttrs["font-family"] ?? "PingFang SC, sans-serif"
+        root.outputAttrs["font-size"] = root.outputAttrs["font-size"] ?? "16"
+        root.outputAttrs["fill"] = root.outputAttrs["fill"] ?? defaultInk
+
+        guard let vector = NSImage(data: Data(root.serializedXML().utf8)),
               let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pw, pixelsHigh: ph,
                     bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                     colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
@@ -92,148 +161,471 @@ private enum MarkdownSVGRenderer {
         vector.draw(in: NSRect(x: 0, y: 0, width: CGFloat(pw), height: CGFloat(ph)), from: .zero, operation: .sourceOver, fraction: 1)
         NSGraphicsContext.restoreGraphicsState()
         let image = NSImage(size: NSSize(width: w, height: h)); image.addRepresentation(bitmap)
-        return Result(image: image, title: delegate.title.isEmpty ? "SVG 流程图" : delegate.title, pixels: pixels)
+        let title = delegate.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return Result(image: image, title: title.isEmpty ? "SVG 流程图" : title, pixels: pixels)
+    }
+
+    private static func hasDisallowedBang(_ text: String) -> Bool {
+        var searchStart = text.startIndex
+        while let range = text.range(of: "<!", range: searchStart..<text.endIndex) {
+            if !text[range.lowerBound...].hasPrefix("<!--") { return true }
+            let afterOpen = text.index(range.lowerBound, offsetBy: 4)
+            guard let close = text.range(of: "-->", range: afterOpen..<text.endIndex) else { return true }
+            searchStart = close.upperBound
+        }
+        return false
+    }
+
+    private static func parseNumbers(_ value: String) -> [Double]? {
+        guard !value.isEmpty else { return nil }
+        let ns = value as NSString
+        let matches = numberRegex.matches(in: value, range: NSRange(location: 0, length: ns.length))
+        var numbers: [Double] = []
+        numbers.reserveCapacity(matches.count)
+        for match in matches {
+            guard let n = Double(ns.substring(with: match.range)) else { return nil }
+            numbers.append(n)
+        }
+        return numbers
+    }
+
+    private static func positiveNumber(_ raw: String?, fallback: Double) -> Double {
+        guard let raw, let first = parseNumbers(raw)?.first, first.isFinite, first > 0 else { return fallback }
+        return first
     }
 
     private static func escaped(_ value: String) -> String {
         value.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
     }
+
+    private static func setValidatedAttribute(_ target: inout [String: String], key: String, rawValue: String) -> Bool {
+        var value = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if key == "font-family" {
+            value = value.replacingOccurrences(of: "\"", with: "").replacingOccurrences(of: "'", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        } else if (key == "font-size" || key == "stroke-width"), value.lowercased().hasSuffix("px") {
+            value = String(value.dropLast(2)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard attributes.contains(key), value.utf8.count <= 32_000,
+              value.range(of: #"^[a-zA-Z0-9_#.,%+()' /:;=\-\s]*$"#, options: .regularExpression) != nil else { return false }
+        if ["marker-end", "marker-mid", "marker-start"].contains(key) {
+            guard value.range(of: #"^url\(#[A-Za-z_][A-Za-z0-9_.-]*\)$"#, options: .regularExpression) != nil || value == "none" else { return false }
+        } else if value.lowercased().contains("url") || value.contains(":") || value.contains(";") || value.contains("=") {
+            return false
+        }
+        if numericAttributes.contains(key) {
+            let ns = value as NSString
+            for match in numberRegex.matches(in: value, range: NSRange(location: 0, length: ns.length)) {
+                guard let number = Double(ns.substring(with: match.range)), number.isFinite, abs(number) <= 100_000 else { return false }
+            }
+        }
+        target[names[key] ?? key] = value
+        return true
+    }
+
+    private static func parseDeclarations(_ body: String, into target: inout [String: String]) -> Bool {
+        for rawDecl in body.split(separator: ";", omittingEmptySubsequences: true) {
+            let trimmed = rawDecl.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty { continue }
+            let pieces = trimmed.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+            guard pieces.count == 2 else { return false }
+            let property = pieces[0].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let value = pieces[1].trimmingCharacters(in: .whitespacesAndNewlines)
+            let lowerValue = value.lowercased()
+            if lowerValue.contains("url(") || lowerValue.contains("expression(") || lowerValue.contains("javascript:") {
+                return false
+            }
+            if property == "font" {
+                guard expandFontShorthand(value, into: &target) else { return false }
+                continue
+            }
+            if presentation.contains(property) {
+                guard setValidatedAttribute(&target, key: property, rawValue: value) else { return false }
+            } else if !ignoredCSSProperties.contains(property) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private static func expandFontShorthand(_ value: String, into target: inout [String: String]) -> Bool {
+        var idx = value.startIndex
+        while idx < value.endIndex {
+            while idx < value.endIndex && value[idx].isWhitespace { idx = value.index(after: idx) }
+            guard idx < value.endIndex else { break }
+            let tokenStart = idx
+            while idx < value.endIndex && !value[idx].isWhitespace { idx = value.index(after: idx) }
+            let token = String(value[tokenStart..<idx])
+            let lower = token.lowercased()
+            if lower == "italic" || lower == "oblique" {
+                target["font-style"] = "italic"
+                continue
+            }
+            if ["bold", "bolder", "lighter", "100", "200", "300", "400", "500", "600", "700", "800", "900"].contains(lower) {
+                target["font-weight"] = lower
+                continue
+            }
+            if lower == "normal" || lower == "small-caps" { continue }
+            let ns = token as NSString
+            if let match = fontSizeTokenRegex.firstMatch(in: token, range: NSRange(location: 0, length: ns.length)) {
+                let sizeRange = match.range(withName: "size")
+                let unitRange = match.range(withName: "unit")
+                guard sizeRange.location != NSNotFound, var size = Double(ns.substring(with: sizeRange)) else { return false }
+                if unitRange.location != NSNotFound && ns.substring(with: unitRange).lowercased() == "pt" {
+                    size *= 4.0 / 3.0
+                }
+                guard setValidatedAttribute(&target, key: "font-size", rawValue: String(size)) else { return false }
+                let family = String(value[idx...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !family.isEmpty {
+                    guard setValidatedAttribute(&target, key: "font-family", rawValue: family) else { return false }
+                }
+                return true
+            }
+            return false
+        }
+        return false
+    }
+
+    private static func parseStyleBlock(_ css: String, into rules: inout [StyleRule]) -> Bool {
+        guard css.utf8.count <= maximumStyleBytes else { return false }
+        let lower = css.lowercased()
+        if css.contains("<") || css.contains(">") ||
+            lower.contains("@import") || lower.contains("url(") ||
+            lower.contains("expression(") || lower.contains("javascript:") {
+            return false
+        }
+        // Strip /* ... */ comments; reject unclosed comments.
+        var clean = ""
+        clean.reserveCapacity(css.count)
+        var i = css.startIndex
+        while i < css.endIndex {
+            let next = css.index(after: i)
+            if css[i] == "/" && next < css.endIndex && css[next] == "*" {
+                let bodyStart = css.index(after: next)
+                guard let close = css.range(of: "*/", range: bodyStart..<css.endIndex) else { return false }
+                i = close.upperBound
+                continue
+            }
+            clean.append(css[i])
+            i = next
+        }
+        var cursor = clean.startIndex
+        while cursor < clean.endIndex {
+            while cursor < clean.endIndex && clean[cursor].isWhitespace { cursor = clean.index(after: cursor) }
+            guard cursor < clean.endIndex else { break }
+            guard let open = clean[cursor...].firstIndex(of: "{") else { return false }
+            let afterOpen = clean.index(after: open)
+            guard let close = clean[afterOpen...].firstIndex(of: "}") else { return false }
+            let selectorList = String(clean[cursor..<open]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let body = String(clean[afterOpen..<close])
+            cursor = clean.index(after: close)
+            guard !selectorList.isEmpty, !selectorList.contains("{") else { return false }
+            var declarations: [String: String] = [:]
+            guard parseDeclarations(body, into: &declarations) else { return false }
+            if declarations.isEmpty { continue }
+            for rawSelector in selectorList.split(separator: ",", omittingEmptySubsequences: true) {
+                let selector = rawSelector.trimmingCharacters(in: .whitespacesAndNewlines)
+                let ns = selector as NSString
+                guard let match = simpleSelectorRegex.firstMatch(in: selector, range: NSRange(location: 0, length: ns.length)) else { continue }
+                let tagRange = match.range(withName: "tag")
+                let clsRange = match.range(withName: "class")
+                let idRange = match.range(withName: "id")
+                let tag = tagRange.location != NSNotFound ? ns.substring(with: tagRange).lowercased() : nil
+                let cls = clsRange.location != NSNotFound ? ns.substring(with: clsRange) : nil
+                let id = idRange.location != NSNotFound ? ns.substring(with: idRange) : nil
+                if tag == nil && cls == nil && id == nil { continue }
+                guard rules.count < maximumStyleRules else { return false }
+                let specificity = (id != nil ? 100 : 0) + (cls != nil ? 10 : 0) + (tag != nil ? 1 : 0)
+                rules.append(StyleRule(tag: tag, className: cls, id: id, specificity: specificity, order: rules.count, declarations: declarations))
+            }
+        }
+        return true
+    }
+
     private final class Node {
+        enum Child {
+            case text(String)
+            case element(Node)
+        }
         let name: String
-        var attrs: [String: String]
-        var contents = "", plainText = ""
-        init(_ name: String, _ attrs: [String: String]) { self.name = name; self.attrs = attrs }
-        var xml: String {
-            let values = attrs.keys.sorted().map { " \($0)=\"\(escaped(attrs[$0]!))\"" }.joined()
-            return "<\(name)\(values)>\(contents)</\(name)>"
+        var ownAttrs: [String: String]
+        var outputAttrs: [String: String] = [:]
+        var children: [Child] = []
+        var plainText = ""
+        var extraXML = ""
+        var skipSerialization = false
+        init(_ name: String, _ ownAttrs: [String: String]) { self.name = name; self.ownAttrs = ownAttrs }
+
+        func innerXML() -> String {
+            var body = ""
+            for child in children {
+                switch child {
+                case .text(let value): body += escaped(value)
+                case .element(let element):
+                    if !element.skipSerialization { body += element.serializedXML() }
+                }
+            }
+            return body
+        }
+
+        func serializedXML() -> String {
+            guard !skipSerialization else { return "" }
+            let values = outputAttrs.keys.sorted().map { " \($0)=\"\(escaped(outputAttrs[$0]!))\"" }.joined()
+            return "<\(name)\(values)>\(innerXML())</\(name)>\(extraXML)"
         }
     }
+
     private final class SafeTree: NSObject, XMLParserDelegate {
-        let dark: Bool
         var root: Node?, rejected = false, title = ""
-        var usesSemanticLightBoxes = false
+        var styleRules: [StyleRule] = []
         private var stack: [Node] = [], count = 0
-        private var defaultTextNodes: [Node] = []
         private var ids = Set<String>()
-        private var markers: [String: Node] = [:]
-        init(dark: Bool = false) { self.dark = dark }
-        func applyDarkDefaultInk(_ hex: String) {
-            // Re-serialize text nodes that relied on default dark ink if no light box classes were used.
-            _ = hex
-        }
+
         private func reject(_ parser: XMLParser) { rejected = true; parser.abortParsing() }
+
         func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes input: [String: String]) {
             let name = elementName.lowercased(); count += 1
             guard elements.contains(name), count <= 2000, stack.count < 32,
                   (root == nil && name == "svg") || (root != nil && !stack.isEmpty && name != "svg") else { reject(parser); return }
+            if stack.last?.name == "style" { reject(parser); return }
+
             var output: [String: String] = [:]
-            func set(_ key: String, _ value: String) -> Bool {
-                guard attributes.contains(key), value.utf8.count <= 32_000,
-                      value.range(of: #"^[a-zA-Z0-9_#.,%+()' /:;=\-\s]*$"#, options: .regularExpression) != nil else { return false }
-                if ["marker-end", "marker-mid", "marker-start"].contains(key) {
-                    guard value.range(of: #"^url\(#[A-Za-z_][A-Za-z0-9_.-]*\)$"#, options: .regularExpression) != nil || value == "none" else { return false }
-                } else if value.lowercased().contains("url") || value.contains(":") || value.contains(";") || value.contains("=") { return false }
-                let numeric: Set<String> = ["width", "height", "viewbox", "x", "y", "dx", "dy", "cx", "cy", "r", "rx", "ry", "x1", "x2", "y1", "y2", "d", "points", "transform", "stroke-width", "font-size", "refx", "refy", "markerwidth", "markerheight", "opacity", "fill-opacity", "stroke-opacity"]
-                if numeric.contains(key), let regex = try? NSRegularExpression(pattern: #"[-+]?(?:[0-9]*\.)?[0-9]+(?:[eE][-+]?[0-9]+)?"#) {
-                    let ns = value as NSString
-                    for match in regex.matches(in: value, range: NSRange(location: 0, length: ns.length)) {
-                        guard let number = Double(ns.substring(with: match.range)), number.isFinite, abs(number) <= 100_000 else { return false }
+            if name == "style" {
+                guard stack.count <= 2 else { reject(parser); return }
+                for (rawKey, value) in input {
+                    let key = rawKey.lowercased()
+                    if key == "xmlns" {
+                        guard value == "http://www.w3.org/2000/svg" else { reject(parser); return }
+                        continue
                     }
+                    if key == "type" {
+                        guard value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "text/css" else { reject(parser); return }
+                        continue
+                    }
+                    guard key == "id" || key == "class" else { reject(parser); return }
+                    guard setValidatedAttribute(&output, key: key, rawValue: value) else { reject(parser); return }
                 }
-                output[names[key] ?? key] = value
-                return true
+                if let id = output["id"], !ids.insert(id).inserted { reject(parser); return }
+                let node = Node(name, output)
+                node.skipSerialization = true
+                stack.last?.children.append(.element(node))
+                stack.append(node)
+                return
             }
+
+            var inlineStyleValue: String?
             for (rawKey, value) in input {
                 let key = rawKey.lowercased()
                 if key == "xmlns" {
-                    guard value == "http://www.w3.org/2000/svg" else { reject(parser); return }; continue
+                    guard value == "http://www.w3.org/2000/svg" else { reject(parser); return }
+                    continue
                 }
                 if key == "style" {
-                    for declaration in value.split(separator: ";") {
-                        let pieces = declaration.split(separator: ":", maxSplits: 1)
-                        guard pieces.count == 2 else { reject(parser); return }
-                        let property = pieces[0].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                        guard presentation.contains(property), set(property, pieces[1].trimmingCharacters(in: .whitespacesAndNewlines)) else { reject(parser); return }
-                    }
-                } else if !set(key, value) { reject(parser); return }
-            }
-            if let id = output["id"] {
-                guard ids.insert(id).inserted else { reject(parser); return }
-            }
-            // Common documentation diagrams omit the page stylesheet. Supply
-            // readable defaults for those semantic classes, without loading CSS.
-            let classes = Set((output["class"] ?? "").split(separator: " ").map(String.init))
-            if classes.contains("diagram-boundary") || classes.contains("diagram-note") {
-                usesSemanticLightBoxes = true
-                if dark {
-                    output["fill"] = output["fill"] ?? (classes.contains("diagram-note") ? "#eddaa8" : "#b4d2f4")
-                    output["stroke"] = output["stroke"] ?? "#8bb2e0"
-                } else {
-                    output["fill"] = output["fill"] ?? (classes.contains("diagram-note") ? "#fff5d6" : "#eff6ff")
-                    output["stroke"] = output["stroke"] ?? "#526b8b"
-                }
-                output["stroke-width"] = output["stroke-width"] ?? "1.5"
-            }
-            if classes.contains("diagram-call") {
-                output["fill"] = output["fill"] ?? "none"
-                output["stroke"] = output["stroke"] ?? (dark ? "#8bb2e0" : "#526b8b")
-                output["stroke-width"] = output["stroke-width"] ?? "1.6"
-            }
-            if classes.contains("diagram-arrow") { output["fill"] = output["fill"] ?? (dark ? "#8bb2e0" : "#526b8b") }
-            if dark && !usesSemanticLightBoxes && ["rect", "circle", "ellipse", "path", "line", "polyline", "polygon"].contains(name) {
-                if output["fill"] == nil && output["stroke"] == nil {
-                    output["fill"] = name == "line" || name == "polyline" ? "none" : "#2d3542"
-                    output["stroke"] = "#8bb2e0"
-                    output["stroke-width"] = output["stroke-width"] ?? "1.4"
-                } else if output["fill"]?.lowercased() == "none", let stroke = output["stroke"]?.lowercased(), ["#000", "#000000", "#111", "#1e293b", "#333", "#333333", "black"].contains(stroke) {
-                    output["stroke"] = "#cbd5e1"
+                    inlineStyleValue = value
+                } else if !setValidatedAttribute(&output, key: key, rawValue: value) {
+                    reject(parser); return
                 }
             }
-            if name == "text" {
-                let fallbackTextInk = (dark && !usesSemanticLightBoxes) ? "#e5eaf2" : "#1e293b"
-                if let explicitFill = output["fill"]?.lowercased(), dark && !usesSemanticLightBoxes && ["#000", "#000000", "#111", "#1e293b", "#333", "#333333", "black"].contains(explicitFill) {
-                    output["fill"] = "#e5eaf2"
-                } else {
-                    output["fill"] = output["fill"] ?? fallbackTextInk
-                }
-                output["font-size"] = output["font-size"] ?? stack.reversed().compactMap { $0.attrs["font-size"] }.first ?? "16"
-                output["font-family"] = output["font-family"] ?? stack.reversed().compactMap { $0.attrs["font-family"] }.first ?? "PingFang SC"
+            if let inlineStyleValue {
+                guard parseDeclarations(inlineStyleValue, into: &output) else { reject(parser); return }
             }
+            if let id = output["id"], !ids.insert(id).inserted { reject(parser); return }
+
             let node = Node(name, output)
             if root == nil { root = node }
+            else { stack.last?.children.append(.element(node)) }
             stack.append(node)
         }
+
         func parser(_ parser: XMLParser, foundCharacters string: String) {
-            stack.last?.contents += escaped(string)
-            stack.last?.plainText += string
-            if stack.last?.name == "title" { title += string }
+            guard let top = stack.last else { return }
+            top.children.append(.text(string))
+            top.plainText += string
+            if top.name == "title" { title += string }
         }
+
         func parser(_ parser: XMLParser, foundCDATA data: Data) { reject(parser) }
+
         func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
             guard let node = stack.popLast() else { reject(parser); return }
-            // macOS 13's native SVG decoder ignores text-anchor and markers.
-            // Resolve these static constructs into coordinates/plain paths.
-            if node.name == "text", let anchor = node.attrs.removeValue(forKey: "text-anchor"),
-               ["middle", "end"].contains(anchor), let x = Double(node.attrs["x"] ?? "") {
-                let size = CGFloat(Double(node.attrs["font-size"] ?? "16") ?? 16)
-                let font = NSFont(name: node.attrs["font-family"] ?? "PingFang SC", size: size) ?? .systemFont(ofSize: size)
-                let width = (node.plainText as NSString).size(withAttributes: [.font: font]).width
-                node.attrs["x"] = String(x - Double(width) * (anchor == "middle" ? 0.5 : 1))
+            if node.name == "style" {
+                guard parseStyleBlock(node.plainText, into: &styleRules) else { reject(parser); return }
+                return
             }
-            if node.name == "marker", let id = node.attrs["id"] { markers[id] = node }
-            var extra = ""
-            if node.name == "path", let value = node.attrs.removeValue(forKey: "marker-end"),
-               let id = value.range(of: #"#[A-Za-z_][A-Za-z0-9_.-]*"#, options: .regularExpression).map({ String(value[$0].dropFirst()) }),
-               let marker = markers[id], let end = endpoint(node.attrs["d"] ?? "") {
-                let refX = Double(marker.attrs["refX"] ?? "0") ?? 0, refY = Double(marker.attrs["refY"] ?? "0") ?? 0
-                let stroke = Double(node.attrs["stroke-width"] ?? "1") ?? 1
-                let scale = marker.attrs["markerUnits"] == "userSpaceOnUse" ? 1 : stroke
-                let angle = atan2(end.dy, end.dx) * 180 / .pi
-                extra = "<g transform=\"translate(\(end.x) \(end.y)) rotate(\(angle)) scale(\(scale)) translate(\(-refX) \(-refY))\">\(marker.contents)</g>"
-            }
-            stack.last?.contents += node.xml + extra
             stack.last?.plainText += node.plainText
+        }
+
+        func usesSemanticLightBoxes(definedClasses: Set<String>) -> Bool {
+            guard let root else { return false }
+            func walk(_ node: Node) -> Bool {
+                let classes = Set((node.ownAttrs["class"] ?? "").split(separator: " ").map(String.init))
+                if (classes.contains("diagram-boundary") && !definedClasses.contains("diagram-boundary")) ||
+                    (classes.contains("diagram-note") && !definedClasses.contains("diagram-note")) {
+                    return true
+                }
+                for child in node.children {
+                    if case .element(let el) = child, walk(el) { return true }
+                }
+                return false
+            }
+            return walk(root)
+        }
+
+        func collectMarkers(from node: Node, into markers: inout [String: Node]) {
+            if node.name == "marker", let id = node.ownAttrs["id"] { markers[id] = node }
+            for child in node.children {
+                if case .element(let el) = child { collectMarkers(from: el, into: &markers) }
+            }
+        }
+
+        func resolveTree(_ node: Node, inherited: [String: String], definedClasses: Set<String>,
+                         dark: Bool, hasCustomStyles: Bool, usesSemanticLightBoxes: Bool,
+                         markers: [String: Node], insideMarker: Bool) {
+            if node.name == "style" {
+                node.skipSerialization = true
+                return
+            }
+            if node.name == "marker" && !insideMarker {
+                // Markers are already resolved independently before expansion.
+                return
+            }
+
+            var resolved = inherited.filter { presentation.contains($0.key) && $0.key != "opacity" }
+            let classes = Set((node.ownAttrs["class"] ?? "").split(separator: " ").map(String.init))
+
+            // Built-in fallback classes apply only when no explicit <style> rule defines them.
+            if (classes.contains("diagram-boundary") && !definedClasses.contains("diagram-boundary")) ||
+                (classes.contains("diagram-note") && !definedClasses.contains("diagram-note")) {
+                if dark {
+                    resolved["fill"] = classes.contains("diagram-note") ? "#eddaa8" : "#b4d2f4"
+                    resolved["stroke"] = "#8bb2e0"
+                } else {
+                    resolved["fill"] = classes.contains("diagram-note") ? "#fff5d6" : "#eff6ff"
+                    resolved["stroke"] = "#526b8b"
+                }
+                resolved["stroke-width"] = "1.5"
+            }
+            if classes.contains("diagram-call") && !definedClasses.contains("diagram-call") {
+                resolved["fill"] = "none"
+                resolved["stroke"] = dark ? "#8bb2e0" : "#526b8b"
+                resolved["stroke-width"] = "1.6"
+            }
+            if classes.contains("diagram-arrow") && !definedClasses.contains("diagram-arrow") {
+                resolved["fill"] = dark ? "#8bb2e0" : "#526b8b"
+            }
+
+            if !styleRules.isEmpty {
+                let elementID = node.ownAttrs["id"]
+                let matching = styleRules
+                    .filter { rule in
+                        (rule.tag == nil || rule.tag == node.name) &&
+                        (rule.className == nil || classes.contains(rule.className!)) &&
+                        (rule.id == nil || rule.id == elementID)
+                    }
+                    .sorted { ($0.specificity, $0.order) < ($1.specificity, $1.order) }
+                for rule in matching {
+                    for (k, v) in rule.declarations { resolved[k] = v }
+                }
+            }
+
+            for (k, v) in node.ownAttrs { resolved[k] = v }
+
+            if dark && !hasCustomStyles && !usesSemanticLightBoxes &&
+                ["rect", "circle", "ellipse", "path", "line", "polyline", "polygon"].contains(node.name) {
+                if node.ownAttrs["fill"] == nil && node.ownAttrs["stroke"] == nil && resolved["stroke"] == nil {
+                    resolved["fill"] = (node.name == "line" || node.name == "polyline") ? "none" : "#2d3542"
+                    resolved["stroke"] = "#8bb2e0"
+                    resolved["stroke-width"] = resolved["stroke-width"] ?? "1.4"
+                } else if resolved["fill"]?.lowercased() == "none",
+                          let stroke = resolved["stroke"]?.lowercased(),
+                          ["#000", "#000000", "#111", "#1e293b", "#333", "#333333", "black"].contains(stroke) {
+                    resolved["stroke"] = "#cbd5e1"
+                }
+            }
+
+            if node.name == "text" {
+                let fallbackTextInk = (dark && !hasCustomStyles && !usesSemanticLightBoxes) ? "#e5eaf2" : "#1e293b"
+                if let explicitFill = resolved["fill"]?.lowercased(),
+                   dark && !hasCustomStyles && !usesSemanticLightBoxes &&
+                   ["#000", "#000000", "#111", "#1e293b", "#333", "#333333", "black"].contains(explicitFill) {
+                    resolved["fill"] = "#e5eaf2"
+                } else {
+                    resolved["fill"] = resolved["fill"] ?? fallbackTextInk
+                }
+                resolved["font-size"] = resolved["font-size"] ?? "16"
+                resolved["font-family"] = resolved["font-family"] ?? "PingFang SC"
+            }
+
+            var output = node.ownAttrs
+            for (k, v) in resolved where presentation.contains(k) {
+                if node.name != "svg" && node.name != "defs" && node.name != "title" && node.name != "desc" {
+                    output[k] = v
+                }
+            }
+            // Also keep explicit font-style italic normalization.
+            if output["font-style"]?.lowercased() == "oblique" { output["font-style"] = "italic" }
+
+            // macOS 13's native SVG decoder ignores text-anchor and markers.
+            // Resolve these static constructs after CSS rules have been applied.
+            if node.name == "text", let anchor = output.removeValue(forKey: "text-anchor"),
+               ["middle", "end"].contains(anchor), let x = Double(output["x"] ?? "") {
+                let size = CGFloat(Double(output["font-size"] ?? "16") ?? 16)
+                let font = resolveTextFont(family: output["font-family"], size: size, weight: output["font-weight"])
+                let width = (node.plainText as NSString).size(withAttributes: [.font: font]).width
+                output["x"] = String(x - Double(width) * (anchor == "middle" ? 0.5 : 1))
+            }
+
+            node.extraXML = ""
+            if node.name == "path", let value = output.removeValue(forKey: "marker-end"),
+               let id = value.range(of: #"#[A-Za-z_][A-Za-z0-9_.-]*"#, options: .regularExpression).map({ String(value[$0].dropFirst()) }),
+               let marker = markers[id], let end = endpoint(output["d"] ?? "") {
+                let refX = Double(marker.ownAttrs["refX"] ?? "0") ?? 0
+                let refY = Double(marker.ownAttrs["refY"] ?? "0") ?? 0
+                let stroke = positiveNumber(output["stroke-width"], fallback: 1)
+                let unit = marker.ownAttrs["markerUnits"] == "userSpaceOnUse" ? 1.0 : stroke
+                var markerScale = 1.0
+                if let mvb = parseNumbers(marker.ownAttrs["viewBox"] ?? ""), mvb.count == 4, mvb[2] > 0, mvb[3] > 0 {
+                    let mw = positiveNumber(marker.ownAttrs["markerWidth"], fallback: mvb[2])
+                    let mh = positiveNumber(marker.ownAttrs["markerHeight"], fallback: mvb[3])
+                    if mw > 0 && mh > 0 { markerScale = min(mw / mvb[2], mh / mvb[3]) }
+                }
+                let totalScale = unit * markerScale
+                let angle = atan2(end.dy, end.dx) * 180 / .pi
+                node.extraXML = "<g transform=\"translate(\(end.x) \(end.y)) rotate(\(angle)) scale(\(totalScale)) translate(\(-refX) \(-refY))\">\(marker.innerXML())</g>"
+            }
+
+            node.outputAttrs = output
+
+            let childInherited = resolved.filter { presentation.contains($0.key) && $0.key != "opacity" }
+            for child in node.children {
+                if case .element(let el) = child {
+                    resolveTree(el, inherited: childInherited, definedClasses: definedClasses,
+                                dark: dark, hasCustomStyles: hasCustomStyles,
+                                usesSemanticLightBoxes: usesSemanticLightBoxes, markers: markers, insideMarker: insideMarker)
+                }
+            }
+        }
+
+        private func resolveTextFont(family: String?, size: CGFloat, weight: String?) -> NSFont {
+            let fontWeight: NSFont.Weight
+            switch weight?.lowercased() {
+            case "bold", "700", "800", "900": fontWeight = .bold
+            case "600": fontWeight = .semibold
+            case "500": fontWeight = .medium
+            default: fontWeight = .regular
+            }
+            if let family {
+                for rawCandidate in family.split(separator: ",") {
+                    let name = rawCandidate.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if let base = NSFont(name: name, size: size) {
+                        if fontWeight == .bold || fontWeight == .semibold {
+                            return NSFontManager.shared.convert(base, toHaveTrait: .boldFontMask)
+                        }
+                        return base
+                    }
+                }
+            }
+            return NSFont.systemFont(ofSize: size, weight: fontWeight)
         }
 
         /// Endpoint/tangent for static M/L/H/V paths, including the documentation
@@ -465,7 +857,6 @@ enum TextFeatures {
             regex(#"\*\*[^*\r\n]+\*\*|__[^_\r\n]+__"#, color: palette.foreground, specialFont: bold)
             regex(#"!?\[[^\]\r\n]+\]\([^\)\r\n]+\)"#, color: palette.key)
             regex(#"(?m)^[ \t]*>.*$"#, color: palette.muted)
-            regex(#"`[^`\r\n]+`"#, color: palette.string)
             let ns = text as NSString
             var fence: Character?
             var fenceLang: TextKind?
@@ -487,6 +878,10 @@ enum TextFeatures {
                         highlightCodeRange(storage, range: NSRange(location: contentStart, length: line.range.location - contentStart), kind: lang, palette: palette, font: font)
                     }
                     fence = nil; fenceLang = nil
+                } else if fence == nil, line.text.contains("`") {
+                    for code in MarkdownLinks.inlineCodeRanges(in: line.text) {
+                        paint(NSRange(location: line.range.location + code.location, length: code.length), palette.string)
+                    }
                 }
             }
             if fence != nil { paint(NSRange(location: start, length: ns.length - start), palette.string) }
@@ -829,27 +1224,30 @@ enum TextFeatures {
         guard firstNonSpace <= lastNonSpace else { return nil }
         var localPipes: [Int] = []
         var index = firstNonSpace
-        var codeTicks = 0
-        while index <= lastNonSpace {
-            if units[index] == 92 { index += min(2, lastNonSpace - index + 1); continue }
+        let limit = lastNonSpace + 1
+        var unmatchedShort: UInt64 = 0
+        var unmatchedLong: Set<Int> = []
+        while index < limit {
+            if units[index] == 92 { index += min(2, limit - index); continue }
             if units[index] == 96 {
                 var end = index
-                while end <= lastNonSpace && units[end] == 96 { end += 1 }
-                let count = end - index
-                if codeTicks == 0 {
-                    var probe = end
-                    while probe <= lastNonSpace {
-                        if units[probe] == 96 {
-                            var next = probe
-                            while next <= lastNonSpace && units[next] == 96 { next += 1 }
-                            if next - probe == count { codeTicks = count; break }
-                            probe = next
-                        } else { probe += 1 }
-                    }
-                } else if count == codeTicks { codeTicks = 0 }
-                index = end; continue
+                while end < limit && units[end] == 96 { end += 1 }
+                let run = end - index
+                let knownUnmatched = run <= 64
+                    ? (unmatchedShort & (1 &<< UInt64(run - 1))) != 0
+                    : unmatchedLong.contains(run)
+                if !knownUnmatched,
+                   let close = MarkdownLinks.findClosingBackticks(in: units, from: end, end: limit, count: run) {
+                    index = close
+                    continue
+                } else {
+                    if run <= 64 { unmatchedShort |= (1 &<< UInt64(run - 1)) }
+                    else { unmatchedLong.insert(run) }
+                    index = end
+                    continue
+                }
             }
-            if units[index] == 124 && codeTicks == 0 { localPipes.append(index) }
+            if units[index] == 124 { localPipes.append(index) }
             index += 1
         }
         guard !localPipes.isEmpty else { return nil }
@@ -1028,28 +1426,29 @@ enum TextFeatures {
         let text = line.trimmingCharacters(in: .whitespaces)
         let units = Array(text.utf16)
         var cells: [String] = [], start = 0, index = 0, hasPipe = false, lastPipe = -1
-        var codeTicks = 0
+        var unmatchedShort: UInt64 = 0
+        var unmatchedLong: Set<Int> = []
         while index < units.count {
             if units[index] == 92 { index += min(2, units.count - index); continue }
             if units[index] == 96 {
                 var end = index
                 while end < units.count && units[end] == 96 { end += 1 }
-                let count = end - index
-                if codeTicks == 0 {
-                    // Treat as a code span only if a matching closing run exists.
-                    var probe = end
-                    while probe < units.count {
-                        if units[probe] == 96 {
-                            var next = probe
-                            while next < units.count && units[next] == 96 { next += 1 }
-                            if next - probe == count { codeTicks = count; break }
-                            probe = next
-                        } else { probe += 1 }
-                    }
-                } else if count == codeTicks { codeTicks = 0 }
-                index = end; continue
+                let run = end - index
+                let knownUnmatched = run <= 64
+                    ? (unmatchedShort & (1 &<< UInt64(run - 1))) != 0
+                    : unmatchedLong.contains(run)
+                if !knownUnmatched,
+                   let close = MarkdownLinks.findClosingBackticks(in: units, from: end, end: units.count, count: run) {
+                    index = close
+                    continue
+                } else {
+                    if run <= 64 { unmatchedShort |= (1 &<< UInt64(run - 1)) }
+                    else { unmatchedLong.insert(run) }
+                    index = end
+                    continue
+                }
             }
-            if units[index] == 124 && codeTicks == 0 {
+            if units[index] == 124 {
                 cells.append(String(decoding: units[start..<index], as: UTF16.self).trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "\\|", with: "|"))
                 start = index + 1; hasPipe = true; lastPipe = index
             }
@@ -1094,22 +1493,80 @@ enum TextFeatures {
             && bulletPattern?.firstMatch(in: line, range: range) == nil && orderedListPattern?.firstMatch(in: line, range: range) == nil
     }
 
+    static let desiredTableWidthAttribute = NSAttributedString.Key("qingyue.desiredTableWidth")
+    static let tableColumnCountAttribute = NSAttributedString.Key("qingyue.tableColumnCount")
+
+    private static let minTableColumnWeight: CGFloat = 10
+    private static let maxTableColumnWeight: CGFloat = 40
+    private static let wideMinTableColumnWeight: CGFloat = 14
+    private static let wideMaxTableColumnWeight: CGFloat = 44
+    private static let maxPreferredColumnUnits: CGFloat = 52
+
+    private static func tableCellMetrics(_ text: String, minWeight: CGFloat, maxWeight: CGFloat) -> (weight: CGFloat, preferredUnits: CGFloat) {
+        var weight: CGFloat = 4
+        var units: CGFloat = 0
+        var scanned = 0
+        for scalar in text.unicodeScalars {
+            if scalar == "\n" || scalar == "\r" || scalar == "\u{2028}" { continue }
+            scanned += 1
+            if scanned > 128 {
+                return (min(maxWeight, max(minWeight, weight)), min(maxPreferredColumnUnits, units))
+            }
+            let category = scalar.properties.generalCategory
+            if category == .nonspacingMark || category == .enclosingMark || category == .format { continue }
+            let advance: CGFloat = scalar.value >= 0x2E80 ? 2 : 1
+            weight += advance
+            units += advance
+            if units >= maxPreferredColumnUnits {
+                return (maxWeight, maxPreferredColumnUnits)
+            }
+        }
+        return (min(maxWeight, max(minWeight, weight)), min(maxPreferredColumnUnits, units))
+    }
+
     private static func appendTable(_ rows: [[String]], alignments: [NSTextAlignment], to output: NSMutableAttributedString, base: [NSAttributedString.Key: Any], palette: EditorPalette, codeFont: NSFont, fontSize: CGFloat, references: [String: MarkdownLinkReference]) {
-        let table = NSTextTable(); table.numberOfColumns = alignments.count
+        let columnCount = alignments.count
+        let wideTable = columnCount >= 5
+        let minWeight = wideTable ? wideMinTableColumnWeight : minTableColumnWeight
+        let maxWeight = wideTable ? wideMaxTableColumnWeight : maxTableColumnWeight
+        let horizontalPadding: CGFloat = wideTable ? 5 : 6
+        let verticalPadding: CGFloat = 6
+        let metricsPadding: CGFloat = wideTable ? 10 : 12
+
+        let table = NSTextTable(); table.numberOfColumns = columnCount
         table.layoutAlgorithm = .fixedLayoutAlgorithm; table.collapsesBorders = true
         table.setContentWidth(100, type: .percentageValueType)
-        // Give descriptive columns more room while bounding skew. Equal-width
-        // allocation makes paths dominate narrow columns in real README tables.
-        let weights = (0..<alignments.count).map { column -> CGFloat in
-            let longest = rows.map { column < $0.count ? $0[column].count : 0 }.max() ?? 1
-            return sqrt(CGFloat(min(100, max(4, longest))))
-        }
-        let totalWeight = max(1, weights.reduce(0, +))
+
+        var weights = Array(repeating: minWeight, count: columnCount)
+        var preferredUnits = Array(repeating: CGFloat(4), count: columnCount)
+        var renderedRows: [[NSMutableAttributedString]] = []
+        renderedRows.reserveCapacity(rows.count)
         for (rowIndex, row) in rows.enumerated() {
-            for (column, cell) in row.enumerated() {
+            var renderedRow: [NSMutableAttributedString] = []
+            renderedRow.reserveCapacity(columnCount)
+            for column in 0..<columnCount {
+                let cell = column < row.count ? row[column] : ""
+                var attrs = base
+                if rowIndex == 0 { attrs[.font] = NSFont.systemFont(ofSize: fontSize, weight: .semibold) }
+                let rendered = NSMutableAttributedString(attributedString: inline(cell, attributes: attrs, palette: palette, codeFont: codeFont, references: references))
+                let metrics = tableCellMetrics(rendered.string, minWeight: minWeight, maxWeight: maxWeight)
+                weights[column] = max(weights[column], metrics.weight)
+                preferredUnits[column] = max(preferredUnits[column], metrics.preferredUnits)
+                renderedRow.append(rendered)
+            }
+            renderedRows.append(renderedRow)
+        }
+
+        let totalWeight = max(1, weights.reduce(0, +))
+        let tableStart = output.length
+        for (rowIndex, renderedRow) in renderedRows.enumerated() {
+            for (column, rendered) in renderedRow.enumerated() {
                 let block = NSTextTableBlock(table: table, startingRow: rowIndex, rowSpan: 1, startingColumn: column, columnSpan: 1)
                 block.setContentWidth(100 * weights[column] / totalWeight, type: .percentageValueType)
-                block.setWidth(6, type: .absoluteValueType, for: .padding)
+                block.setWidth(horizontalPadding, type: .absoluteValueType, for: .padding, edge: .minX)
+                block.setWidth(horizontalPadding, type: .absoluteValueType, for: .padding, edge: .maxX)
+                block.setWidth(verticalPadding, type: .absoluteValueType, for: .padding, edge: .minY)
+                block.setWidth(verticalPadding, type: .absoluteValueType, for: .padding, edge: .maxY)
                 block.setWidth(0.5, type: .absoluteValueType, for: .border)
                 block.setBorderColor(palette.muted.withAlphaComponent(0.35))
                 block.verticalAlignment = .topAlignment
@@ -1119,9 +1576,18 @@ enum TextFeatures {
                 style.textBlocks = [block]; style.alignment = alignments[column]
                 var attrs = base; attrs[.paragraphStyle] = style
                 if rowIndex == 0 { attrs[.font] = NSFont.systemFont(ofSize: fontSize, weight: .semibold) }
-                let rendered = NSMutableAttributedString(attributedString: inline(cell, attributes: attrs, palette: palette, codeFont: codeFont, references: references))
-                rendered.append(NSAttributedString(string: "\n", attributes: attrs)); output.append(rendered)
+                rendered.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: rendered.length))
+                rendered.append(NSAttributedString(string: "\n", attributes: attrs))
+                output.append(rendered)
             }
+        }
+        let tableRange = NSRange(location: tableStart, length: output.length - tableStart)
+        if tableRange.length > 0 {
+            let desiredWidthAt16 = preferredUnits.reduce(CGFloat(0)) { partial, units in
+                partial + max(56, units * 8.6 + metricsPadding * 2 + 8)
+            }
+            output.addAttribute(desiredTableWidthAttribute, value: NSNumber(value: Double(desiredWidthAt16)), range: tableRange)
+            output.addAttribute(tableColumnCountAttribute, value: NSNumber(value: columnCount), range: tableRange)
         }
     }
 
@@ -1166,7 +1632,7 @@ enum TextFeatures {
         guard let regex = inlineRegex, depth < 8 else { return NSAttributedString(string: source, attributes: attributes) }
         let ns = source as NSString
         let occurrences = allowLinks ? MarkdownLinks.occurrences(in: source, references: references) : []
-        let codeRanges = source.range(of: "<br", options: .caseInsensitive) == nil ? [] : MarkdownLinks.codeRanges(in: source)
+        let codeRanges = source.contains("`") ? MarkdownLinks.inlineCodeRanges(in: source) : []
         var tokens: [(range: NSRange, match: NSTextCheckingResult?, link: MarkdownLinkOccurrence?, code: Bool)] = regex.matches(in: source, range: NSRange(location: 0, length: ns.length)).filter { match in
             // Outer emphasis may contain a complete code span and recurse.
             // Tokens inside, or crossing one boundary of code, cannot recurse.
@@ -1653,12 +2119,28 @@ enum TextFeatures {
         let colCount = min(32, max(1, preliminary.rows.prefix(20).map { $0.cells.count }.max() ?? 1))
         let maxTableRows = max(2, 1024 / colCount)
         let tableRows = Array(preliminary.rows.prefix(maxTableRows))
+        let wideTable = colCount >= 5
+        let minWeight = wideTable ? wideMinTableColumnWeight : minTableColumnWeight
+        let maxWeight = wideTable ? wideMaxTableColumnWeight : maxTableColumnWeight
+        let horizontalPadding: CGFloat = wideTable ? 5 : 6
+        let verticalPadding: CGFloat = 6
+
         let table = NSTextTable(); table.numberOfColumns = colCount
         table.layoutAlgorithm = .fixedLayoutAlgorithm; table.collapsesBorders = true
         table.setContentWidth(100, type: .percentageValueType)
-        let weights = (0..<colCount).map { col -> CGFloat in
-            let longest = tableRows.map { col < $0.cells.count ? $0.cells[col].count : 0 }.max() ?? 1
-            return sqrt(CGFloat(min(100, max(4, longest))))
+        var weights = Array(repeating: minWeight, count: colCount)
+        var preferredUnits = Array(repeating: CGFloat(4), count: colCount)
+        for parsedRow in tableRows {
+            for col in 0..<colCount {
+                let rawCell = col < parsedRow.cells.count
+                    ? (col == colCount - 1 && parsedRow.cells.count > colCount
+                       ? parsedRow.cells[col...].joined(separator: " | ")
+                       : parsedRow.cells[col])
+                    : ""
+                let metrics = tableCellMetrics(rawCell, minWeight: minWeight, maxWeight: maxWeight)
+                weights[col] = max(weights[col], metrics.weight)
+                preferredUnits[col] = max(preferredUnits[col], metrics.preferredUnits)
+            }
         }
         let totalWeight = max(1, weights.reduce(0, +))
         let numericColumns: [Bool] = (0..<colCount).map { col in
@@ -1674,6 +2156,7 @@ enum TextFeatures {
                 headings.append(("列 \(idx + 1)：\(title)", headerRow.sourceRange))
             }
         }
+        let tableStart = output.length
         for (rowIndex, parsedRow) in tableRows.enumerated() {
             let rowStart = output.length
             for col in 0..<colCount {
@@ -1685,7 +2168,10 @@ enum TextFeatures {
                 let cellText = rawCell.replacingOccurrences(of: "\r\n", with: "\u{2028}").replacingOccurrences(of: "\n", with: "\u{2028}")
                 let block = NSTextTableBlock(table: table, startingRow: rowIndex, rowSpan: 1, startingColumn: col, columnSpan: 1)
                 block.setContentWidth(100 * weights[col] / totalWeight, type: .percentageValueType)
-                block.setWidth(6, type: .absoluteValueType, for: .padding)
+                block.setWidth(horizontalPadding, type: .absoluteValueType, for: .padding, edge: .minX)
+                block.setWidth(horizontalPadding, type: .absoluteValueType, for: .padding, edge: .maxX)
+                block.setWidth(verticalPadding, type: .absoluteValueType, for: .padding, edge: .minY)
+                block.setWidth(verticalPadding, type: .absoluteValueType, for: .padding, edge: .maxY)
                 block.setWidth(0.5, type: .absoluteValueType, for: .border)
                 block.setBorderColor(palette.muted.withAlphaComponent(0.35))
                 block.verticalAlignment = .topAlignment
@@ -1702,6 +2188,14 @@ enum TextFeatures {
             let displayRange = NSRange(location: rowStart, length: output.length - rowStart)
             output.addAttribute(NSAttributedString.Key("qingyue.blockKind"), value: "table", range: displayRange)
             output.addAttribute(NSAttributedString.Key("qingyue.sourceRange"), value: NSValue(range: parsedRow.sourceRange), range: displayRange)
+        }
+        let tableRange = NSRange(location: tableStart, length: output.length - tableStart)
+        if tableRange.length > 0 {
+            let desiredCsvWidth = preferredUnits.reduce(CGFloat(0)) { partial, units in
+                partial + max(64, min(48, units) * 9.0 + 20)
+            }
+            output.addAttribute(desiredTableWidthAttribute, value: NSNumber(value: Double(desiredCsvWidth)), range: tableRange)
+            output.addAttribute(tableColumnCountAttribute, value: NSNumber(value: colCount), range: tableRange)
         }
         let consumedSourceEnd = tableRows.last.map { NSMaxRange($0.sourceRange) } ?? 0
         let totalLength = (text as NSString).length

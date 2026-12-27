@@ -114,6 +114,56 @@ enum MarkdownLinks {
         }
         return result
     }
+    /// Finds the exclusive end index of the matching closing backtick run of
+    /// length `count` within `[start, end)`, or `nil` when unmatched. Per
+    /// CommonMark, backslashes inside code spans are literal and never escape
+    /// closing backticks.
+    static func findClosingBackticks(in units: [UInt16], from start: Int, end: Int, count: Int) -> Int? {
+        var probe = start
+        while probe < end {
+            if units[probe] != 96 {
+                probe += 1
+                continue
+            }
+            let runStart = probe
+            while probe < end && units[probe] == 96 { probe += 1 }
+            if probe - runStart == count { return probe }
+        }
+        return nil
+    }
+
+    /// Scans inline code spans without treating four-space indentation as a
+    /// block-level indented code block. Backslashes before opening backticks
+    /// still escape the opener, while backslashes inside a code span are literal.
+    static func inlineCodeRanges(in text: String) -> [NSRange] {
+        let units = Array(text.utf16)
+        guard !units.isEmpty else { return [] }
+        var result: [NSRange] = []
+        var unmatchedShort: UInt64 = 0
+        var unmatchedLong: Set<Int> = []
+        var index = 0
+        while index < units.count {
+            guard units[index] == 96 else { index += 1; continue }
+            var before = index, slashes = 0
+            while before > 0 && units[before - 1] == 92 { slashes += 1; before -= 1 }
+            if slashes % 2 == 1 { index += 1; continue }
+            let start = index
+            while index < units.count && units[index] == 96 { index += 1 }
+            let count = index - start
+            let knownUnmatched = count <= 64
+                ? (unmatchedShort & (1 &<< UInt64(count - 1))) != 0
+                : unmatchedLong.contains(count)
+            if !knownUnmatched, let closing = findClosingBackticks(in: units, from: index, end: units.count, count: count) {
+                result.append(NSRange(location: start, length: closing - start))
+                index = closing
+            } else {
+                if count <= 64 { unmatchedShort |= (1 &<< UInt64(count - 1)) }
+                else { unmatchedLong.insert(count) }
+            }
+        }
+        return result
+    }
+
     // Shared by inline rendering so literal code never interprets HTML breaks.
     static func codeRanges(in text: String) -> [NSRange] {
         let ns = text as NSString; var result: [NSRange] = []; var fence: (Character, Int, Int)?
@@ -144,22 +194,35 @@ enum MarkdownLinks {
             guard low > 0, NSLocationInRange(location, blocks[low - 1]) else { return nil }
             return NSMaxRange(blocks[low - 1])
         }
+        var unmatchedShort: UInt64 = 0
+        var unmatchedLong: Set<Int> = []
         var index = 0
         while index < ns.length {
             if let end = blockEnd(at: index) { index = end; continue }
             guard ns.character(at: index) == 96 && !isEscaped(index, in: ns) else { index += 1; continue }
             let start = index; while index < ns.length && ns.character(at: index) == 96 { index += 1 }
             let count = index - start
+            let knownUnmatched = count <= 64
+                ? (unmatchedShort & (1 &<< UInt64(count - 1))) != 0
+                : unmatchedLong.contains(count)
             var probe = index, closing: Int?
-            while probe < ns.length {
-                if let end = blockEnd(at: probe) { probe = end; continue }
-                if ns.character(at: probe) == 96 {
-                    let candidate = probe
-                    while probe < ns.length && ns.character(at: probe) == 96 { probe += 1 }
-                    if probe - candidate == count { closing = probe; break }
-                } else { probe += 1 }
+            if !knownUnmatched {
+                while probe < ns.length {
+                    if let end = blockEnd(at: probe) { probe = end; continue }
+                    if ns.character(at: probe) == 96 {
+                        let candidate = probe
+                        while probe < ns.length && ns.character(at: probe) == 96 { probe += 1 }
+                        if probe - candidate == count { closing = probe; break }
+                    } else { probe += 1 }
+                }
             }
-            if let closing { result.append(NSRange(location: start, length: closing - start)); index = closing }
+            if let closing {
+                result.append(NSRange(location: start, length: closing - start))
+                index = closing
+            } else {
+                if count <= 64 { unmatchedShort |= (1 &<< UInt64(count - 1)) }
+                else { unmatchedLong.insert(count) }
+            }
         }
         return result
     }
