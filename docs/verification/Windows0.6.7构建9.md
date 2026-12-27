@@ -18,6 +18,10 @@
      - `开发空间/Windows/tests/Qingyue.ImageTests/ResizeTests.cs`（`RichContentResize`：验证初始折叠，按需展开后多次宽窄缩放不重建文档与图片且映射完整）
      - `开发空间/Windows/tests/Qingyue.ImageTests/PresentationTests.cs`（`ReadingPresentation`：验证富阅读初始折叠，按需展开后字号/宽度呈现切换不破坏查找映射）
    - **附带文档同步**：`开发空间/Windows/README.md` 安装器示例文件名由构建 5 更新为构建 9。
+2. **宽屏 Markdown / CSV 多列表格自适应铺满与防挤压列宽优化**：
+   - **问题**：2560px 等大屏使用默认 `720px` 栏宽阅读 5～7 列宽表格时，左右留白过大、列内容过度折行，且首列序号（如 `10`、`11`）被挤拆成两行。
+   - **修复**：`ReadingRenderer.cs` 新增 `DesiredTableWidth` 附加属性与 `EffectiveReadingWidth`，遇到 5 列及以上（或大屏 ≥ 1200px 下的 4 列宽表）时自动按表格理想宽度放宽版心至左右各留 `32px` 边距（普通 2～3 列短表与纯文章保持默认 720px 居中版心）；`MarkdownPreview.cs` 对 5 列以上宽表采用紧凑水平内边距（`10px`）并提升最小列权重下限。
+   - **回归测试**：`Qingyue.ImageTests/TableLayoutTests.cs` 新增 `WideMultiColumnTableExpands`（34/34 通过），验证 2200px 视口下 7 列表格扩展至 `2136px` 且序号 `10` 单行显示不折行。
 
 ---
 
@@ -25,7 +29,7 @@
 
 执行命令：`pwsh -NoProfile -File 开发空间/Windows/scripts/test.ps1 -Configuration Release`  
 编译结果：`Qingyue.Windows.slnx`（21 个项目）Release 生成 **0 警告、0 错误**；版本检查通过（产品 `0.6.7` · Windows 构建 `9` · 文件 `0.6.7.9`）。  
-总计：**1,275 条 PASS，0 条 FAIL，退出码 0**。
+总计：**1,276 条 PASS，0 条 FAIL，退出码 0**。
 
 | 序号 | 测试套件 | 退出码 | 结果摘要 |
 |---:|---|---:|---|
@@ -37,7 +41,7 @@
 | 6 | `Qingyue.SequenceTests` | `0` | 29/29 passed（含流程图 `subgraph`/链式连线、时序图 `alt/else/opt/loop` 与激活条） |
 | 7 | `Qingyue.MermaidViewTests` | `0` | 16 passed, 0 failed |
 | 8 | `Qingyue.ReadingTests` | `0` | 80 passed（含搜索高亮与窗口缩放） |
-| 9 | `Qingyue.ImageTests` | `0` | 33/33 passed（含 Mermaid 折叠/按需展开与缩放/呈现映射） |
+| 9 | `Qingyue.ImageTests` | `0` | 34/34 passed（含 Mermaid 折叠/按需展开、7 列宽表大屏自适应与缩放/呈现映射） |
 | 10 | `Qingyue.ClipboardTests` | `0` | 61/61 passed（含图文复制与 HTML 内嵌导出） |
 | 11 | `Qingyue.InstanceTests` | `0` | 15/15 passed |
 | 12 | `Qingyue.ExternalChangesTests` | `0` | 96 passed, 0 failed |
@@ -96,21 +100,23 @@
 
 ![本机正式切换后 D:\专用工具\轻阅\应用\Qingyue.exe 实机冒烟](Windows0.6.7-build9-images/installed-exe-smoke.png)
 
+![2200px 宽屏 7 列 Markdown 表格自适应铺满实机渲染](Windows0.6.7-build9-images/wide-7col-table-dark.png)
+
 ---
 
 ## 四、正式产物清单、本机切换与校验信息
 
 | 产物 | 路径 | 大小（字节） | 文件/载荷说明 | SHA256 |
 |---|---|---:|---|---|
-| 正式安装器 | `轻阅-0.6.7-Windows构建9-x64-setup.exe` | `45,026,010` | NSIS 3 Solid32 压缩（未代码签名），含 `265` 个载荷文件 | `7D63B0A913A95FAD292AF2569668C81CE11F17CDE138BDC5AEDC67FB52DA51BE` |
-| 主程序 | `交付产品/轻阅-Windows-x64/Qingyue.exe` | `237,056` | 文件版本 `0.6.7.9`，载荷共 `265` 个文件（`140,885,467` 字节） | `C90C11F6A980C0270833419FEB9ED778253286A32467FA81D6C653E93C6D441F` |
-| 主程序集 | `交付产品/轻阅-Windows-x64/Qingyue.dll` | `2,361,344` | .NET 10 WPF 主逻辑 | `5D7DEBABDFFD0DAACF1605743F24A7B49F35C9CD358986B57C2606297C5E1E06` |
-| 便携压缩包 | `交付产品/轻阅-0.6.7-Windows构建9-x64.zip` | `63,980,436` | 自包含 win-x64 便携包（保留 `zh-Hans` 与中性资源） | `84E677C618A55329B77FF52FC335B64ECD00A7B3E73752CDD090DE9E0FC7D9D3` |
+| 正式安装器 | `轻阅-0.6.7-Windows构建9-x64-setup.exe` | `45,017,955` | NSIS 3 Solid32 压缩（未代码签名），含 `265` 个载荷文件 | `49EB0129894647B8956F1CEC6A512809E416E937166E7ADBBCE50716BF3BE49A` |
+| 主程序 | `交付产品/轻阅-Windows-x64/Qingyue.exe` | `237,056` | 文件版本 `0.6.7.9`，载荷共 `265` 个文件（`140,887,003` 字节） | `E02EBE16712602E7EAF018DC6D7E76B5A6372217E1782050B03661026D19061F` |
+| 主程序集 | `交付产品/轻阅-Windows-x64/Qingyue.dll` | `2,362,880` | .NET 10 WPF 主逻辑 | `B99805F9D169CFF64E967E564E15175ADC4F731CECA261E81BA1B7AEDADE6656` |
+| 便携压缩包 | `交付产品/轻阅-0.6.7-Windows构建9-x64.zip` | `63,981,163` | 自包含 win-x64 便携包（保留 `zh-Hans` 与中性资源） | `88A0FF9C4ADE7A6E66AFEE32CEFF7BFB694960BAA814429B1C0FAECCB58D60A6` |
 
 ### 本机正式安装切换核验
 
 - **安装目录与退出码**：静默升级至 `D:\专用工具\轻阅\应用`（`/S /D=D:\专用工具\轻阅\应用`），退出码 `0`。
-- **载荷逐字节校验**：`D:\专用工具\轻阅\应用` 与发布目录 **265/265 个文件 SHA256 逐一匹配（0 失配）**；`Qingyue.exe` 文件版本 `0.6.7.9`（SHA256：`C90C11F6A980C0270833419FEB9ED778253286A32467FA81D6C653E93C6D441F`）。
+- **载荷逐字节校验**：`D:\专用工具\轻阅\应用` 与发布目录 **265/265 个文件 SHA256 逐一匹配（0 失配）**；`Qingyue.exe` 文件版本 `0.6.7.9`（SHA256：`E02EBE16712602E7EAF018DC6D7E76B5A6372217E1782050B03661026D19061F`）。
 - **系统卸载登记**：`HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Qingyue` 已更新为 `DisplayVersion = 0.6.7 (Windows 构建 9)`、`InstallLocation = D:\专用工具\轻阅\应用`。
 - **根目录安装包替换**：已保留 `D:\专用工具\轻阅\轻阅-0.6.7-Windows构建9-x64-setup.exe`（SHA256 一致），移除旧版 `轻阅-0.6.7-Windows构建8-x64-setup.exe`。
 - **安装后冒烟与用户数据保护**：直接运行 `D:\专用工具\轻阅\应用\Qingyue.exe`（隔离配置）打开 `D:\专用工具\轻阅\cf.md`，正文与目录渲染正常，正常 `WM_CLOSE` 退出码 `0`；`%LOCALAPPDATA%\Qingyue`（10 个文件）与 `D:\专用工具\轻阅\cf.md` 切换前后逐字节 SHA256 零改动。

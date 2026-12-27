@@ -109,6 +109,9 @@ public sealed partial class RenderedReading
         double total = columns.Sum(c => c.Width);
         foreach (var column in columns)
             table.Columns.Add(new TableColumn { Width = new GridLength(100 * column.Width / total, GridUnitType.Star) });
+        double desiredCsvWidth = rows[0].Length == 0 ? 0 : Enumerable.Range(0, rows[0].Length)
+            .Sum(index => Math.Max(64, Math.Min(48, rows.Max(r => r[index].Length)) * 9.0 + 20));
+        SetDesiredTableWidth(table, desiredCsvWidth);
         for (int i = 0; i < rows.Count; i++)
         {
             var row = new TableRow();
@@ -411,6 +414,34 @@ public sealed partial class RenderedReading
         }
     }
 
+    private static readonly DependencyProperty DesiredTableWidthProperty = DependencyProperty.RegisterAttached(
+        "DesiredTableWidth", typeof(double), typeof(RenderedReading), new PropertyMetadata(0d));
+
+    internal static void SetDesiredTableWidth(Table table, double widthAt16) =>
+        table.SetValue(DesiredTableWidthProperty, widthAt16);
+
+    internal static double GetDesiredTableWidth(Table table) =>
+        (double)table.GetValue(DesiredTableWidthProperty);
+
+    private static double EffectiveReadingWidth(FlowDocument document, double readingWidth, double available)
+    {
+        if (document.Tag is TextKind.Plain || available <= readingWidth + 48) return readingWidth;
+        double scale = Math.Clamp(document.FontSize, 10, 30) / 16d;
+        double desired = readingWidth;
+        foreach (var block in document.Blocks)
+        {
+            if (block is not Table table) continue;
+            int columns = table.Columns.Count;
+            if (columns < 4) continue;
+            double tableDesired = GetDesiredTableWidth(table) * scale;
+            if (tableDesired <= readingWidth) continue;
+            if (columns >= 5 || available >= 1200)
+                desired = Math.Max(desired, tableDesired);
+        }
+        if (desired <= readingWidth) return readingWidth;
+        return Math.Min(Math.Max(readingWidth, available - 64), desired);
+    }
+
     internal static void ApplyPageLayout(RichTextBox host, double readingWidth)
     {
         if (!double.IsFinite(readingWidth) || readingWidth <= 0)
@@ -420,7 +451,8 @@ public sealed partial class RenderedReading
         if (host.Padding != new Thickness(0)) host.Padding = new Thickness(0);
         // ViewportWidth can still refer to the previous arrange during resize.
         double available = Math.Max(0, host.ActualWidth - host.BorderThickness.Left - host.BorderThickness.Right);
-        double margin = host.Document.Tag is TextKind.Plain ? 18 : Math.Max(24, (available - readingWidth) / 2);
+        double effective = EffectiveReadingWidth(host.Document, readingWidth, available);
+        double margin = host.Document.Tag is TextKind.Plain ? 18 : Math.Max(24, (available - effective) / 2);
         var padding = host.Document.Tag is TextKind.Plain ? new Thickness(18, 20, 24, 24) : new Thickness(margin, 28, margin, 60);
         if (host.Document.PagePadding != padding) host.Document.PagePadding = padding;
     }

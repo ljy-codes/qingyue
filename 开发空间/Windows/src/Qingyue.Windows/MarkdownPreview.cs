@@ -603,7 +603,13 @@ public sealed class MarkdownPreview : RichTextBox
         var table = new Table { CellSpacing = 0, Margin = new Thickness(0, 8, 0, 18), FontSize = FontSize * .9 };
         table.SetResourceReference(Block.BorderBrushProperty, "BorderBrush");
         table.BorderThickness = new Thickness(1, 1, 0, 0);
-        var weights = Enumerable.Repeat(MinTableColumnWeight, rows[0].Length).ToArray();
+        int columnCount = rows[0].Length;
+        bool wideTable = columnCount >= 5;
+        double minWeight = wideTable ? WideMinTableColumnWeight : MinTableColumnWeight;
+        double maxWeight = wideTable ? WideMaxTableColumnWeight : MaxTableColumnWeight;
+        double cellHorizontalPadding = wideTable ? 10 : 12;
+        var weights = Enumerable.Repeat(minWeight, columnCount).ToArray();
+        var preferredUnits = Enumerable.Repeat(4d, columnCount).ToArray();
         var group = new TableRowGroup();
         table.RowGroups.Add(group);
         for (int index = 0; index < rows.Length; index++)
@@ -626,12 +632,17 @@ public sealed class MarkdownPreview : RichTextBox
                     ? separator.StartsWith(':') ? TextAlignment.Center : TextAlignment.Right : TextAlignment.Left;
                 var cell = new TableCell(paragraph)
                 {
-                    Padding = new Thickness(12, 8, 12, 8), BorderThickness = new Thickness(0, 0, 1, 1)
+                    Padding = new Thickness(cellHorizontalPadding, 8, cellHorizontalPadding, 8),
+                    BorderThickness = new Thickness(0, 0, 1, 1)
                 };
                 cell.SetResourceReference(TableCell.BorderBrushProperty, "BorderBrush");
                 row.Cells.Add(cell);
                 if (column < weights.Length)
-                    weights[column] = Math.Max(weights[column], TableCellWeight(paragraph));
+                {
+                    var (weight, preferred) = TableCellMetrics(paragraph, minWeight, maxWeight);
+                    weights[column] = Math.Max(weights[column], weight);
+                    preferredUnits[column] = Math.Max(preferredUnits[column], preferred);
+                }
                 column++;
             }
             group.Rows.Add(row);
@@ -645,6 +656,9 @@ public sealed class MarkdownPreview : RichTextBox
             double normalized = totalWeight > 0 ? weight * 100d / totalWeight : 100d / Math.Max(1, weights.Length);
             table.Columns.Add(new TableColumn { Width = new GridLength(normalized, GridUnitType.Star) });
         }
+        double desiredWidthAt16 = preferredUnits.Sum(units =>
+            Math.Max(56, units * 8.6 + cellHorizontalPadding * 2 + 8));
+        RenderedReading.SetDesiredTableWidth(table, desiredWidthAt16);
         ReaderTableWindow.Attach(table);
         return table;
     }
@@ -696,27 +710,36 @@ public sealed class MarkdownPreview : RichTextBox
 
     private const double MinTableColumnWeight = 10;
     private const double MaxTableColumnWeight = 40;
+    private const double WideMinTableColumnWeight = 14;
+    private const double WideMaxTableColumnWeight = 44;
+    private const double MaxPreferredColumnUnits = 52;
 
-    private static double TableCellWeight(Paragraph paragraph)
+    private static (double Weight, double PreferredUnits) TableCellMetrics(
+        Paragraph paragraph, double minWeight, double maxWeight)
     {
         // Approximate displayed width without measuring every glyph. Include room for
         // cell padding; cap the scan as well as the weight so huge paths stay cheap.
         // Star units retain narrow-screen reflow instead of imposing fixed pixel minima.
         double weight = 4;
+        double units = 0;
         int scanned = 0;
         foreach (Inline inline in paragraph.Inlines)
         {
-            if (inline is InlineUIContainer) return MaxTableColumnWeight;
+            if (inline is InlineUIContainer) return (maxWeight, MaxPreferredColumnUnits);
             if (inline is not Run run) continue;
             foreach (var rune in run.Text.EnumerateRunes())
             {
-                if (++scanned > 128) return Math.Max(MinTableColumnWeight, weight);
+                if (++scanned > 128)
+                    return (Math.Clamp(weight, minWeight, maxWeight), Math.Min(MaxPreferredColumnUnits, units));
                 if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or
                     UnicodeCategory.EnclosingMark or UnicodeCategory.Format) continue;
-                weight += rune.Value >= 0x2e80 ? 2 : 1;
-                if (weight >= MaxTableColumnWeight) return MaxTableColumnWeight;
+                double advance = rune.Value >= 0x2e80 ? 2 : 1;
+                weight += advance;
+                units += advance;
+                if (units >= MaxPreferredColumnUnits)
+                    return (maxWeight, MaxPreferredColumnUnits);
             }
         }
-        return Math.Max(MinTableColumnWeight, weight);
+        return (Math.Clamp(weight, minWeight, maxWeight), Math.Min(MaxPreferredColumnUnits, units));
     }
 }

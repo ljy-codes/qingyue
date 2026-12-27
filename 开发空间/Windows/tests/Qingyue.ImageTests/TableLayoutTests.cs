@@ -12,6 +12,7 @@ internal static partial class Program
         Test("table gives a short index less space and a long path more usable space", ContentWeightedTable);
         Test("long tables and unbroken paths reflow on narrow screens without changing search mapping", LongTableResize);
         Test("weighted tables keep scaled text inside the viewport", ScaledTableResize);
+        Test("wide multi-column tables expand to fill large viewports without wrapping index digits", WideMultiColumnTableExpands);
     }
 
     private static void ContentWeightedTable()
@@ -121,5 +122,59 @@ internal static partial class Program
                 SelectFragment(map, model.VisibleText, "/configuration/integration/services/approval/settings.json");
             }
         }
+    }
+
+    private static void WideMultiColumnTableExpands()
+    {
+        const string source =
+            "| 序号 | 接口路径 | 请求字段 | SQL 过滤 | 前端调用方 | 后端调用方 | 源码位置 |\n" +
+            "| --- | --- | --- | --- | --- | --- | --- |\n" +
+            "| 10 | POST /pt/process/getInstancesByKeywords (@Deprecated) | ProcessInstanceQuery.companyId (Integer) | SQL 过滤 company_id = #{filter.companyId} | union ✗; baseService ☑ (CarpoFeign.getInstancesByKeywords Feign 直连) | carpo-web ✗; 待确认其余前端是否存在直接调用点 | ProcessInstanceController.java:78-84、CarpoFeign.java:218 |\n" +
+            "| 11 | POST /pt/process/getNextTodoInstancesTask (@Deprecated) | ProcessInstanceQuery.companyId (Integer) | SQL 过滤 company_id = #{filter.companyId} | union ✗; baseService ☑ (CarpoFeign.getNextTodoInstancesTask Feign 直连) | carpo-web ✗; 待确认其余前端是否存在直接调用点 | ProcessInstanceController.java:92-98、CarpoFeign.java:231 |\n\n表后说明";
+        var model = ReadingModel.Build(source, TextKind.Markdown);
+        var reading = RenderedReading.Markdown(model, source, null, 15, 720);
+        var host = new RichTextBox
+        {
+            Document = reading.Document, Padding = new Thickness(0), BorderThickness = new Thickness(0),
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+        };
+        host.SizeChanged += (_, _) => reading.UpdateLayout(host, 720);
+        reading.UpdateLayout(host, 720);
+        Layout(host, 2200);
+
+        double contentWidth = host.ViewportWidth - reading.Document.PagePadding.Left - reading.Document.PagePadding.Right;
+        Console.WriteLine($"  wide 7-col table at 2200px: pagePadding={reading.Document.PagePadding.Left:F1}, contentWidth={contentWidth:F1}");
+        Check(contentWidth >= 1500 && reading.Document.PagePadding.Left <= 360,
+            $"宽屏下 7 列表格未充分展开：contentWidth={contentWidth:F1}, leftPadding={reading.Document.PagePadding.Left:F1}");
+
+        var table = reading.Document.Blocks.OfType<Table>().Single();
+        var row10 = table.RowGroups[0].Rows[1];
+        var indexRun = ((Paragraph)row10.Cells[0].Blocks.FirstBlock).Inlines.OfType<Run>().Single();
+        var digitStart = indexRun.ContentStart.GetCharacterRect(LogicalDirection.Forward);
+        var digitEnd = indexRun.ContentEnd.GetCharacterRect(LogicalDirection.Backward);
+        Check(Math.Abs(digitStart.Top - digitEnd.Top) < 1,
+            $"宽屏 7 列表格序号 10 仍被拆行：top {digitStart.Top:F1} -> {digitEnd.Top:F1}");
+
+        Layout(host, 420);
+        double narrowRight = host.ViewportWidth - reading.Document.PagePadding.Right;
+        var lastHeader = CellStart(table.RowGroups[0].Rows[0].Cells[^1]);
+        Check(lastHeader.Left < narrowRight && lastHeader.Right <= narrowRight + 1,
+            $"窄屏 7 列表格越界：lastHeader={lastHeader}, right={narrowRight}");
+
+        foreach (string token in new[] { "getInstancesByKeywords", "CarpoFeign.java:231", "表后说明" })
+        {
+            int offset = model.VisibleText.IndexOf(token, StringComparison.Ordinal);
+            var start = reading.PointerAt(offset);
+            Check(new TextRange(start, reading.PointerAt(offset + token.Length)).Text == token &&
+                reading.OffsetAt(start) == offset, "宽表缩放破坏映射：" + token);
+        }
+
+        // Compact 2-column table should keep the standard 720px reading column on a wide screen.
+        const string compactSource = "| 键 | 值 |\n| --- | --- |\n| 主题 | 经典 |\n";
+        var compactPreview = new MarkdownPreview(compactSource, 15, 720);
+        Layout(compactPreview, 2200);
+        double compactWidth = compactPreview.ViewportWidth - compactPreview.Document.PagePadding.Left - compactPreview.Document.PagePadding.Right;
+        Check(Math.Abs(compactWidth - 720) < 40, $"2 列短表不应盲目拉满大屏：compactWidth={compactWidth:F1}");
     }
 }

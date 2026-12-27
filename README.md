@@ -14,7 +14,7 @@
 
 新增四套明暗主题与历史配置迁移、快速打开与章节跳转、批注筛选、Markdown 双向滚动、离线图表和 CSV 表格预览。TXT 支持选区整理、范围替换、上下文续号、行操作及空白符显示。超过 50 MiB 的文件仅打开尾部 8 MiB，超过 300 MiB 拒绝读取。
 
-本地自包含程序位于 `交付产品/轻阅-Windows-x64/Qingyue.exe`，正式安装器为 `轻阅-0.6.7-Windows构建9-x64-setup.exe`（`45,026,010` 字节，SHA256：`7D63B0A913A95FAD292AF2569668C81CE11F17CDE138BDC5AEDC67FB52DA51BE`，未代码签名）。直接导出 PDF 使用本机 Microsoft Edge。完整测试、SHA256 与实机截图见[构建 9 验证记录](docs/verification/Windows0.6.7构建9.md)。
+本地自包含程序位于 `交付产品/轻阅-Windows-x64/Qingyue.exe`，正式安装器为 `轻阅-0.6.7-Windows构建9-x64-setup.exe`（`45,017,955` 字节，SHA256：`49EB0129894647B8956F1CEC6A512809E416E937166E7ADBBCE50716BF3BE49A`，未代码签名）。直接导出 PDF 使用本机 Microsoft Edge。完整测试、SHA256 与实机截图见[构建 9 验证记录](docs/verification/Windows0.6.7构建9.md)。
 
 ## 构建 4 页面重构
 
