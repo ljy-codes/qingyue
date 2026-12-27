@@ -39,12 +39,13 @@ public sealed record PlainHeading(IReadOnlyList<int> Parts, string Title)
         return new(parts, title);
     }
 
-    public static IReadOnlyDictionary<int, PlainHeading> Scan(IReadOnlyList<string> lines)
+    public static IReadOnlyDictionary<int, PlainHeading> Scan(IReadOnlyList<string> lines,
+        char initialFence = '\0', bool explicitTitles = false, PlainHeading? preceding = null)
     {
         var result = new Dictionary<int, PlainHeading>();
         var parents = new Dictionary<string, int>(StringComparer.Ordinal);
         (int Index, PlainHeading Heading)? previous = null;
-        string? fence = null;
+        string? fence = initialFence == '\0' ? null : new string(initialFence, 3);
         for (int i = 0; i < lines.Count; i++)
         {
             string body = lines[i].Trim();
@@ -57,6 +58,13 @@ public sealed record PlainHeading(IReadOnlyList<int> Parts, string Title)
             var heading = Parse(body);
             if (fence is not null || heading is null) continue;
             string parent = string.Join(".", heading.Parts.Take(Math.Max(0, heading.Parts.Count - 1)));
+            if (preceding != null && (parent == preceding.Number ||
+                preceding.Level == heading.Level && preceding.Parts[^1] + 1 == heading.Parts[^1] &&
+                preceding.Parts.Take(heading.Level - 1).SequenceEqual(heading.Parts.Take(heading.Level - 1))))
+                result[i] = heading;
+            if (explicitTitles && heading.Title.Length > 0 &&
+                (body[heading.Number.Length..].StartsWith("  ") || body[heading.Number.Length] is '\t' or '　'))
+                result[i] = heading;
             if (parents.TryGetValue(parent, out int parentIndex))
             {
                 result[parentIndex] = Parse(lines[parentIndex])!;
@@ -79,7 +87,7 @@ public sealed record PlainHeading(IReadOnlyList<int> Parts, string Title)
         return result;
     }
 
-    public static MarkdownEdit? Edit(string text, int start, int length, MarkdownEditAction action, int width = 2)
+    public static MarkdownEdit? Edit(string text, int start, int length, MarkdownEditAction action, int width = 2, bool outlineMode = false)
     {
         if (length != 0 || start < 0 || start > text.Length || !SearchEngine.IsBoundary(text, start)) return null;
         int lineStart = start == 0 ? 0 : text.LastIndexOf('\n', start - 1) + 1;
@@ -88,14 +96,19 @@ public sealed record PlainHeading(IReadOnlyList<int> Parts, string Title)
         string line = text[lineStart..lineEnd];
         var heading = Parse(line);
         if (heading is null) return null;
-        var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        int index = text[..lineStart].Count(character => character == '\n');
-        var all = Scan(lines);
-        if (!all.ContainsKey(index) && (heading.Level != 1 || (heading.Title.Length == 0 && !line.EndsWith("  ", StringComparison.Ordinal)))) return null;
+        var context = Before(text.AsSpan(0, lineStart));
+        if (context.Fence != '\0') return null;
+        var parent = context.Previous;
+        bool sibling = parent != null && parent.Level == heading.Level &&
+            parent.Parts[^1] + 1 == heading.Parts[^1] &&
+            parent.Parts.Take(parent.Level - 1).SequenceEqual(heading.Parts.Take(heading.Level - 1));
+        bool nextRoot = heading.Level == 1 && parent is { Level: > 1 } && parent.Parts[0] + 1 == heading.Parts[0];
+        bool child = heading.Level > 1 && context.Parents.Contains(string.Join('.', heading.Parts.Take(heading.Level - 1)));
         string replacement;
         switch (action)
         {
             case MarkdownEditAction.Enter:
+                if (!outlineMode && !sibling && !nextRoot && !child) return null;
                 if (start != lineEnd || heading.Parts[^1] >= 999) return null;
                 var next = heading.Parts.ToArray(); next[^1]++;
                 replacement = string.IsNullOrEmpty(heading.Title) && line.EndsWith("  ", StringComparison.Ordinal)
@@ -105,15 +118,6 @@ public sealed record PlainHeading(IReadOnlyList<int> Parts, string Title)
             case MarkdownEditAction.Outdent:
                 int depth = heading.Level + (action == MarkdownEditAction.Indent ? 1 : -1);
                 if (depth is < 1 or > 6) return null;
-                var previous = all.Keys.Where(key => key < index).DefaultIfEmpty(-1).Max();
-                PlainHeading? parent = previous >= 0 && all.TryGetValue(previous, out var scannedParent) ? scannedParent : null;
-                if (parent is null)
-                {
-                    for (int k = index - 1; k >= 0; k--)
-                    {
-                        if (Parse(lines[k]) is { Title.Length: > 0 } fallbackParent) { parent = fallbackParent; break; }
-                    }
-                }
                 if (parent is null || parent.Level < depth - 1) return null;
                 var parts = parent.Parts.Take(Math.Max(0, depth - 1)).ToList();
                 parts.Add(parent.Level >= depth ? parent.Parts[depth - 1] + 1 : 1);
@@ -123,5 +127,28 @@ public sealed record PlainHeading(IReadOnlyList<int> Parts, string Title)
             default: return null;
         }
         return new(lineStart, lineEnd - lineStart, replacement, lineStart + replacement.Length, 0);
+    }
+
+    // Avoid allocating an array of every line or running the regex on ordinary prose on Enter.
+    internal static (PlainHeading? Previous, HashSet<string> Parents, char Fence) Before(ReadOnlySpan<char> prefix)
+    {
+        PlainHeading? previous = null;
+        var parents = new HashSet<string>();
+        char fence = '\0';
+        foreach (var raw in prefix.EnumerateLines())
+        {
+            var body = raw.Trim();
+            if (body.IsEmpty) continue;
+            if (body.StartsWith("```") || body.StartsWith("~~~"))
+            {
+                fence = fence == '\0' ? body[0] : fence == body[0] ? '\0' : fence;
+                continue;
+            }
+            if (fence != '\0' || body.Length > 160 || body[0] is < '1' or > '9') continue;
+            if (Parse(body.ToString()) is not { } heading) continue;
+            parents.Add(heading.Number);
+            previous = heading;
+        }
+        return (previous, parents, fence);
     }
 }

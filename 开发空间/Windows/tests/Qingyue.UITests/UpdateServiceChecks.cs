@@ -39,6 +39,10 @@ internal static class UpdateServiceChecks
             ]
             """;
 
+        var build = Create(new Version(0, 6, 7, 8),
+            """[{"tag_name":"v0.6.7-windows-build9","html_url":"https://example.test/win"},{"tag_name":"v0.6.7-macos-build37","html_url":"https://example.test/mac"}]""")
+            .CheckAsync().GetAwaiter().GetResult();
+        check(build.IsAvailable && build.LatestVersion == new Version(0, 6, 7, 9), "同版本只提示更高的 Windows 构建");
         var service = Create(new Version(0, 8, 1), releases);
         var available = service.CheckAsync().GetAwaiter().GetResult();
         check(available.IsAvailable && available.LatestVersion == new Version(0, 9, 0),

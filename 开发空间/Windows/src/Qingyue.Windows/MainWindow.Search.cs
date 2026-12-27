@@ -9,6 +9,67 @@ namespace Qingyue.Windows;
 
 public partial class MainWindow
 {
+    private sealed record ReplacementScope(EditorTab Tab, int Start, int End, string Text, TextPositionIndex Positions);
+    private ReplacementScope? replacementScope;
+    private bool scopeInvalid;
+
+    private void SetScope(EditorTab? tab)
+    {
+        var previous = replacementScope?.Tab;
+        replacementScope = null;
+        ScopeOption.IsChecked = tab != null;
+        scopeInvalid = false;
+        if (tab != null)
+        {
+            var (start, end) = EditorSelection(tab);
+            scopeInvalid = start >= end || tab.IsReading || tab.Editor.IsReadOnly;
+            if (!scopeInvalid) replacementScope = new(tab, start, end, tab.File.Text, tab.Positions);
+            RefreshEditingOverlay(tab);
+        }
+        if (previous != null && previous != tab) RefreshEditingOverlay(previous);
+    }
+
+    private void ChangeScope(object sender, RoutedEventArgs e)
+    {
+        SetScope(ScopeOption.IsChecked == true ? CurrentTab : null);
+        QueueSearch();
+    }
+
+    private void CheckScopeBoundary(EditorTab tab, TextChangedEventArgs e)
+    {
+        if (scopeInvalid || replacementScope is not { } scope || scope.Tab != tab) return;
+        int start = scope.Positions.ToEditor(scope.Start), end = scope.Positions.ToEditor(scope.End);
+        foreach (var change in e.Changes)
+        {
+            int finish = change.Offset + change.RemovedLength;
+            if (change.Offset < start && finish > start || change.Offset < end && finish > end)
+            {
+                scopeInvalid = true;
+                RefreshEditingOverlay(tab);
+                return;
+            }
+        }
+    }
+
+    private void TrackScope(EditorTab tab)
+    {
+        if (replacementScope is not { } scope || scopeInvalid) return;
+        string old = scope.Text, text = tab.File.Text;
+        if (scope.Tab != tab || tab.IsReading || tab.Editor.IsReadOnly) scopeInvalid = true;
+        else if (old != text)
+        {
+            int delta = text.Length - old.Length;
+            int start = scope.Start, end = scope.End;
+            if (text.AsSpan().StartsWith(old.AsSpan(0, start)) && text.AsSpan().EndsWith(old.AsSpan(end)))
+                end += delta;
+            else if (text.AsSpan().EndsWith(old.AsSpan(start))) { start += delta; end += delta; }
+            else if (!text.AsSpan().StartsWith(old.AsSpan(0, end))) scopeInvalid = true;
+            if (end <= start) scopeInvalid = true;
+            if (!scopeInvalid) replacementScope = new(tab, start, end, text, tab.Positions);
+        }
+        RefreshEditingOverlay(scope.Tab);
+    }
+
     private long searchGeneration;
     private IReadOnlyList<SearchMatch> matches = [];
     private string matchedText = "";
@@ -35,12 +96,16 @@ public partial class MainWindow
     private void ShowSearch(bool replace)
     {
         ClearSearchHighlights();
+        if (replace && CurrentTab?.File.IsReadOnlyTail == true) return;
         RememberSearchOrigin();
         if (CurrentTab is { } current) ExitStructureForEditing(current);
         if (replace && CurrentTab?.IsReading == true) ToggleReading();
         SearchPanel.Visibility = Visibility.Visible;
         ReplacePanel.Visibility = replace ? Visibility.Visible : Visibility.Collapsed;
-        if (CurrentTab is { IsReading: false } tab && tab.Editor.SelectionLength is > 0 and <= 4096)
+        var selected = CurrentTab is { IsReading: false } active && active.Editor.SelectionLength > 0 ? active : null;
+        bool multi = selected != null && selected.Editor.SelectedText.IndexOfAny(['\r', '\n']) >= 0;
+        SetScope(replace && multi ? selected : null);
+        if (!multi && selected is { } tab && tab.Editor.SelectionLength <= 4096)
             SearchQuery.Text = tab.Editor.SelectedText;
         SearchQuery.Focus(); SearchQuery.SelectAll(); QueueSearch();
     }
@@ -59,6 +124,11 @@ public partial class MainWindow
         matches = []; matchIndex = -1; completedGeneration = -1;
         ClearSearchHighlights();
         if (SearchPanel is null || SearchPanel.Visibility != Visibility.Visible || CurrentTab is not { } tab) return;
+        TrackScope(tab);
+        ReplaceOneButton.IsEnabled = ReplaceAllButton.IsEnabled = false;
+        ReplaceAllButton.Content = ScopeOption.IsChecked == true ? "替换选区内 0 处" : "全部替换";
+        if (scopeInvalid) { SearchCount.Text = "选区已失效，请重新锁定范围"; return; }
+        var scope = replacementScope;
         if (SearchQuery.Text.Length == 0) { SearchCount.Text = "输入查找内容"; return; }
         string query = SearchQuery.Text;
         string replacement = ReplacePanel.Visibility == Visibility.Visible ? ReplacementText.Text : "";
@@ -75,9 +145,17 @@ public partial class MainWindow
         {
             await Task.Delay(140);
             if (generation != searchGeneration) return;
-            var result = await Task.Run(() => SearchEngine.Find(text, query, replacement, options));
+            var result = await Task.Run<IReadOnlyList<SearchMatch>>(() =>
+            {
+                if (tab.File.IsReadOnlyTail) return SearchEngine.FindReadOnlyTail(text, query, options);
+                if (scope == null) return SearchEngine.Find(text, query, replacement, options);
+                return SearchEngine.Find(text[scope.Start..scope.End], query, replacement, options)
+                    .Select(m => m with { Start = m.Start + scope.Start }).ToArray();
+            });
             if (generation != searchGeneration || CurrentTab != tab || reading != (tab.IsReading && tab.Rendered is not null)) return;
             matches = result; matchedText = text; completedGeneration = generation;
+            ReplaceOneButton.IsEnabled = ReplaceAllButton.IsEnabled = CanReplace(out _);
+            if (scope != null) ReplaceAllButton.Content = $"替换选区内 {result.Count} 处";
             SearchCount.Text = result.Count == 0 ? "没有匹配" : $"1 / {result.Count:N0}";
             if (result.Count > 0)
             {
@@ -116,6 +194,7 @@ public partial class MainWindow
     {
         if (tab.IsReading && tab.Rendered is not null)
         {
+            tab.Rendered.RevealDiagramSource(tab.Reading!, match.Start, match.Length);
             var start = tab.Rendered.PointerAt(match.Start);
             tab.Preview.Selection.Select(start, tab.Rendered.PointerAt(match.Start + match.Length));
             tab.DispatcherBringIntoView(start);
@@ -132,7 +211,8 @@ public partial class MainWindow
     private bool CanReplace(out EditorTab tab)
     {
         tab = CurrentTab!;
-        return tab is { IsReading: false } && completedGeneration == searchGeneration &&
+        return !scopeInvalid && tab is { IsReading: false } && !tab.File.IsReadOnlyTail && !tab.Editor.IsReadOnly &&
+            (ScopeOption.IsChecked != true || replacementScope?.Tab == tab) && completedGeneration == searchGeneration &&
             matches.Count > 0 && matchedText == tab.File.Text;
     }
 
@@ -148,15 +228,17 @@ public partial class MainWindow
             tab.Editor.SelectedText = match.Replacement;
         }
         finally { tab.Editor.EndChange(); }
+        tab.Editor.Focus();
     }
 
     private void ReplaceAll()
     {
         if (!CanReplace(out var tab)) return;
-        string replacement = SearchEngine.ReplaceAll(matchedText, matches);
-        tab.Editor.BeginChange();
-        try { tab.Editor.SelectAll(); tab.Editor.SelectedText = replacement; }
-        finally { tab.Editor.EndChange(); }
+        int start = replacementScope?.Start ?? 0;
+        int end = replacementScope?.End ?? matchedText.Length;
+        string replacement = SearchEngine.ReplaceAll(matchedText[start..end],
+            matches.Select(m => m with { Start = m.Start - start }).ToArray());
+        ApplySourceEdit(tab, new(start, end - start, replacement, start + replacement.Length, 0));
     }
 
     private void UpdateSearchHighlights(EditorTab tab, IReadOnlyList<SearchMatch> result, bool reading)

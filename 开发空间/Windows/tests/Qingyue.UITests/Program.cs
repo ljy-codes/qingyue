@@ -287,6 +287,41 @@ internal static class Program
                 Check(window.ActualWidth <= SystemParameters.WorkArea.Width + 1 &&
                     window.MinWidth <= SystemParameters.WorkArea.Width && window.MinHeight <= SystemParameters.WorkArea.Height,
                     "最小窗口约束不超过当前工作区");
+                Check(CodeSyntax.Tokens("def sample(): # 示例", CodeSyntax.Language("python")).Count() >= 2 &&
+                    CodeSyntax.Tokens("SELECT 12 FROM logs", CodeSyntax.Language("sql")).Count() >= 3,
+                    "Python 与 SQL 共享围栏高亮");
+                var pdfSource = Path.Combine(root, "分页测试.txt");
+                File.WriteAllLines(pdfSource, Enumerable.Range(1, 125).Select(i => $"轻阅中文分页测试 第 {i} 行   Qingyue"));
+                await window.OpenPathsAsync([pdfSource]);
+                bool blocked = false;
+                try { await window.ExportPdfToPathAsync(window.CurrentTab!, pdfSource, true); }
+                catch (IOException ex) { blocked = ex.Message.Contains("原文"); }
+                Check(blocked && File.ReadAllLines(pdfSource).Length == 125, "PDF 导出保护已打开原文");
+                if (Environment.GetEnvironmentVariable("QINGYUE_TEST_PDF") == "1")
+                {
+                    string pdf = Path.Combine(artifacts, "build9.pdf");
+                    await window.ExportPdfToPathAsync(window.CurrentTab!, pdf, true);
+                    Check(File.ReadAllText(pdf, System.Text.Encoding.Latin1).StartsWith("%PDF-"), "导出中文分页 PDF");
+                }
+                var large = Path.Combine(root, "尾部保护.log");
+                using (var stream = File.Create(large))
+                {
+                    stream.SetLength(44 * 1024 * 1024);
+                    stream.Position = stream.Length;
+                    byte[] lines = System.Text.Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("仅查看日志尾部 测试行 1234567890\r\n", 1024)));
+                    for (int i = 0; i < 220; i++) stream.Write(lines);
+                }
+                await window.OpenPathsAsync([large]);
+                var tail = window.CurrentTab!;
+                await window.Dispatcher.InvokeAsync(window.UpdateLayout, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                Console.WriteLine($"tail={tail.File.IsReadOnlyTail} reading={tail.IsReading} readonly={tail.Editor.IsReadOnly} visible={tail.Editor.IsVisible}");
+                window.ToggleReading();
+                Check(tail.File.IsReadOnlyTail && tail.IsReading && tail.Editor.IsReadOnly && tail.Editor.IsVisible,
+                    "尾部禁止切换编辑并显示只读文本");
+                SaveScreenshot(window, Path.Combine(artifacts, "build9-tail.png"));
+                ((Button)window.FindName("TailCopyButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(window.CurrentTab is { File: { Path: null, IsDirty: true }, Editor.IsReadOnly: false } copy &&
+                    copy.File.Text == tail.File.Text, "尾部副本为无路径可编辑草稿");
                 var exitWindow = new MainWindow(Path.Combine(root, "exit-profile"), restoreSession: false);
                 try
                 {

@@ -6,7 +6,33 @@ namespace Qingyue.Windows;
 
 public sealed partial class RenderedReading
 {
-    private readonly RichDocumentMap? richMap;
+    private RichDocumentMap? richMap;
+
+    internal void RevealDiagramSource(ReadingModel model, int start, int length)
+    {
+        if (richMap is null) return;
+        foreach (var host in DiagramHosts(Document.Blocks).ToArray())
+        {
+            if (host.Tag is not ReadingBlock code || !MermaidBlock.IsMermaid(code) ||
+                ReferenceEquals(host.NextBlock?.Tag, code) || start + length <= code.DisplayStart ||
+                start >= code.DisplayStart + code.Text.Length) continue;
+            var paragraph = new Paragraph(new Run(code.Text)) { Tag = code };
+            StyleBlock(paragraph, code, Document.FontSize);
+            host.SiblingBlocks!.InsertAfter(host, paragraph);
+            richMap = new RichDocumentMap(Document, model);
+        }
+
+        static IEnumerable<BlockUIContainer> DiagramHosts(BlockCollection blocks)
+        {
+            foreach (var block in blocks)
+            {
+                if (block is BlockUIContainer ui) yield return ui;
+                if (block is System.Windows.Documents.List list)
+                    foreach (var item in list.ListItems)
+                        foreach (var child in DiagramHosts(item.Blocks)) yield return child;
+            }
+        }
+    }
 
     private RenderedReading(ReadingModel model, FlowDocument document)
     {

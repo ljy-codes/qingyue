@@ -43,7 +43,13 @@ try
         "阅读外观选择会规范化字体、行高、段距和暖纸主题");
 
     var resources = new ResourceDictionary();
-    Check(ReaderTheme.Options.Count == 7, "阅读主题提供 7 套");
+    Check(ReaderTheme.Options.Select(option => option.Label).SequenceEqual(["经典", "暖纸书页", "竹影柔绿", "素墨极简"]),
+        "四套主题与 Mac 36 一致");
+    Check(ReaderTheme.NormalizeName("seaSalt") == "paper" && ReaderTheme.NormalizeName("inkBlue") == "paper"
+        && ReaderTheme.NormalizeName("mistPurple") == "coffee" && ReaderTheme.NormalizeName("暖纸书页") == "coffee", "旧主题偏好迁移");
+    Check(ReaderTheme.Get(ReaderThemeKind.Celadon, false).Editor == "#F5F8F4" &&
+        ReaderTheme.Get(ReaderThemeKind.Paper, true).Accent == "#7BA4D9" &&
+        ReaderTheme.Get(ReaderThemeKind.Coffee, false).Window == "#F2EDE3", "阅读色板匹配 Mac 36");
     foreach (var kind in Enum.GetValues<ReaderThemeKind>())
     foreach (var dark in new[] { false, true })
     {
@@ -66,6 +72,11 @@ try
         "重要结论", "这是 ", "，请回顾。", "备注", ["重点"],
         AnnotationColor.Amber, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch,
         AnnotationAnchorState.Exact);
+    Check(MainWindow.MatchesAnnotation(annotation, "#重点", AnnotationColor.Amber)
+        && MainWindow.MatchesAnnotation(annotation, "备注", null)
+        && MainWindow.MatchesAnnotation(annotation, "重要", null)
+        && !MainWindow.MatchesAnnotation(annotation, "重点", AnnotationColor.Violet)
+        && !MainWindow.MatchesAnnotation(annotation, "不存在", null), "批注关键词、标签和颜色组合筛选");
     Check(AnnotationHighlightAdorner.TryGetReadingRange(model, annotation, out int displayStart, out int displayLength)
         && model.VisibleText.Substring(displayStart, displayLength) == "重要结论",
         "批注高亮使用阅读视图可见文本定位");

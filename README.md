@@ -1,8 +1,8 @@
 # 轻阅 · Windows
 
-本地文本阅读与编辑工具，当前 **0.6.7 / Windows 构建 5**，使用 .NET 10 + WPF 原生界面。本轮以 Mac 0.6.7 / 构建 35 为参考更新 Windows 实现。
+本地文本阅读与编辑工具，当前版本 **0.6.7 / Windows 构建 9**，使用 .NET 10 + WPF 原生界面。本轮以 Mac 0.6.7 / 构建 36、37 为参考更新 Windows 实现，已完成全量回归、安装器全套验收与本机正式切换。
 
-- [当前 Windows 安装包（0.6.7 / 构建 5）](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows-build5)
+- [历史 Windows 安装包（0.6.7 / 构建 5）](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows-build5)
 - [Windows 使用说明](操作指导/Windows使用说明.md)
 - [构建、测试与安装器](开发空间/Windows/README.md)
 - [Windows 构建 5 实机验收与交付](docs/verification/Windows0.6.7构建5实机验收与交付-2026-12-20.md)
@@ -10,7 +10,11 @@
 - [构建 3 续读修复验收](docs/verification/Windows0.6.7构建3续读修复-2026-12-13.md)
 - [构建 2 界面与图片验收](docs/verification/Windows0.6.7构建2-2026-12-12.md)
 
-本次交付目录为 `D:\专用工具\轻阅`，应用放在 `应用\Qingyue.exe`，根目录保留 `轻阅-0.6.7-Windows构建5-x64-setup.exe`。应用采用自包含目录，运行时文件需一起保留。
+## 构建 9
+
+新增四套明暗主题与历史配置迁移、快速打开与章节跳转、批注筛选、Markdown 双向滚动、离线图表和 CSV 表格预览。TXT 支持选区整理、范围替换、上下文续号、行操作及空白符显示。超过 50 MiB 的文件仅打开尾部 8 MiB，超过 300 MiB 拒绝读取。
+
+本地自包含程序位于 `交付产品/轻阅-Windows-x64/Qingyue.exe`，正式安装器为 `轻阅-0.6.7-Windows构建9-x64-setup.exe`（`45,026,010` 字节，SHA256：`7D63B0A913A95FAD292AF2569668C81CE11F17CDE138BDC5AEDC67FB52DA51BE`，未代码签名）。直接导出 PDF 使用本机 Microsoft Edge。完整测试、SHA256 与实机截图见[构建 9 验证记录](docs/verification/Windows0.6.7构建9.md)。
 
 ## 构建 4 页面重构
 
@@ -20,7 +24,7 @@
 
 修复旧会话文件漏登阅读清单、重新打开已有文件时仍显示旧首页，以及关闭标签自动回退抢占续读的问题。新建 TXT、JSON 和 Markdown 保存后也可续读；选择、快速打开或外部打开旧标签都会补登记。
 
-## 本轮变化
+## 构建 5 历史变化
 
 - 修复 `cf.md` 中含空行、深缩进的多行 SVG 被拆成普通段落和代码块的问题；整张流程图按阅读宽度等比显示，保留文字、箭头和配色，并接入图文复制与 HTML 内嵌导出。
 - 保留 7 套主题及明暗外观，经典深色正文改为 `#3C3C3C`；首页使用当前主题的背景与强调色。设置提供随选项变化的真实阅读/编辑预览，四套应用图标使用 Mac 的 1024px 原图。
@@ -29,8 +33,8 @@
 
 **已知平台差异：** 原有字面 Tab 字符的可视宽度仍采用 Windows 原生排版，尚未实现 Mac 的两列制表位。两端数据与实现独立，本次更新不表示全部行为完全相同。
 
-## 验收
+## 构建 5 历史验收
 
 最终候选构建在 Windows 11 真实交互桌面（Session 1，200% 缩放）完成全量回归：19 个测试程序全部退出 0；实际发布 `Qingyue.exe` 43 项生命周期与三次重启续读测试退出 0；`错误样例.md`（正文、13 项层级目录、归一化四列表格、滚动与设置预览）及 `cf.md` 实机打开与关闭通过；安装器契约（14 项）、目录选择、主题（19 项）与集成（25 项）测试全部通过。正式静默安装退出 0，265 个载荷文件逐个一致，安装后 `D:\专用工具\轻阅\应用\Qingyue.exe` 实机冒烟通过，真实用户数据零改动。完整范围、SHA256 与未实测项见[构建 5 实机验收与交付](docs/verification/Windows0.6.7构建5实机验收与交付-2026-12-20.md)。安装包未代码签名。
 
-GitHub Release 仅保留当前 x64 安装器 `qingyue-windows-0.6.7-build5-x64-setup.exe`；SHA256 为 `754cf6ec4b6f5be774c7f5623ef493183a10ef9d4b6303d30ffcdd24b50547e0`。
+构建 5 Release 的 x64 安装器 `qingyue-windows-0.6.7-build5-x64-setup.exe`；SHA256 为 `754cf6ec4b6f5be774c7f5623ef493183a10ef9d4b6303d30ffcdd24b50547e0`。

@@ -46,7 +46,7 @@ internal static class Program
             ("null, empty and malformed inputs return Chinese errors", InvalidInput),
             ("unsupported statements reject the complete diagram", Unsupported),
             ("directives cannot disappear as comments", Directives),
-            ("activation suffixes are rejected explicitly", Activations),
+            ("activation ranges and nested conditional groups", Activations),
             ("malformed notes and declarations are rejected", MalformedStatements),
             ("participant limit applies to declarations, messages and notes", ParticipantLimit),
             ("event limit includes both notes and messages", EventLimit),
@@ -324,7 +324,7 @@ internal static class Program
         foreach (string statement in new[]
         {
             "alt 成功", "else 失败", "end", "loop 3 次", "opt 可选", "par 并行", "and 第二条",
-            "critical 关键区", "option 可选", "break 中断", "rect rgb(0,0,0)", "activate A", "deactivate A",
+            "critical 关键区", "option 可选", "break 中断", "rect rgb(0,0,0)", "activate A B", "deactivate A",
             "create participant D", "destroy A", "box 服务", "title 标题", "link A: 文档 @ https://example.test",
             "accTitle: accessible", "accDescr: description", "<html>指令</html>", "---", "totallyUnknown"
         })
@@ -347,7 +347,12 @@ internal static class Program
 
     private static void Activations()
     {
-        foreach (string token in new[] { "->>+", "->>-", "-->>+", "-->>-", "->+", "--)-" })
+        var structured = Parse("sequenceDiagram\nactivate A\nloop 尝试\nA->>+B: 请求\nalt 成功\nB-->>-A: 响应\nelse 失败\nopt 重试\nA->>B: 重试\nend\nend\nend\ndeactivate A");
+        Equal(7, structured.Boundaries.Count, "nested group boundaries");
+        Equal(2, structured.Activations.Count, "activation bars");
+        Equal(new SequenceActivation("B", 0, 2, 0), structured.Activations[1], "arrow activation range");
+        Equal(1, Parse("sequenceDiagram\nA->>+B: 请求").Activations.Single().End, "implicit closure");
+        foreach (string token in new[] { "->>-", "-->>-", "--)-" })
             Reject($"sequenceDiagram\nA{token}B: 请求", "激活");
     }
 

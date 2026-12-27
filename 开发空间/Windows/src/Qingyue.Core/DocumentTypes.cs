@@ -1,6 +1,6 @@
 namespace Qingyue.Core;
 
-public enum TextCodec { Utf8, Utf8Bom, Utf16LE, Utf16BE, Gb18030 }
+public enum TextCodec { Utf8, Utf8Bom, Utf16LE, Utf16BE, Gb18030, Big5, ShiftJis, Windows1252 }
 public enum LineEnding { Lf, CrLf, Cr, Mixed }
 // Values are persisted in drafts. Append new kinds; never renumber existing ones.
 public enum TextKind
@@ -17,7 +17,10 @@ public sealed record DocumentSnapshot(
     int Version, Guid Id, string? Path, string? SuggestedName, string Text,
     TextCodec Codec, LineEnding LineEnding, string BaselineText,
     TextCodec BaselineCodec, LineEnding BaselineLineEnding, string? BaselineDigest,
-    bool HadBom, bool WasSaved);
+    bool HadBom, bool WasSaved)
+{
+    public bool IsReadOnlyTail { get; init; }
+}
 
 public sealed record WorkspaceEntry(
     Guid Id, string? Path, bool IsReading, int SourceAnchor, int SelectionStart,

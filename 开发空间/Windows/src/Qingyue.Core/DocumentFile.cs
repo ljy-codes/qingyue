@@ -10,6 +10,70 @@ namespace Qingyue.Core;
 public sealed class DocumentFile
 {
     public const int MaximumSize = 50 * 1024 * 1024;
+    public const int TailBytes = 8 * 1024 * 1024;
+    public bool IsReadOnlyTail { get; private set; }
+    private void RequireWritable()
+    {
+        if (IsReadOnlyTail) throw new IOException("当前仅显示文件尾部，请先复制为可编辑副本。");
+    }
+
+    // Only interactive/session reads may opt into a partial document. Search,
+    // replacement and external reload must always request the complete file.
+    public static DocumentFile OpenForViewing(string path, TextCodec? codec = null)
+    {
+        path = FullPath(path);
+        if (new FileInfo(path).Length <= MaximumSize) return Open(path, codec);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        long size = stream.Length;
+        if (size <= MaximumSize) return Open(path, codec);
+        if (size > 300L * 1024 * 1024) throw new InvalidDataException("文件超过 300 MiB，仅允许查看文件属性。");
+        Span<byte> header = stackalloc byte[4];
+        stream.ReadExactly(header);
+        if (header.SequenceEqual(new byte[] { 255,254,0,0 }) || header.SequenceEqual(new byte[] { 0,0,254,255 }))
+            throw new InvalidDataException("暂不支持 UTF-32。");
+        TextCodec? bom = header.StartsWith(new byte[] { 255,254 }) ? TextCodec.Utf16LE
+            : header.StartsWith(new byte[] { 254,255 }) ? TextCodec.Utf16BE
+            : header.StartsWith(new byte[] { 239,187,191 }) ? TextCodec.Utf8Bom : null;
+        if (bom != null && codec != null && bom != codec && !(bom == TextCodec.Utf8Bom && codec == TextCodec.Utf8))
+            throw new InvalidDataException("指定编码与文件 BOM 不一致。");
+        var bytes = new byte[TailBytes];
+        stream.Position = size - bytes.Length;
+        stream.ReadExactly(bytes);
+        TextCodec[] choices = (bom ?? codec) is { } selected ? [selected]
+            : [TextCodec.Utf8, TextCodec.Gb18030, TextCodec.Big5, TextCodec.ShiftJis];
+        foreach (var candidate in choices)
+        {
+            var encoding = EncodingFor(candidate);
+            bool wide = candidate is TextCodec.Utf16LE or TextCodec.Utf16BE;
+            if (wide && (size & 1) != 0) continue;
+            // Skip only a split leading character. Never repair interior bytes.
+            int skip = 0;
+            if (wide)
+            {
+                int first = candidate == TextCodec.Utf16LE ? bytes[1] : bytes[0];
+                if (first is >= 0xdc and <= 0xdf) skip = 2;
+            }
+            else if (candidate is TextCodec.Utf8 or TextCodec.Utf8Bom)
+                while (skip < 3 && (bytes[skip] & 0xc0) == 0x80) skip++;
+            else if (candidate != TextCodec.Windows1252)
+            {
+                int newline = Array.IndexOf(bytes, (byte)10, 0, 4096);
+                if (newline >= 0) skip = newline + 1;
+            }
+            try
+            {
+                var text = encoding.GetString(bytes.AsSpan(skip));
+                RejectBinary(text);
+                var file = new DocumentFile(text) { Path = path, Codec = candidate, LineEnding = DetectLineEnding(text) };
+                file.SetBaseline(bytes, bom != null);
+                file.IsReadOnlyTail = true;
+                return file;
+            }
+            catch (DecoderFallbackException) { }
+        }
+        throw new InvalidDataException("无法无损读取尾部，请指定文件编码。");
+    }
+
     private string _text = "";
     private string _baselineText = "";
     private TextCodec _baselineCodec = TextCodec.Utf8;
@@ -37,6 +101,7 @@ public sealed class DocumentFile
         get => _text;
         set
         {
+            RequireWritable();
             var text = Normalize(value ?? throw new ArgumentNullException(nameof(value)));
             if (string.Equals(_text, text, StringComparison.Ordinal)) return;
             _text = text;
@@ -46,12 +111,12 @@ public sealed class DocumentFile
     public TextCodec Codec
     {
         get => _codec;
-        set { if (_codec != value) { _codec = value; ChangeVersion++; } }
+        set { RequireWritable(); if (_codec != value) { _codec = value; ChangeVersion++; } }
     }
     public LineEnding LineEnding
     {
         get => _lineEnding;
-        set { if (_lineEnding != value) { _lineEnding = value; ChangeVersion++; } }
+        set { RequireWritable(); if (_lineEnding != value) { _lineEnding = value; ChangeVersion++; } }
     }
     public bool IsDirty => !string.Equals(Text, _baselineText, StringComparison.Ordinal)
         || Codec != _baselineCodec || LineEnding != _baselineLineEnding;
@@ -75,17 +140,18 @@ public sealed class DocumentFile
 
     internal static DocumentFile OpenForSession(string path, Guid id, TextCodec? codec)
     {
-        var file = Open(path, codec);
+        var file = OpenForViewing(path, codec);
         file.Id = id;
         return file;
     }
 
     public bool DiskChanged()
     {
-        if (!_wasSaved || Path is null || _baselineDigest is null) return false;
+        if (IsReadOnlyTail || !_wasSaved || Path is null || _baselineDigest is null) return false;
         try
         {
             using var stream = new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            if (stream.Length > MaximumSize) return true;
             return !string.Equals(Convert.ToHexString(SHA256.HashData(stream)), _baselineDigest, StringComparison.OrdinalIgnoreCase);
         }
         catch (FileNotFoundException) { return true; }
@@ -96,6 +162,7 @@ public sealed class DocumentFile
 
     public void Save(string? destination = null, bool allowOverwrite = false)
     {
+        RequireWritable();
         string? temporary = null;
         SafeFileHandle? guard = null;
         try
@@ -156,6 +223,7 @@ public sealed class DocumentFile
 
     public void Rename(string name)
     {
+        RequireWritable();
         ValidateName(name);
         if (Path is null) { SuggestedName = name; ChangeVersion++; return; }
         var source = Path;
@@ -200,14 +268,14 @@ public sealed class DocumentFile
     }
 
     public DocumentSnapshot CaptureSnapshot() => new(1, Id, Path, SuggestedName, Text,
-        Codec, LineEnding, _baselineText, _baselineCodec, _baselineLineEnding, _baselineDigest, _hadBom, _wasSaved);
+        Codec, LineEnding, _baselineText, _baselineCodec, _baselineLineEnding, _baselineDigest, _hadBom, _wasSaved) { IsReadOnlyTail = IsReadOnlyTail };
 
     // Must run on the document's owning thread. The replacement was safely opened on
     // a worker; transfer its raw mixed-ending bytes as well as its digest/BOM baseline.
     internal bool TryAcceptExternalVersion(DocumentSnapshot expected, long version, DocumentFile replacement,
         bool discardLocalChanges = false)
     {
-        if (ChangeVersion != version || CaptureSnapshot() != expected || (!discardLocalChanges && IsDirty) || !_wasSaved
+        if (IsReadOnlyTail || replacement.IsReadOnlyTail || ChangeVersion != version || CaptureSnapshot() != expected || (!discardLocalChanges && IsDirty) || !_wasSaved
             || Path is null || replacement.Path is null || !SamePath(Path, replacement.Path)
             || !replacement._wasSaved || replacement.IsDirty) return false;
         _text = replacement._text;
@@ -249,7 +317,7 @@ public sealed class DocumentFile
             Codec = snapshot.Codec, LineEnding = snapshot.LineEnding,
             _baselineText = snapshot.BaselineText, _baselineCodec = snapshot.BaselineCodec,
             _baselineLineEnding = snapshot.BaselineLineEnding, _baselineDigest = snapshot.BaselineDigest,
-            _hadBom = snapshot.HadBom, _wasSaved = snapshot.WasSaved
+            _hadBom = snapshot.HadBom, _wasSaved = snapshot.WasSaved, IsReadOnlyTail = snapshot.IsReadOnlyTail
         };
     }
 
@@ -317,8 +385,12 @@ public sealed class DocumentFile
         try { return (Read(codec), codec, marked is not null); }
         catch (DecoderFallbackException) when (marked is null && requested is null)
         {
-            try { return (Read(TextCodec.Gb18030), TextCodec.Gb18030, false); }
-            catch (DecoderFallbackException ex) { throw new InvalidDataException("文件不是有效的 UTF-8 或 GB18030 文本，请明确指定编码。", ex); }
+            foreach (var fallback in new[] { TextCodec.Gb18030, TextCodec.Big5, TextCodec.ShiftJis, TextCodec.Windows1252 })
+            {
+                try { return (Read(fallback), fallback, false); }
+                catch (DecoderFallbackException) { }
+            }
+            throw new InvalidDataException("无法无损识别文本，请明确指定编码。");
         }
         catch (DecoderFallbackException ex) { throw new InvalidDataException("文件包含无效编码字节，已拒绝有损解码。", ex); }
 
@@ -338,6 +410,9 @@ public sealed class DocumentFile
         TextCodec.Utf8 or TextCodec.Utf8Bom => new UTF8Encoding(false, true),
         TextCodec.Utf16LE => new UnicodeEncoding(false, false, true),
         TextCodec.Utf16BE => new UnicodeEncoding(true, false, true),
+        TextCodec.Big5 => Encoding.GetEncoding(950, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback),
+        TextCodec.ShiftJis => Encoding.GetEncoding(932, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback),
+        TextCodec.Windows1252 => Encoding.GetEncoding(1252, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback),
         TextCodec.Gb18030 => Encoding.GetEncoding(54936, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback),
         _ => throw new InvalidDataException("不支持的文本编码。")
     };

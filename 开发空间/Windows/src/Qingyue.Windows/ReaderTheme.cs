@@ -32,6 +32,18 @@ public sealed record ThemeOption(string Id, ReaderThemeKind Kind, string Label, 
 
 public static class ReaderTheme
 {
+    internal static bool SystemDark(bool fallback)
+    {
+        try
+        {
+            return Microsoft.Win32.Registry.GetValue(
+                @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                "AppsUseLightTheme", null) is int light ? light == 0 : fallback;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        { return fallback; }
+    }
+
     public static SolidColorBrush AccentForeground(Brush background)
     {
         var color = background is SolidColorBrush solid ? solid.Color : Colors.Black;
@@ -64,33 +76,29 @@ public static class ReaderTheme
             return dark
                 ? Palette(kind, true, "#2B2D31", "#34363B", "#3C3C3C", "#E8E2D8", "#BEB8AE", "#4B4D52", "#4F86F7", "#355A91", "#33353A", "#3F4146", "#FFD39A", "#82DFC9", "#8DC5FF", "#C3C9BF", "#8DC5FF", "#11141A", "#FFC078", "#7BDEB3", "#383B40")
                 : Palette(kind, false, "#F6F4EF", "#EFEAE2", "#F8FAFC", "#262A2F", "#6B6A66", "#D8D1C5", "#2F6FDB", "#D7E5FA", "#E6F0FA", "#F3EDE4", "#A64A0A", "#087563", "#175BB5", "#5C6D59", "#175BB5", "#FFFFFF", "#A95A00", "#19764E", "#F2F3EF");
-        if (kind is ReaderThemeKind.Coffee or ReaderThemeKind.WarmPaper)
-            return dark
-                ? Palette(kind, true, "#211D19", "#2B2520", "#29231E", "#EEE3D6", "#BBAA98", "#8D7967", "#D7A37C", "#554131", "#342B23", "#44372B", "#B6C992", "#E6B07A", "#ADC4DE", "#BBAA98", "#E1B28D", "#211D19", "#EDBD89", "#A8D1B2", "#382E26")
-                : Palette(kind, false, "#F3EEE7", "#E9E1D6", "#FBF7F0", "#37302A", "#695A4D", "#8C7B69", "#955C36", "#E7D9C6", "#EDE6DB", "#E5DACE", "#756127", "#8D4C20", "#62518A", "#695A4D", "#844F2C", "#FFFFFF", "#8D4C20", "#2E6247", "#F2EBE1");
-        return (kind, dark) switch
+        var migrated = kind switch
         {
-            (ReaderThemeKind.Celadon, true) => Palette(kind, true, "#19211D", "#222D26", "#202922", "#E1EADF", "#A6BAAA", "#6F9279", "#94C3A0", "#354B3A", "#2C382F", "#344738", "#A8CD95", "#E2BA83", "#A8C1E4", "#A6BAAA", "#94C3A0", "#19211D", "#E2BA83", "#94C3A0", "#303D33"),
-            (ReaderThemeKind.Celadon, false) => Palette(kind, false, "#F0F3EF", "#E4EBE2", "#FAFBF7", "#29372F", "#54665A", "#738673", "#35654B", "#D5E5D6", "#E9EFE6", "#DDE7DC", "#3D6B43", "#885A24", "#425F87", "#54665A", "#35654B", "#FFFFFF", "#885A24", "#35654B", "#EFF3EA"),
-            (ReaderThemeKind.SeaSalt, true) => Palette(kind, true, "#19232C", "#22303B", "#202B35", "#DFE9EF", "#A5B8C6", "#7995A9", "#98C0DC", "#354D60", "#2B3B47", "#304655", "#9CCBB4", "#E1B78C", "#A9C8EC", "#A5B8C6", "#98C0DC", "#19232C", "#E9BD8B", "#A7D5BC", "#304250"),
-            (ReaderThemeKind.SeaSalt, false) => Palette(kind, false, "#EDF2F5", "#E0E8EE", "#F8FBFC", "#253540", "#526575", "#738491", "#386783", "#D5E5EF", "#E6EDF2", "#DBE5EC", "#346B56", "#8C5928", "#386783", "#526575", "#386783", "#FFFFFF", "#8C5928", "#346B56", "#EDF3F6"),
-            (ReaderThemeKind.MistPurple, true) => Palette(kind, true, "#231F29", "#2D2736", "#2A2432", "#EAE3F1", "#B9AAC8", "#9C84B2", "#C5ACDF", "#4E3E60", "#382E43", "#453552", "#C0D2A3", "#E6BA91", "#D1B7EB", "#B9AAC8", "#C5ACDF", "#231F29", "#E6BA91", "#AAD0B9", "#3D3349"),
-            (ReaderThemeKind.MistPurple, false) => Palette(kind, false, "#F1EFF4", "#E6E0EC", "#FBF9FD", "#352F40", "#685C75", "#8B7999", "#72558D", "#E5DBEE", "#EBE5F0", "#E3D9EB", "#416D59", "#8D5729", "#72558D", "#685C75", "#72558D", "#FFFFFF", "#825023", "#36624E", "#F1ECF5"),
-            (ReaderThemeKind.InkBlue, true) => Palette(kind, true, "#141E30", "#1D2A41", "#1A263B", "#E0E8F5", "#A6B6D0", "#7892B5", "#A6C2F1", "#344D73", "#263650", "#304563", "#A3CCB2", "#E2BB87", "#A6C2F1", "#A6B6D0", "#A6C2F1", "#141E30", "#E2BB87", "#A3CCB2", "#2B3C58"),
-            (ReaderThemeKind.InkBlue, false) => Palette(kind, false, "#EEF2F7", "#E0E7F0", "#F8FAFE", "#25334B", "#52627B", "#74859E", "#375D9B", "#D9E4F5", "#E6ECF5", "#D4DFEE", "#356B54", "#875825", "#375D9B", "#52627B", "#375D9B", "#FFFFFF", "#875825", "#356B54", "#EDF2FA"),
-            (ReaderThemeKind.Paper, true) => Palette(kind, true, "#202321", "#2B302D", "#272C29", "#E7ECE8", "#B3BEB6", "#899F91", "#AEC7B7", "#3E5045", "#343C37", "#3E4B42", "#B3D3BF", "#DDC198", "#C6BDD9", "#B3BEB6", "#AEC7B7", "#202321", "#DDC198", "#B3D3BF", "#39433D"),
-            _ => Palette(kind, false, "#F2F3F2", "#E6E9E7", "#FCFDFC", "#2E3532", "#59655F", "#77877C", "#4D6659", "#DFE7E1", "#EBEFEC", "#DCE3DE", "#3A6B57", "#865B30", "#635B86", "#59655F", "#4D6659", "#FFFFFF", "#865B30", "#3A6B57", "#F2F5F2")
+            ReaderThemeKind.WarmPaper or ReaderThemeKind.MistPurple => ReaderThemeKind.Coffee,
+            ReaderThemeKind.SeaSalt or ReaderThemeKind.InkBlue => ReaderThemeKind.Paper,
+            _ => kind
+        };
+        return (migrated, dark) switch
+        {
+            (ReaderThemeKind.Coffee, true) => Palette(kind, true, "#22201E", "#2A2724", "#2F2C28", "#E6DFD3", "#A49B8F", "#443F39", "#D68C60", "#524438", "#292623", "#36322E", "#A9C88E", "#E4AF78", "#9BC0E3", "#A09689", "#E4A884", "#1F1C19", "#E4AF78", "#8EC8A6", "#2D2A27"),
+            (ReaderThemeKind.Coffee, false) => Palette(kind, false, "#F2EDE3", "#EAE4D7", "#FAF7F0", "#2E2925", "#665E55", "#D2CBBD", "#A3522D", "#EAE0CE", "#EDE6DA", "#E2DACB", "#3E6B47", "#8F4E1F", "#385E8A", "#766D63", "#964926", "#FFFFFF", "#8F4E1F", "#2E6A4F", "#EFE9DE"),
+            (ReaderThemeKind.Celadon, true) => Palette(kind, true, "#1E2320", "#252C28", "#2B332E", "#DDE5DF", "#98A89D", "#3D4841", "#76B597", "#394E43", "#242B27", "#313B35", "#9FD0A2", "#DFB882", "#96BCE0", "#94A599", "#8DC6AA", "#1A201D", "#DFB882", "#84C4A4", "#28302B"),
+            (ReaderThemeKind.Celadon, false) => Palette(kind, false, "#ECF1EC", "#E4EBE4", "#F5F8F4", "#243028", "#57675C", "#C8D3C8", "#2E6D53", "#D8E7DC", "#E7EEE7", "#DAE4DA", "#356B45", "#8D5624", "#345E85", "#637468", "#286149", "#FFFFFF", "#8D5624", "#2E6D53", "#EAF0EA"),
+            (ReaderThemeKind.Paper, true) => Palette(kind, true, "#1B1C1E", "#222427", "#26282B", "#E2E4E8", "#9499A3", "#36393E", "#7BA4D9", "#324359", "#212326", "#2E3136", "#9AC79E", "#E0B680", "#8CB3E4", "#90959E", "#8CB3E4", "#181A1D", "#E0B680", "#83C2A3", "#242629"),
+            (ReaderThemeKind.Paper, false) => Palette(kind, false, "#F4F4F5", "#ECECEE", "#FFFFFF", "#222428", "#61656D", "#D1D1D5", "#2E5C9A", "#E3ECF7", "#EFEFF1", "#E4E4E7", "#2E6E52", "#9A521E", "#2E5C9A", "#6B7078", "#28528A", "#FFFFFF", "#9A521E", "#266B4F", "#F0F0F2"),
+            _ => Build(ReaderThemeKind.Classic, dark)
         };
     }
 
     public static IReadOnlyList<ThemeOption> Options { get; } =
     [ new("classic", ReaderThemeKind.Classic, "经典", "中性深灰"),
-      new("coffee", ReaderThemeKind.Coffee, "燕麦暖纸", "燕麦纸底 · 铜棕"),
-      new("celadon", ReaderThemeKind.Celadon, "松烟青瓷", "灰玉纸面 · 松烟绿"),
-      new("seaSalt", ReaderThemeKind.SeaSalt, "雾港海盐", "冷雾灰蓝 · 钢蓝"),
-      new("mistPurple", ReaderThemeKind.MistPurple, "暮藤烟紫", "灰紫纸面 · 藤紫"),
-      new("inkBlue", ReaderThemeKind.InkBlue, "深海微光", "靛蓝墨色 · 冰蓝"),
-      new("paper", ReaderThemeKind.Paper, "月白极简", "中性纸白 · 灰绿") ];
+      new("coffee", ReaderThemeKind.Coffee, "暖纸书页", "温润米纸 · 低蓝光"),
+      new("celadon", ReaderThemeKind.Celadon, "竹影柔绿", "微绿纸面 · 舒缓护眼"),
+      new("paper", ReaderThemeKind.Paper, "素墨极简", "纯净纸白 · 印刷质感") ];
 
     public static IReadOnlyList<string> Swatches(ReaderThemeKind theme, bool dark)
     {
@@ -114,6 +122,7 @@ public static class ReaderTheme
     {
         ArgumentNullException.ThrowIfNull(resources);
         var palette = Build(theme, dark);
+        resources["ReaderIsDark"] = dark;
         var values = new Dictionary<string, string>
         {
             ["WindowBrush"] = palette.Window, ["PanelBrush"] = palette.Panel, ["MainBrush"] = palette.Main,
@@ -146,12 +155,12 @@ public static class ReaderTheme
     public static ReaderThemeKind Parse(string? value, bool darkFallback = true) => value?.Trim().ToLowerInvariant() switch
     {
         "classic" or "经典" or "dark" or "light" => ReaderThemeKind.Classic,
-        "coffee" or "燕麦暖纸" or "咖色暖读" or "warmpaper" or "warm-paper" or "暖纸" => ReaderThemeKind.Coffee,
-        "celadon" or "松烟青瓷" or "青瓷古色" => ReaderThemeKind.Celadon,
-        "seasalt" or "sea-salt" or "雾港海盐" or "海盐蓝" => ReaderThemeKind.SeaSalt,
-        "mistpurple" or "mist-purple" or "暮藤烟紫" or "烟雨紫" => ReaderThemeKind.MistPurple,
-        "inkblue" or "ink-blue" or "深海微光" or "墨蓝深色" => ReaderThemeKind.InkBlue,
-        "paper" or "月白极简" or "纸白极简" => ReaderThemeKind.Paper,
+        "coffee" or "暖纸书页" or "燕麦暖纸" or "咖色暖读" or "warmpaper" or "warm-paper" or "暖纸" => ReaderThemeKind.Coffee,
+        "celadon" or "竹影柔绿" or "松烟青瓷" or "青瓷古色" => ReaderThemeKind.Celadon,
+        "seasalt" or "sea-salt" or "雾港海盐" or "海盐蓝" => ReaderThemeKind.Paper,
+        "mistpurple" or "mist-purple" or "暮藤烟紫" or "烟雨紫" => ReaderThemeKind.Coffee,
+        "inkblue" or "ink-blue" or "深海微光" or "墨蓝深色" => ReaderThemeKind.Paper,
+        "paper" or "素墨极简" or "月白极简" or "纸白极简" => ReaderThemeKind.Paper,
         _ => ReaderThemeKind.Classic
     };
 

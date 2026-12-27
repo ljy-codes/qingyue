@@ -42,6 +42,7 @@ internal static class ShellLayoutChecks
             await Idle(window);
             var current = window.CurrentTab!;
             check(current.File.Path == markdownPath && current.IsReading, "布局验收使用真实磁盘 Markdown 阅读视图");
+            await CheckQuickOpenAndAnnotations(window, fixture, artifacts, check);
             current.Preview.ScrollToVerticalOffset(current.Preview.ExtentHeight * .45);
             await Idle(window);
             var choices = History(window).Items.ToDictionary(item => item.Path, item => item.LastOpenedAt);
@@ -94,7 +95,8 @@ internal static class ShellLayoutChecks
                 var scope = Named<ComboBox>(window, "LibraryScope");
                 var type = Named<ComboBox>(window, "LibraryTypeFilter");
                 var list = Named<ListBox>(window, "LibraryFilesList");
-                scope.SelectedIndex = 0; type.SelectedIndex = 0; query.Text = "";
+                check(scope.Items.Cast<string>().SequenceEqual(["全部", "最近打开", "已固定", "工作区"]), "文件库提供四个范围");
+                scope.SelectedIndex = 1; type.SelectedIndex = 0; query.Text = "";
                 await Idle(window);
                 check(list.Items.Count == 3 && Inside(window, query) && Inside(window, scope) && Inside(window, type),
                     $"{width}×{height}DIP 最近文件列表和三个筛选入口完整显示");
@@ -115,7 +117,7 @@ internal static class ShellLayoutChecks
                     "零匹配保留搜索条件并呈现明确状态");
                 query.Text = "";
                 History(window).SetPinned(plainPath, true);
-                scope.SelectedIndex = 1; await Idle(window);
+                scope.SelectedIndex = 2; await Idle(window);
                 check(list.Items.Count == 1 && History(window).ResumeItems.First().Path == markdownPath,
                     "固定筛选独立于最后阅读顺序");
                 scope.SelectedIndex = 0; await Idle(window);
@@ -182,6 +184,65 @@ internal static class ShellLayoutChecks
         finally { window.CloseForShutdown(); }
     }
 
+    private static async Task CheckQuickOpenAndAnnotations(MainWindow window, string fixture, string artifacts, Action<bool, string> check)
+    {
+        var settings = Settings(window);
+        var current = window.CurrentTab!;
+        var root = Path.Combine(fixture, "工作区");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "Café-未打开.log"), "仅用于快速打开测试");
+        settings.WorkspaceRoot = root;
+        Exception? failure = null;
+        var interaction = window.Dispatcher.InvokeAsync(async () =>
+        {
+            var dialog = window.OwnedWindows.Cast<Window>().Single(item => item.Title == "快速打开");
+            try
+            {
+                var query = Named<TextBox>(dialog, "QuickQuery");
+                var results = Named<ListBox>(dialog, "QuickResults");
+                query.Text = "ＣＡＦＥ 未打开";
+                for (int i = 0; i < 50 && results.Items.Count == 0; i++) await Task.Delay(40);
+                check(results.Items.Count == 1, "快速打开按全半角、重音和多个关键词匹配工作区未打开文件");
+                query.Text = "＞主题";
+                check(results.Items.Count == 4, "命令面板只列四套主题切换命令");
+                query.Text = "";
+                await Idle(dialog);
+                Program.SaveScreenshot(dialog, Path.Combine(artifacts, "quick-open-workspace.png"));
+                query.Text = "＃第 50 节";
+                check(results.Items.Count == 1, "章节面板只列当前文档的匹配标题");
+                Click(dialog, "QuickConfirm");
+            }
+            catch (Exception ex) { failure = ex; dialog.Close(); }
+        }, DispatcherPriority.ApplicationIdle);
+        Click(window, "ShellQuickButton");
+        await interaction.Task.Unwrap();
+        settings.WorkspaceRoot = null;
+        if (failure is not null) throw new InvalidOperationException("快速打开实机交互失败", failure);
+        await Idle(window);
+        int start = current.Reading!.VisibleText.IndexOf("第 50 节", StringComparison.Ordinal);
+        check(current.Rendered!.OffsetAt(current.Preview.Selection.Start) == start, "快速打开按章节锚点跳转");
+        var store = (AnnotationStore)typeof(MainWindow).GetField("annotations", Private)!.GetValue(window)!;
+        var entry = store.Add(current.File, AnnotationSelection.FromReading(current.File.Id, current.File.Path, current.Reading, start, 6));
+        store.Update(entry.Id, "重点回顾", ["章节"], AnnotationColor.Blue);
+        window.ShowAnnotations();
+        window.RefreshAnnotations();
+        var filter = Named<ComboBox>(window, "AnnotationColorFilter");
+        var search = Named<TextBox>(window, "AnnotationQuery");
+        var list = Named<ListBox>(window, "AnnotationList");
+        search.Text = "#章节";
+        filter.SelectedIndex = 1;
+        check(list.Items.Count == 0, "颜色筛选排除不匹配批注");
+        filter.SelectedIndex = 2;
+        check(list.Items.Count == 1, "按标签与颜色同时匹配批注");
+        await Idle(window);
+        Program.SaveScreenshot(window, Path.Combine(artifacts, "annotation-filter.png"));
+        search.Clear(); filter.SelectedIndex = 0;
+        store.Remove(entry.Id);
+        window.RefreshAnnotations();
+        Named<TabControl>(window, "SidebarTabs").SelectedItem = window.FindName("OutlineTab");
+        await Idle(window);
+    }
+
     private static async Task CheckDualCollapseAndPlainHeadings(MainWindow window, string fixture, string artifacts, Action<bool, string> check)
     {
         window.Width = 1180; window.Height = 760;
@@ -216,17 +277,20 @@ internal static class ShellLayoutChecks
         // Verify Enter continuation & Tab indent in TXT editor (previously dead code).
         var liveTab = window.NewDocument();
         liveTab.Kind = TextKind.Plain;
+        var outlineSettings = Settings(window);
+        outlineSettings.OutlineWritingMode = true;
         liveTab.Editor.Text = "1  起始章节";
         liveTab.Editor.CaretIndex = liveTab.Editor.Text.Length;
         var enterArgs = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window), 0, Key.Enter)
         { RoutedEvent = UIElement.PreviewKeyDownEvent };
         liveTab.Editor.RaiseEvent(enterArgs);
-        check(enterArgs.Handled && liveTab.Editor.Text == "1  起始章节\n2  ", "TXT 一级数字标题按回车自动续号为 2");
+        check(enterArgs.Handled && liveTab.Editor.Text == "1  起始章节\n2  ", "TXT 大纲写作模式一级数字标题按回车自动续号为 2");
         var tabArgs = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window), 0, Key.Tab)
         { RoutedEvent = UIElement.PreviewKeyDownEvent };
         liveTab.Editor.RaiseEvent(tabArgs);
         check(tabArgs.Handled && liveTab.Editor.Text == "1  起始章节\n  1.1  ", "TXT 续号行按 Tab 自动降级为 1.1");
 
+        outlineSettings.OutlineWritingMode = false;
         // Switch back to txtPath and verify outline + reading visual hierarchy.
         window.SelectTab(tab);
         window.ToggleReading();
@@ -337,7 +401,7 @@ internal static class ShellLayoutChecks
                 History(window).ResumeItems.First().Path == paths[^1],
                 "浏览和恢复列表视图不把仅选中的行误记为最后阅读");
             History(window).SetPinned(paths[4], true);
-            Named<ComboBox>(window, "LibraryScope").SelectedIndex = 1; await Idle(window);
+            Named<ComboBox>(window, "LibraryScope").SelectedIndex = 2; await Idle(window);
             check(list.Items.Count == 1 && ItemPath(list.Items[0]) == paths[4],
                 "切换已固定范围从当前记录取值，列表不会保留过期固定状态");
             Program.SaveScreenshot(window, Path.Combine(artifacts, "library-restored-and-pinned.png"));

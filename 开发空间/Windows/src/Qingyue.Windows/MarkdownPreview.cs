@@ -225,6 +225,7 @@ public sealed class MarkdownPreview : RichTextBox
         var svgBudget = new SvgDiagram.Budget();
         var lists = new List<DocumentList>();
         int displayStart = 0;
+        int highlightBudget = 8_000;
         for (int i = 0; i < model.Blocks.Count; i++)
         {
             token.ThrowIfCancellationRequested();
@@ -317,16 +318,36 @@ public sealed class MarkdownPreview : RichTextBox
             {
                 if (diagramBudget.TakeBlock(block))
                 {
-                    container.InsertBefore(paragraph, new BlockUIContainer(
-                        MermaidBlock.Create(block, FontSize, sourceBelow: includeDiagramSource, budget: diagramBudget))
+                    var diagram = MermaidBlock.Create(block, FontSize, sourceBelow: includeDiagramSource, budget: diagramBudget);
+                    container.InsertBefore(paragraph, new BlockUIContainer(diagram)
                     {
                         Tag = block,
                         Margin = new Thickness(0, 8, 0, 18)
                     });
-                    if (!includeDiagramSource) container.Remove(paragraph);
+                    if (!includeDiagramSource || diagram.Tag is true) container.Remove(paragraph);
                 }
                 else if (diagramBudget.LimitNotice() is { } notice)
                     container.InsertBefore(paragraph, notice);
+            }
+            else if (block.Kind == ReadingBlockKind.Code && block.CodeLanguage is not null && highlightBudget > 0)
+            {
+                var tokens = CodeSyntax.Tokens(block.Text, CodeSyntax.Language(block.CodeLanguage))
+                    .Take(highlightBudget + 1).ToArray();
+                if (tokens.Length > 0 && tokens.Length <= highlightBudget)
+                {
+                    highlightBudget -= tokens.Length;
+                    paragraph.Inlines.Clear();
+                    int start = 0;
+                    foreach (var color in tokens)
+                    {
+                        if (color.Start > start) paragraph.Inlines.Add(new Run(block.Text[start..color.Start]));
+                        var run = new Run(block.Text.Substring(color.Start, color.Length));
+                        run.SetResourceReference(Run.ForegroundProperty, color.ResourceKey);
+                        paragraph.Inlines.Add(run);
+                        start = color.Start + color.Length;
+                    }
+                    if (start < block.Text.Length) paragraph.Inlines.Add(new Run(block.Text[start..]));
+                }
             }
             else if (block.Kind == ReadingBlockKind.Table)
             {
@@ -380,6 +401,14 @@ public sealed class MarkdownPreview : RichTextBox
                     else paragraph.Inlines.Add(prefix);
                 }
                 paragraph.Margin = new Thickness(0, 0, 0, 5);
+                // WPF already hangs native bullets and decimal markers. Task boxes
+                // and literal zero-based numbers live inside the paragraph.
+                if (literalPrefix is not null || block.Text.StartsWith("☐ ") || block.Text.StartsWith("☑ "))
+                {
+                    double inset = FontSize * (literalPrefix is null ? 1.45 : Math.Max(1.5, literalPrefix.Length * .6));
+                    paragraph.Margin = new Thickness(inset, 0, 0, 5);
+                    paragraph.TextIndent = -inset;
+                }
             }
             yield return i;
         }

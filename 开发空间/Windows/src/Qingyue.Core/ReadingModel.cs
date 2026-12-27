@@ -11,6 +11,7 @@ public sealed class ReadingModel
     private readonly string source;
     private readonly bool identity;
     public string VisibleText { get; }
+    public IReadOnlyList<string[]>? DelimitedRows { get; private init; }
     public IReadOnlyList<ReadingBlock> Blocks { get; }
     public IReadOnlyList<ReadingHeading> Headings { get; }
     public IReadOnlyDictionary<string, string> ReferenceDefinitions { get; }
@@ -37,9 +38,78 @@ public sealed class ReadingModel
         ArgumentNullException.ThrowIfNull(text);
         if (!PreviewLimits.CanRender(text, kind))
             return Raw(text, []);
+        if (kind == TextKind.Csv) return Delimited(text);
         if (kind != TextKind.Markdown)
             return Raw(text, ExtractHeadings(text, kind));
         return Markdown(text);
+    }
+
+    private static ReadingModel Delimited(string text)
+    {
+        // Ignore embedded delimiters and line endings in quoted fields.
+        int tabs = 0, commas = 0, lines = 0;
+        bool quoted = false;
+        for (int i = 0; i < text.Length && lines < 10; i++)
+        {
+            char c = text[i];
+            if (c == '"') quoted = !quoted;
+            if (quoted) continue;
+            if (c == '\t') tabs++;
+            if (c == ',') commas++;
+            if (c == '\n') lines++;
+        }
+        char separator = tabs > commas ? '\t' : ',';
+        var rows = new List<(string[] Cells, int Start, int End)>();
+        var field = new StringBuilder();
+        var cells = new List<string>();
+        quoted = false;
+        int start = 0;
+        for (int i = 0; i <= text.Length && rows.Count < 520 && start < text.Length; i++)
+        {
+            char c = i == text.Length ? '\n' : text[i];
+            if (c == '"' && (quoted || field.Length == 0))
+            {
+                if (quoted && i + 1 < text.Length && text[i + 1] == '"') { field.Append('"'); i++; }
+                else quoted = !quoted;
+                continue;
+            }
+            if (quoted || c != separator && c is not ('\r' or '\n')) { field.Append(c); continue; }
+            cells.Add(field.ToString());
+            field.Clear();
+            if (c == separator) continue;
+            if (c == '\r' && i + 1 < text.Length && text[i + 1] == '\n') i++;
+            int end = Math.Min(i + 1, text.Length);
+            rows.Add((cells.ToArray(), start, end));
+            cells.Clear();
+            start = end;
+        }
+        if (quoted || rows.Count == 0) return Raw(text, []);
+        int columns = Math.Min(32, rows.Take(20).Max(row => row.Cells.Length));
+        var preview = new List<string[]>();
+        var blocks = new List<ReadingBlock>();
+        var headings = new List<ReadingHeading>();
+        int display = 0, consumed = 0;
+        foreach (var row in rows.Take(1024 / columns))
+        {
+            var values = new string[columns];
+            for (int column = 0; column < columns; column++)
+            {
+                string value = column == columns - 1 && row.Cells.Length > columns
+                    ? string.Join(" | ", row.Cells.Skip(column))
+                    : row.Cells.ElementAtOrDefault(column) ?? "";
+                values[column] = value.ReplaceLineEndings("\u2028");
+                if (preview.Count == 0 && value.Length > 0)
+                    headings.Add(new($"列 {column + 1}：{value}", row.Start, display));
+            }
+            preview.Add(values);
+            string body = string.Join("\t", values);
+            blocks.Add(new(ReadingBlockKind.Table, body, row.Start, row.End - row.Start, display));
+            display += body.Length + 1;
+            consumed = row.End;
+        }
+        if (consumed < text.Length)
+            blocks.Add(new(ReadingBlockKind.Paragraph, text[consumed..], consumed, text.Length - consumed, display));
+        return new(text, false, blocks, headings) { DelimitedRows = preview.AsReadOnly() };
     }
 
     private static ReadingModel Raw(string text, List<ReadingHeading> headings) =>
@@ -120,7 +190,7 @@ public sealed class ReadingModel
     private static readonly Regex Atx = Pattern(@"^ {0,3}(#{1,6})(?:[ \t]+|$)(.*)$");
     private static readonly Regex Fence = Pattern(@"^ {0,3}(`{3,}|~{3,})(.*)$");
     private static readonly Regex List = Pattern(@"^(?<indent>[ \t]*)(?:[-+*]|[0-9]{1,9}[.)])[ \t]+(?<body>.*)$");
-    private static readonly Regex Quote = Pattern(@"^ {0,3}>[ \t]?(.*)$");
+    private static readonly Regex Quote = Pattern(@"^ {0,3}((?:>[ \t]?)+)(.*)$");
     private static readonly Regex Task = Pattern(@"^\[([ xX])\][ \t]+(.*)$");
     private static readonly Regex TableSeparator = Pattern(@"^:?-+:?$");
     private static readonly Regex Chapter = Pattern(@"^(?:第[零〇一二三四五六七八九十百千万两0-9０-９]+[章节卷部篇回](?:.*)|[序终尾]章(?:.*)|Chapter[ \t]+[0-9]+(?:.*))$");
@@ -276,15 +346,16 @@ public sealed class ReadingModel
             var quote = Quote.Match(contentLine);
             if (quote.Success)
             {
+                int depth = quote.Groups[1].Value.Count(c => c == '>');
                 var content = new List<string>();
                 do
                 {
-                    content.Add(Inline(quote.Groups[1].Value, references));
+                    content.Add(Inline(quote.Groups[2].Value, references));
                     i++;
                     quote = i < lines.Count && Indentation(lines[i].Text) >= contentIndent
                         ? Quote.Match(StripIndent(lines[i].Text, contentIndent)) : Match.Empty;
-                } while (quote.Success);
-                Add(ReadingBlockKind.Quote, string.Join("\n", content), first, i - 1,
+                } while (quote.Success && quote.Groups[1].Value.Count(c => c == '>') == depth);
+                Add(ReadingBlockKind.Quote, string.Join("\n", content), first, i - 1, Math.Min(6, depth),
                     listContinuation: owner >= 0, listContainerLevel: owner);
                 continue;
             }

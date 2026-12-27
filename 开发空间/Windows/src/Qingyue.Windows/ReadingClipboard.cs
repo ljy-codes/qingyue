@@ -720,7 +720,11 @@ public static class ReadingClipboard
                     }
                     return result.HasElements ? result : null;
                 case BlockUIContainer ui when SelectedBlock(ui):
-                    return new XElement("p", ImageContent(ui.Child, depth + 1, ui.Tag as ReadingBlock));
+                    var visual = new XElement("p", ImageContent(ui.Child, depth + 1, ui.Tag as ReadingBlock));
+                    if (ui.Tag is ReadingBlock code && MermaidBlock.IsMermaid(code) &&
+                        !ReferenceEquals(ui.NextBlock?.Tag, code))
+                        return new XElement("div", visual, new XElement("pre", new XElement("code", code.Text)));
+                    return visual;
                 default:
                     return null;
             }

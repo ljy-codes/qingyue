@@ -165,6 +165,7 @@ internal static partial class Program
                     Equal(recovered.SelectTextAt(point, 2), false);
                 });
                 host.Close();
+                await RunTextEditingChecks(window);
                 await RunMarkdownWpfTests(window);
                 await RunMarkdownProductivityChecks(window, root);
             }
@@ -187,6 +188,129 @@ internal static partial class Program
         // Include the debounce timer and the worker's return to the dispatcher.
         await Task.Delay(350);
         await tab.Editor.Dispatcher.InvokeAsync(() => tab.Editor.UpdateLayout(), DispatcherPriority.ApplicationIdle);
+    }
+
+    private static async Task RunTextEditingChecks(MainWindow window)
+    {
+        void Action(string name) => typeof(MainWindow).GetMethod("ExecuteAction", BindingFlags.NonPublic |
+            BindingFlags.Instance)!.Invoke(window, [name]);
+        const string source = "外部 foo\n重复词 😀👨‍👩‍👧‍👦 foo\n重复词 foo\n末尾 foo";
+        var tab = window.NewDocument(source);
+        tab.AutomaticKind = false;
+        tab.Kind = TextKind.Plain;
+        await Idle(window);
+        int start = source.IndexOf('重'), end = source.LastIndexOf('\n');
+        tab.Editor.Select(start, end - start);
+        window.ToggleReading();
+        await Idle(window);
+        Test("TXT 阅读与编辑双向保留中文、重复词和 Emoji 跨行选区", () =>
+        {
+            Equal(tab.Rendered!.OffsetAt(tab.Preview.Selection.Start), start);
+            Equal(tab.Rendered.OffsetAt(tab.Preview.Selection.End), end);
+            Equal(((MenuItem)tab.Preview.ContextMenu!.Items[0]).Header, "编辑所选");
+        });
+        window.ToggleReading();
+        await Idle(window);
+        Test("TXT 阅读返回编辑后选区两端准确", () =>
+            Equal(tab.Editor.SelectedText.ReplaceLineEndings("\n"), source[start..end]));
+        Action("replace");
+        var query = (TextBox)window.FindName("SearchQuery");
+        var replace = (Button)window.FindName("ReplaceAllButton");
+        Test("多行选区自动锁定范围，查找框不自动填入多行", () =>
+        {
+            Equal(((CheckBox)window.FindName("ScopeOption")).IsChecked, true);
+            Equal(query.Text.Contains('\n'), false);
+        });
+        query.Text = "foo";
+        ((TextBox)window.FindName("ReplacementText")).Text = "BAR!";
+        for (int i = 0; i < 30 && !replace.IsEnabled; i++) await Task.Delay(50);
+        Test("选区内替换动态计数、跳转后仍限制范围、一次撤销", () =>
+        {
+            Equal(replace.Content, "替换选区内 2 处");
+            Action("next");
+            Action("replaceAll");
+            Equal(tab.File.Text, source[..start] + source[start..end].Replace("foo", "BAR!") + source[end..]);
+            tab.Editor.Undo();
+            Equal(tab.File.Text, source);
+        });
+        tab.Editor.Select(start - 1, 3);
+        tab.Editor.SelectedText = "!";
+        await Task.Delay(250);
+        Test("跨范围编辑后禁止替换且不回退全文", () =>
+        {
+            Equal(replace.IsEnabled, false);
+            string current = tab.File.Text;
+            Action("replaceAll");
+            Equal(tab.File.Text, current);
+        });
+        Action("hideFind");
+        Test("TXT 合并选区断行先预览，取消保留选区，应用可一次撤销", () =>
+        {
+            var settings = (ReaderSettings)typeof(MainWindow).GetField("settings",
+                BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
+            bool join = settings.FormattingJoinWrappedLines;
+            try
+            {
+                settings.FormattingJoinWrappedLines = true;
+                const string wrapped = "一行中文\n二行。";
+                const string original = "\n" + wrapped + "\n保留";
+                tab.Editor.Text = original;
+                tab.Editor.Select(1, wrapped.Length);
+                foreach (bool apply in new[] { false, true })
+                {
+                    bool shown = false;
+                    window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+                    {
+                        var dialog = window.OwnedWindows.OfType<Window>().FirstOrDefault(w => w.Title == "预览更改");
+                        shown = dialog != null;
+                        if (dialog != null) dialog.DialogResult = apply;
+                    }));
+                    Action("formatSelection");
+                    Equal(shown, true);
+                    Equal(tab.File.Text, apply ? "\n一行中文二行。\n保留" : original);
+                    if (!apply) Equal(tab.Editor.SelectedText.ReplaceLineEndings("\n"), wrapped);
+                }
+                tab.Editor.Undo();
+                Equal(tab.File.Text, original);
+            }
+            finally { settings.FormattingJoinWrappedLines = join; }
+        });
+        tab.Editor.Text = "A 空格\t制表\n　全角缩进\n末行无换行";
+        tab.Editor.Select(0, 1);
+        Test("逻辑行移动和撤销保持原文", () =>
+        {
+            string current = tab.File.Text;
+            Action("MoveDown");
+            Equal(tab.File.Text, "　全角缩进\nA 空格\t制表\n末行无换行");
+            Equal(tab.Editor.SelectedText, "A");
+            tab.Editor.Undo();
+            Equal(tab.File.Text, current);
+        });
+        var menu = (MenuItem)window.FindName("WhitespaceMenu");
+        menu.IsChecked = true;
+        Action("whitespace");
+        await Idle(window);
+        Test("显示空白符只绘制覆盖层，不写入文本", () =>
+        {
+            var overlay = tab.EditorSurface.Children.OfType<EditingOverlay>().Single();
+            Equal(overlay.Whitespace, true);
+            Equal(VisualTreeHelper.GetDrawing(overlay) != null, true);
+            Equal(tab.File.Text, "A 空格\t制表\n　全角缩进\n末行无换行");
+        });
+        menu.IsChecked = false;
+        Action("whitespace");
+        tab.Kind = TextKind.Markdown;
+        tab.Editor.Text = "开头\n{\"a\":1}\n结尾";
+        tab.Editor.Select(3, 7);
+        Test("Markdown 选区 JSON 格式化与撤销保留外围文字", () =>
+        {
+            string before = tab.File.Text;
+            Action("formatSelection");
+            Equal(tab.File.Text.StartsWith("开头\n{\n"), true);
+            Equal(tab.File.Text.EndsWith("}\n结尾"), true);
+            tab.Editor.Undo();
+            Equal(tab.File.Text, before);
+        });
     }
 
     private static async Task RunMarkdownWpfTests(MainWindow window)

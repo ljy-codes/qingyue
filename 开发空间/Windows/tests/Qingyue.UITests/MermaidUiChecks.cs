@@ -9,7 +9,7 @@ internal static class MermaidUiChecks
 {
     public static async Task Run(MainWindow window, Action<bool, string> check)
     {
-        const string source = """
+        string source = """
             # 离线时序图
 
             ```mermaid
@@ -30,7 +30,7 @@ internal static class MermaidUiChecks
             ```
 
             ## 原文仍可编辑
-            """;
+            """.ReplaceLineEndings("\n");
         var previous = window.CurrentTab!;
         var tab = window.NewDocument();
         tab.Editor.Text = source;

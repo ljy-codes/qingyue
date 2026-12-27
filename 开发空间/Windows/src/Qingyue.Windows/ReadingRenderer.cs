@@ -32,6 +32,11 @@ public sealed partial class RenderedReading
         Document.FontSize = normalized.FontSize;
         Document.LineHeight = normalized.FontSize * normalized.LineHeight;
         Document.SetResourceReference(FlowDocument.ForegroundProperty, "TextBrush");
+        if (model.DelimitedRows is { } rows)
+        {
+            RenderDelimited(model, rows);
+            return;
+        }
         var diagramBudget = new MermaidBlock.Budget();
         // Core intentionally exposes only visible image labels. The host can supply the
         // original Markdown without changing the model or its selectable mapping Runs.
@@ -87,6 +92,59 @@ public sealed partial class RenderedReading
         }
     }
 
+    private static readonly System.Text.RegularExpressions.Regex NumericCell = new(
+        @"^[-+$¥€£]?[0-9,]+(?:\.[0-9]+)?%?$", System.Text.RegularExpressions.RegexOptions.NonBacktracking);
+
+    private void RenderDelimited(ReadingModel model, IReadOnlyList<string[]> rows)
+    {
+        var table = new Table { CellSpacing = 0, FontSize = Document.FontSize * .9 };
+        var group = new TableRowGroup();
+        table.RowGroups.Add(group);
+        var columns = Enumerable.Range(0, rows[0].Length).Select(index =>
+        {
+            var values = rows.Skip(1).Select(row => row[index]).Where(s => s.Length > 0).ToArray();
+            return (Numeric: values.Length > 0 && values.All(NumericCell.IsMatch),
+                Width: Math.Sqrt(Math.Clamp(rows.Max(row => row[index].Length), 4, 100)));
+        }).ToArray();
+        double total = columns.Sum(c => c.Width);
+        foreach (var column in columns)
+            table.Columns.Add(new TableColumn { Width = new GridLength(100 * column.Width / total, GridUnitType.Star) });
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var row = new TableRow();
+            group.Rows.Add(row);
+            int offset = model.Blocks[i].DisplayStart;
+            for (int j = 0; j < columns.Length; j++)
+            {
+                var run = new Run(rows[i][j]);
+                runs.Add((offset, run));
+                offset += rows[i][j].Length + 1;
+                var paragraph = new Paragraph(run) { Margin = new Thickness(0) };
+                if (i == 0) paragraph.FontWeight = FontWeights.SemiBold;
+                else if (columns[j].Numeric)
+                {
+                    paragraph.TextAlignment = TextAlignment.Right;
+                    paragraph.FontFamily = new FontFamily("Cascadia Mono, Consolas, Microsoft YaHei UI");
+                    paragraph.SetResourceReference(Paragraph.ForegroundProperty, "SyntaxNumberBrush");
+                }
+                var cell = new TableCell(paragraph) { Padding = new Thickness(6), BorderThickness = new Thickness(.5) };
+                cell.SetResourceReference(TableCell.BorderBrushProperty, "BorderBrush");
+                if (i == 0 || i % 2 == 0) cell.SetResourceReference(TableCell.BackgroundProperty, i == 0 ? "PanelBrush" : "ReadingPanelBrush");
+                row.Cells.Add(cell);
+            }
+        }
+        ReaderTableWindow.Attach(table);
+        Document.Blocks.Add(table);
+        if (model.Blocks.Count > rows.Count)
+        {
+            var tail = model.Blocks[^1];
+            var run = new Run(tail.Text);
+            runs.Add((tail.DisplayStart, run));
+            Document.Blocks.Add(new Paragraph(new Run("〔CSV / TSV 超出表格预览上限，后续内容保留原文〕")));
+            Document.Blocks.Add(new Paragraph(run));
+        }
+    }
+
     // Style only: the single Run and its text must stay intact for PointerAt/OffsetAt.
     internal static void StyleBlock(Paragraph paragraph, ReadingBlock block, double fontSize) =>
         StyleBlock(paragraph, block, new ReadingPresentation(
@@ -121,8 +179,21 @@ public sealed partial class RenderedReading
                 paragraph.SetResourceReference(Paragraph.BackgroundProperty, "PanelBrush");
                 break;
             case ReadingBlockKind.Quote:
-                paragraph.BorderThickness = new Thickness(3, 0, 0, 0);
-                paragraph.SetResourceReference(Paragraph.BorderBrushProperty, "AccentTextBrush");
+                int depth = Math.Clamp(block.Level, 1, 6);
+                paragraph.BorderThickness = new Thickness(3 + (depth - 1) * 7, 0, 0, 0);
+                if (depth == 1) paragraph.SetResourceReference(Paragraph.BorderBrushProperty, "AccentTextBrush");
+                else
+                {
+                    var stripe = new GeometryDrawing(null, null, new RectangleGeometry(new Rect(0, 0, 3, 1)));
+                    System.Windows.Data.BindingOperations.SetBinding(stripe, GeometryDrawing.BrushProperty,
+                        new System.Windows.Data.Binding(nameof(Paragraph.Foreground)) { Source = paragraph });
+                    paragraph.BorderBrush = new DrawingBrush(stripe)
+                    {
+                        Viewport = new Rect(0, 0, 7, 1), ViewportUnits = BrushMappingMode.Absolute,
+                        Viewbox = new Rect(0, 0, 7, 1), ViewboxUnits = BrushMappingMode.Absolute,
+                        TileMode = TileMode.Tile
+                    };
+                }
                 paragraph.SetResourceReference(Paragraph.ForegroundProperty, "MutedBrush");
                 paragraph.SetResourceReference(Paragraph.BackgroundProperty, "PanelBrush");
                 paragraph.Padding = new Thickness(16, 8, 12, 8);

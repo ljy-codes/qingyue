@@ -5,6 +5,10 @@ namespace Qingyue.Core;
 
 public static class TextServices
 {
+    public static (string Text, bool Structural, string? Warning) AnalyzePlain(
+        string source, int start, int length, TextFormattingOptions options, bool selection, bool restart = false) =>
+        FormattingServices.AnalyzePlain(source, start, length, options, selection, restart);
+
     public static TextKind DetectKind(string? path, string text)
     {
         ArgumentNullException.ThrowIfNull(text);

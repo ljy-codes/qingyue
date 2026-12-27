@@ -124,6 +124,63 @@ internal static partial class Program
             long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
             if (allocated > 16_384) throw new Exception("未修改文本仍分配了diff数据：" + allocated);
         });
+        Test("只读日志支持完整 8 MiB 尾部查询，普通替换上限不变", () =>
+        {
+            string text = new string('a', DocumentFile.TailBytes - 3) + "END";
+            Equal(SearchEngine.FindReadOnlyTail(text, "END", new()).Single().Start, text.Length - 3);
+            try { SearchEngine.Find(text, "END", "x", new()); }
+            catch (ArgumentException) { return; }
+            throw new Exception("普通替换不应扩大范围");
+        });
+        Test("TXT 上下文续号、显式大纲和围栏保护", () =>
+        {
+            static string? Enter(string value, bool mode = false) =>
+                PlainHeading.Edit(value, value.Length, 0, MarkdownEditAction.Enter, outlineMode: mode)?.Text;
+            Equal(Enter("3  分钟后出发"), null);
+            Equal(Enter("1  项目目标", true), "1  项目目标\n2  ");
+            Equal(Enter("1  项目\n  1.1  进度\n  1.2  "), "");
+            Equal(Enter("1  项目\n  1.1  进度"), "  1.1  进度\n  1.2  ");
+            Equal(Enter("```\n1  代码一\n2  代码二"), null);
+            var large = string.Concat(Enumerable.Repeat("普通正文。\n", 90_000)) + "1  目标\n2  进度";
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            Equal(Enter(large), "2  进度\n3  ");
+            if (GC.GetAllocatedBytesForCurrentThread() - before > 65536) throw new Exception("续号扫描分配过大");
+        });
+        Test("TXT 选区保留词间空格、继承父级和跳号、显式重置、缺上文警告", () =>
+        {
+            var options = new TextFormattingOptions { Renumber = true, HeadingGap = false };
+            Equal(TextServices.AnalyzePlain("alpha beta", 0, 6, options, true).Text, "alpha ");
+            const string body = "3  进度\n9  风险\n12  总结";
+            int start = body.IndexOf('9');
+            Equal(TextServices.AnalyzePlain(body, start, body.Length - start, options, true).Text, "4  风险\n5  总结");
+            Equal(TextServices.AnalyzePlain(body, start, body.Length - start, options, true, true).Text, "1  风险\n2  总结");
+            const string child = "3  进度\n  3.6  风险\n  3.9  总结";
+            int sub = child.LastIndexOf("  3.", StringComparison.Ordinal);
+            Equal(TextServices.AnalyzePlain(child, sub, child.Length - sub, options, true).Text, "  3.7  总结");
+            var alone = TextServices.AnalyzePlain(body, 0, body.Length, options, true);
+            Equal(alone.Text, body);
+            Equal(alone.Warning != null, true);
+            const string wrapped = "一行中文\n二行。";
+            var join = TextServices.AnalyzePlain(wrapped, 0, wrapped.Length,
+                options with { JoinWrappedLines = true }, true);
+            Equal(join.Text, "一行中文二行。");
+            Equal(join.Structural, true);
+        });
+        Test("TXT 无末尾换行时移动、复制、删除逻辑行且选区跟随", () =>
+        {
+            const string text = "alpha\nbeta\ngamma";
+            string Apply(LineAction action)
+            {
+                var op = LogicalLines.Edit(text, text.IndexOf('g'), 3, action)!;
+                var output = text.Remove(op.Start, op.Length).Insert(op.Start, op.Text);
+                if (action != LineAction.Delete) Equal(output.Substring(op.SelectionStart, op.SelectionLength), "gam");
+                return output;
+            }
+            Equal(Apply(LineAction.MoveUp), "alpha\ngamma\nbeta");
+            Equal(Apply(LineAction.Duplicate), "alpha\nbeta\ngamma\ngamma");
+            Equal(Apply(LineAction.Delete), "alpha\nbeta");
+            Equal(LogicalLines.Edit(text, 0, 5, LineAction.MoveDown)!.Text, "beta\nalpha");
+        });
         RunMarkdownEditingTests();
         RunWpfTests();
         Console.WriteLine($"RESULT {passed} passed, {failed} failed");

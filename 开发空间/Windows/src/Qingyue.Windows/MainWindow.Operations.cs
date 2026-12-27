@@ -105,7 +105,7 @@ public partial class MainWindow
 
     private async Task ToggleReadingAsync()
     {
-        if (CurrentTab is not { } tab) return;
+        if (CurrentTab is not { } tab || tab.File.IsReadOnlyTail) return;
         if (loading?.Tab == tab)
         {
             CancelLoading();
@@ -116,8 +116,11 @@ public partial class MainWindow
         {
             int anchor = EditingViewportAnchor(tab);
             tab.ViewportAnchor = anchor;
-            tab.ViewportDelta = 0;
-            await EnterReadingAsync(tab, anchor);
+            double delta = EditingDelta(tab, anchor);
+            var selection = EditorSelection(tab);
+            if (!await EnterReadingAsync(tab, anchor)) return;
+            RestorePlainSelection(tab, selection);
+            tab.ViewportDelta = delta;
             RefreshCurrent();
             if (tab.IsReading) RestoreReadingViewport(tab, anchor, tab.ViewportDelta);
         }

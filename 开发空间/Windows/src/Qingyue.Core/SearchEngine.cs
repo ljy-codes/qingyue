@@ -16,6 +16,18 @@ public static class SearchEngine
     public static IReadOnlyList<SearchMatch> Find(string text, string query, string replacement, SearchOptions options)
     {
         ValidateText(text);
+        return FindCore(text, query, replacement, options);
+    }
+
+    public static IReadOnlyList<SearchMatch> FindReadOnlyTail(string text, string query, SearchOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (text.Length > DocumentFile.TailBytes) throw new ArgumentException("超过只读尾部查找范围。");
+        return FindCore(text, query, "", options);
+    }
+
+    private static IReadOnlyList<SearchMatch> FindCore(string text, string query, string replacement, SearchOptions options)
+    {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(replacement);
         ArgumentNullException.ThrowIfNull(options);

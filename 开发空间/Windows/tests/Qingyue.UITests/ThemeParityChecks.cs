@@ -45,6 +45,8 @@ internal static class ThemeParityChecks
         Window? appearance = null;
         try
         {
+            // Keep the hover target visible when Windows denies foreground activation.
+            home.Topmost = true;
             home.Show();
             await home.InitializeAsync();
             string fixture = System.IO.Path.Combine(root, "配色验收.md");

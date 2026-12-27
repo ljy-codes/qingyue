@@ -10,8 +10,15 @@ public sealed record SequenceParticipant(string Id, string Label, bool IsActor =
 public sealed record SequenceEvent(string From, string To, string Text, SequenceEventKind Kind,
     bool Dashed = false, string Arrow = ">>", string Placement = "over");
 
+public sealed record SequenceBoundary(string Kind, string Label, int EventIndex);
+public sealed record SequenceActivation(string Participant, int Start, int End, int Depth);
+
 public sealed record SequenceDiagram(IReadOnlyList<SequenceParticipant> Participants,
-    IReadOnlyList<SequenceEvent> Events, bool AutoNumber = false);
+    IReadOnlyList<SequenceEvent> Events, bool AutoNumber = false)
+{
+    public IReadOnlyList<SequenceBoundary> Boundaries { get; init; } = [];
+    public IReadOnlyList<SequenceActivation> Activations { get; init; } = [];
+}
 
 public static class MermaidSequence
 {
@@ -37,6 +44,11 @@ public static class MermaidSequence
         private readonly List<SequenceEvent> events = [];
         private readonly Dictionary<string, int> participantIndexes = new(StringComparer.Ordinal);
         private readonly HashSet<string> explicitParticipants = new(StringComparer.Ordinal);
+        private readonly List<SequenceBoundary> boundaries = [];
+        private readonly Stack<string> blocks = [];
+        private readonly List<SequenceActivation> activations = [];
+        private readonly Dictionary<string, Stack<int>> active = new(StringComparer.Ordinal);
+        private int groupCount;
         private int lineNumber;
         private bool autoNumber;
 
@@ -78,7 +90,13 @@ public static class MermaidSequence
             }
 
             if (!headerSeen || participants.Count == 0) return Fail("时序图为空，需要声明参与者或添加消息、Note。");
-            diagram = new(participants.AsReadOnly(), events.AsReadOnly(), autoNumber);
+            if (blocks.Count > 0) return Fail("alt / opt / loop 分组缺少闭合的 end。");
+            foreach (var (id, stack) in active)
+                while (stack.Count > 0) Deactivate(id);
+            diagram = new(participants.AsReadOnly(), events.AsReadOnly(), autoNumber)
+            {
+                Boundaries = boundaries.AsReadOnly(), Activations = activations.AsReadOnly()
+            };
             return true;
         }
 
@@ -97,9 +115,44 @@ public static class MermaidSequence
                 autoNumber = true;
                 return true;
             }
-            if (Is(keyword, "activate") || Is(keyword, "deactivate"))
-                return Fail("不支持 activate/deactivate 激活语法。");
-            return ParseMessage(line);
+            string kind = keyword.ToLowerInvariant();
+            switch (kind)
+            {
+                case "activate": return Participant(remaining) && Activate(remaining);
+                case "deactivate": return Deactivate(remaining);
+                case "alt": case "loop": case "opt":
+                    if (blocks.Count == 8 || ++groupCount > 40) return Fail("分组超过 8 层或 40 组。");
+                    blocks.Push(kind);
+                    break;
+                case "else":
+                    if (!blocks.TryPeek(out var top) || top != "alt") return Fail("else 必须在 alt 内。");
+                    break;
+                case "end":
+                    if (remaining.Length > 0 || !blocks.TryPop(out _)) return Fail("end 缺少匹配的分组。");
+                    break;
+                default: return ParseMessage(line);
+            }
+            if (remaining.Length > 0 && !Label(remaining, out remaining)) return false;
+            boundaries.Add(new(kind, remaining, events.Count));
+            return true;
+        }
+
+        private bool Activate(string id)
+        {
+            if (activations.Count >= MaximumEvents * 2) return Fail("激活区间数量超过上限。");
+            if (!active.TryGetValue(id, out var stack)) active[id] = stack = new();
+            activations.Add(new(id, events.Count, events.Count + 1, stack.Count));
+            stack.Push(activations.Count - 1);
+            return true;
+        }
+
+        private bool Deactivate(string id)
+        {
+            if (!active.TryGetValue(id, out var stack) || !stack.TryPop(out int index))
+                return Fail("参与者尚未激活，不能停用。");
+            var bar = activations[index];
+            activations[index] = bar with { End = Math.Max(bar.Start + 1, events.Count) };
+            return true;
         }
 
         private bool ParseParticipant(string remaining, bool actor)
@@ -131,13 +184,15 @@ public static class MermaidSequence
                     if (!endpoints.AsSpan(index).StartsWith(token, StringComparison.Ordinal)) continue;
                     string from = endpoints[..index].Trim();
                     string to = endpoints[(index + token.Length)..].Trim();
-                    if (to.StartsWith('+') || to.StartsWith('-'))
-                        return Fail("不支持箭头后的 +/- 激活或取消激活后缀。");
+                    char modifier = to.FirstOrDefault();
+                    if (modifier is '+' or '-') to = to[1..].TrimStart();
                     if (!Label(line[(colon + 1)..], out string text)) return false;
                     if (!Participant(from) || !Participant(to)) return false;
                     bool dashed = token.StartsWith("--", StringComparison.Ordinal);
                     string arrow = token[(dashed ? 2 : 1)..];
-                    return Add(new(from, to, text, SequenceEventKind.Message, dashed, arrow));
+                    if (modifier == '+' && !Activate(to)) return false;
+                    if (!Add(new(from, to, text, SequenceEventKind.Message, dashed, arrow))) return false;
+                    return modifier != '-' || Deactivate(active.GetValueOrDefault(from)?.Count > 0 ? from : to);
                 }
             }
             return Fail("不支持或无法识别此语法；消息箭头仅支持 ->、->>、-->、-->>、-x、--x、-) 和 --)。");

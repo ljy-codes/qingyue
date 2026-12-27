@@ -73,6 +73,11 @@ internal sealed class SearchHighlightAdorner : Adorner
         for (int offset = Math.Clamp(start, 0, editor.Text.Length); offset < end; offset++)
         {
             var rect = editor.GetRectFromCharacterIndex(offset, false);
+            if (!rect.IsEmpty && rect.Width == 0)
+            {
+                var trailing = editor.GetRectFromCharacterIndex(offset, true);
+                if (!trailing.IsEmpty && Math.Abs(trailing.Top - rect.Top) < 1) rect.Union(trailing);
+            }
             if (rect.IsEmpty || rect.Width <= 0 || rect.Height <= 0) continue;
             if (!current.IsEmpty && Math.Abs(current.Top - rect.Top) < 1 &&
                 Math.Abs(current.Bottom - rect.Bottom) < 1)
@@ -98,7 +103,15 @@ internal sealed class SearchHighlightAdorner : Adorner
         for (int offset = Math.Max(0, start); offset < end; offset++)
         {
             Rect rect;
-            try { rect = pointerAt(offset).GetCharacterRect(LogicalDirection.Forward); }
+            try
+            {
+                rect = pointerAt(offset).GetCharacterRect(LogicalDirection.Forward);
+                if (!rect.IsEmpty && rect.Width == 0)
+                {
+                    var trailing = pointerAt(offset + 1).GetCharacterRect(LogicalDirection.Backward);
+                    if (!trailing.IsEmpty && Math.Abs(trailing.Top - rect.Top) < 1) rect.Union(trailing);
+                }
+            }
             catch (InvalidOperationException) { continue; }
             if (rect.IsEmpty || rect.Width <= 0 || rect.Height <= 0) continue;
             if (!current.IsEmpty && Math.Abs(current.Top - rect.Top) < 1 &&
@@ -116,6 +129,11 @@ internal sealed class SearchHighlightAdorner : Adorner
         return result;
     }
 
-    private void AdornedElementSizeChanged(object sender, SizeChangedEventArgs e) => InvalidateVisual();
+    private void AdornedElementSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        InvalidateVisual();
+        // FlowDocument completes its line layout after the host is resized.
+        Dispatcher.InvokeAsync(InvalidateVisual, System.Windows.Threading.DispatcherPriority.ContextIdle);
+    }
     private void AdornedElementScrollChanged(object sender, ScrollChangedEventArgs e) => InvalidateVisual();
 }

@@ -13,6 +13,32 @@ public sealed class AnnotationHighlightAdorner : Adorner
     private readonly FrameworkElement element;
     private readonly Func<DocumentAnnotation, IReadOnlyList<Rect>> rectangles;
     private IReadOnlyList<DocumentAnnotation> annotations = [];
+    private readonly List<(Rect Bounds, DocumentAnnotation Annotation)> visibleRanges = [];
+    private readonly ToolTip tip = new() { MaxWidth = 360, Placement = System.Windows.Controls.Primitives.PlacementMode.Mouse };
+    private DocumentAnnotation? hovered;
+
+    private void OnMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        var position = e.GetPosition(element);
+        var hit = visibleRanges.FirstOrDefault(item => item.Bounds.Contains(position)).Annotation;
+        if (hit == hovered) return;
+        HideTip();
+        if (hit is null) return;
+        hovered = hit;
+        string text = string.IsNullOrWhiteSpace(hit.Note) ? hit.Quote : hit.Note;
+        if (hit.Tags.Count > 0) text += "\n#" + string.Join("  #", hit.Tags);
+        tip.Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxHeight = 180 };
+        tip.PlacementTarget = element;
+        tip.IsOpen = true;
+    }
+
+    private void HideTip()
+    {
+        hovered = null;
+        tip.IsOpen = false;
+    }
+
+    private void MouseExited(object sender, RoutedEventArgs e) => HideTip();
 
     public AnnotationHighlightAdorner(
         FrameworkElement adornedElement,
@@ -23,6 +49,9 @@ public sealed class AnnotationHighlightAdorner : Adorner
         this.rectangles = rectangles ?? throw new ArgumentNullException(nameof(rectangles));
         IsHitTestVisible = false;
         SnapsToDevicePixels = true;
+        element.MouseMove += OnMouseMove;
+        element.MouseLeave += MouseExited;
+        element.Unloaded += MouseExited;
         adornedElement.SizeChanged += AdornedElementChanged;
         adornedElement.AddHandler(ScrollViewer.ScrollChangedEvent,
             new ScrollChangedEventHandler(AdornedElementScrolled));
@@ -40,6 +69,10 @@ public sealed class AnnotationHighlightAdorner : Adorner
 
     public void Detach()
     {
+        HideTip();
+        element.MouseMove -= OnMouseMove;
+        element.MouseLeave -= MouseExited;
+        element.Unloaded -= MouseExited;
         element.SizeChanged -= AdornedElementChanged;
         element.RemoveHandler(ScrollViewer.ScrollChangedEvent,
             new ScrollChangedEventHandler(AdornedElementScrolled));
@@ -103,6 +136,9 @@ public sealed class AnnotationHighlightAdorner : Adorner
     protected override void OnRender(DrawingContext drawingContext)
     {
         base.OnRender(drawingContext);
+        HideTip();
+        visibleRanges.Clear();
+        bool dark = element.TryFindResource("ReaderIsDark") is true;
         if (annotations.Count == 0) return;
 
         var clip = new Rect(new Point(), element.RenderSize);
@@ -113,7 +149,7 @@ public sealed class AnnotationHighlightAdorner : Adorner
                 ?? element.TryFindResource("AnnotationAmberBrush") as Brush
                 ?? Brushes.Goldenrod;
             Color color = baseBrush is SolidColorBrush solid ? solid.Color : Colors.Goldenrod;
-            var fill = new SolidColorBrush(Color.FromArgb(76, color.R, color.G, color.B));
+            var fill = new SolidColorBrush(Color.FromArgb(dark ? (byte)48 : (byte)36, color.R, color.G, color.B));
             var border = new SolidColorBrush(Color.FromArgb(170, color.R, color.G, color.B));
             if (fill.CanFreeze) fill.Freeze();
             if (border.CanFreeze) border.Freeze();
@@ -124,14 +160,16 @@ public sealed class AnnotationHighlightAdorner : Adorner
                 if (rect.IsEmpty || rect.Width <= 0 || rect.Height <= 0) continue;
                 var visible = rect;
                 visible.Intersect(clip);
-                if (!visible.IsEmpty)
-                    drawingContext.DrawRoundedRectangle(fill, pen, visible, 2, 2);
+                if (visible.IsEmpty) continue;
+                visibleRanges.Add((visible, annotation));
+                drawingContext.DrawRoundedRectangle(fill, null, visible, 2, 2);
+                drawingContext.DrawLine(pen, new Point(visible.Left, visible.Bottom - 1), new Point(visible.Right, visible.Bottom - 1));
             }
         }
         drawingContext.Pop();
     }
 
-    private static string ColorKey(AnnotationColor color) => color switch
+    internal static string ColorKey(AnnotationColor color) => color switch
     {
         AnnotationColor.Blue => "AnnotationBlueBrush",
         AnnotationColor.Green => "AnnotationGreenBrush",

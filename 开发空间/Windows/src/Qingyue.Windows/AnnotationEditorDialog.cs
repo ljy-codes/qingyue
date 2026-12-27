@@ -30,7 +30,8 @@ public static class AnnotationEditorDialog
         string title,
         string? note = null,
         IReadOnlyList<string>? tags = null,
-        AnnotationColor color = AnnotationColor.Amber)
+        AnnotationColor color = AnnotationColor.Amber,
+        string? quote = null)
     {
         ArgumentNullException.ThrowIfNull(owner);
         var dialog = Dialogs.Shell(owner, title, 480);
@@ -42,6 +43,13 @@ public static class AnnotationEditorDialog
             Foreground = owner.FindResource("MutedBrush") as Brush,
             Margin = new Thickness(0, 0, 0, 16)
         });
+
+        if (!string.IsNullOrEmpty(quote))
+        {
+            panel.Children.Add(new TextBlock { Text = "摘录（只读）", Margin = new Thickness(0, 0, 0, 5) });
+            panel.Children.Add(new TextBox { Text = quote, IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 72, Margin = new Thickness(0, 0, 0, 10) });
+        }
 
         panel.Children.Add(new TextBlock { Text = "备注", Margin = new Thickness(0, 0, 0, 5) });
         var noteInput = new TextBox
@@ -65,9 +73,21 @@ public static class AnnotationEditorDialog
         panel.Children.Add(tagsInput);
 
         panel.Children.Add(new TextBlock { Text = "颜色", Margin = new Thickness(0, 14, 0, 5) });
-        var colorInput = new ComboBox { ItemsSource = ColorOptions, SelectedValuePath = nameof(ColorOption.Value) };
-        colorInput.DisplayMemberPath = nameof(ColorOption.Label);
-        colorInput.SelectedValue = color;
+        var colorInput = new System.Windows.Controls.Primitives.UniformGrid { Columns = 5 };
+        foreach (var option in ColorOptions)
+        {
+            var swatch = new Border { Height = 5, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 0, 3) };
+            swatch.SetResourceReference(Border.BackgroundProperty, AnnotationHighlightAdorner.ColorKey(option.Value));
+            var label = new StackPanel { MinWidth = 36 };
+            label.Children.Add(swatch);
+            label.Children.Add(new TextBlock { Text = option.Label, HorizontalAlignment = HorizontalAlignment.Center });
+            var choice = new RadioButton { Content = label, IsChecked = color == option.Value,
+                Margin = new Thickness(0, 3, 0, 3), VerticalContentAlignment = VerticalAlignment.Center };
+            System.Windows.Automation.AutomationProperties.SetName(choice, option.Label);
+            choice.SetResourceReference(Control.ForegroundProperty, "TextBrush");
+            choice.Checked += (_, _) => color = option.Value;
+            colorInput.Children.Add(choice);
+        }
         panel.Children.Add(colorInput);
 
         var buttons = new StackPanel
@@ -92,7 +112,7 @@ public static class AnnotationEditorDialog
                 result = new AnnotationEditorResult(
                     string.IsNullOrWhiteSpace(noteInput.Text) ? null : noteInput.Text.Trim(),
                     parsed,
-                    colorInput.SelectedValue is AnnotationColor selected ? selected : AnnotationColor.Amber);
+                    color);
                 dialog.DialogResult = true;
             }
             catch (Exception ex) { Dialogs.Message(dialog, ex.Message, "批注未保存"); }
@@ -100,7 +120,13 @@ public static class AnnotationEditorDialog
         buttons.Children.Add(cancel);
         buttons.Children.Add(confirm);
         panel.Children.Add(buttons);
-        dialog.Content = panel;
+        dialog.Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        dialog.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != System.Windows.Input.Key.S || System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control) return;
+            e.Handled = true;
+            confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        };
         dialog.Loaded += (_, _) =>
         {
             noteInput.Focus();

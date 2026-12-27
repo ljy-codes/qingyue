@@ -1,6 +1,6 @@
 # 轻阅 Windows 开发与交付
 
-当前 **0.6.7 / Windows 构建 5**，.NET 10 + WPF。Mac 参考版本为 0.6.7 / 构建 35。Core 不依赖第三方 NuGet 包。
+当前版本 **0.6.7 / Windows 构建 9**，.NET 10 + WPF。Mac 参考版本为 0.6.7 / 构建 36、37。Core 不依赖第三方 NuGet 包。
 
 ## 构建
 
@@ -18,9 +18,9 @@ pwsh -File 开发空间/Windows/scripts/build-installer.ps1 -SkipPublish
 构建输出位于 `交付产品`：
 
 - `轻阅-Windows-x64/`：完整自包含应用目录。
-- `轻阅-0.6.7-Windows构建5-x64-setup.exe`：安装器。
+- `轻阅-0.6.7-Windows构建9-x64-setup.exe`：安装器（需本机具备 NSIS 3、MSVC x86 C++ Build Tools 与 Windows SDK）。
 
-本次部署到 `D:\专用工具\轻阅\应用`，根目录仅保留当前安装器及用户样本。自包含目录和便携 ZIP 是可重建的中间产物，不另作当前下载入口。[Windows 0.6.7 / 构建 5 Release](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows-build5) 只提供 `qingyue-windows-0.6.7-build5-x64-setup.exe`，与远端根目录安装器逐字节相同。构建脚本生成产物，不自动安装或签名；安装器第三方许可见 [installer/UPSTREAM.md](installer/UPSTREAM.md)。
+构建 5 曾部署到 `D:\专用工具\轻阅\应用`，根目录仅保留当前安装器及用户样本。自包含目录和便携 ZIP 是可重建的中间产物，不另作当前下载入口。[Windows 0.6.7 / 构建 5 Release](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows-build5) 只提供 `qingyue-windows-0.6.7-build5-x64-setup.exe`，与远端根目录安装器逐字节相同。构建脚本生成产物，不自动安装或签名；安装器第三方许可见 [installer/UPSTREAM.md](installer/UPSTREAM.md)。
 
 ## 本轮实现
 
@@ -36,7 +36,7 @@ TXT 使用字面阅读模型、编辑器等宽字体和同字号，不清理原�
 
 GUI/WPF 测试须在真实 Windows 登录桌面执行；SSH 的 Session 0 不能替代桌面验收。所有样本、草稿与设置使用隔离目录，禁止读取或更改用户真实数据。
 
-`scripts/test.ps1` 运行全量回归；本轮专项覆盖实际 `cf.md` 的形状/文字/箭头/配色、宽窄窗口布局、源码保留及 HTML 导出，7 套主题的明暗切换与设置预览，打包图标资源，以及 TXT、Tab、续读和文件身份。安装器另执行 `scripts/test-installer.ps1` 及适用的主题、目录和界面检查。
+`scripts/test.ps1` 运行全量回归。设置 `$env:QINGYUE_TEST_PDF="1"` 可额外验证本机 Edge 导出；本轮专项覆盖实际 `cf.md` 的形状/文字/箭头/配色、宽窄窗口布局、源码保留及 HTML 导出，4 套主题的明暗切换与设置预览，打包图标资源，以及 TXT、Tab、续读和文件身份。安装器另执行 `scripts/test-installer.ps1` 及适用的主题、目录和界面检查。
 
 构建 4 最终源码与实际发布程序集各 19 个测试程序全部退出 0；589 项 WPF 界面检查、实际程序 43 项操作和三次重启续读通过。安装退出 0，265 个载荷文件逐个一致。实机为 200% 缩放；其他系统缩放和第二物理显示器保留 NOT_RUN。完整记录见[构建 4 页面重构验收](../../docs/verification/Windows0.6.7构建4页面重构-2026-12-13.md)。测试产物写入 `artifacts`，不纳入 Git；发布整理保留必要摘要与截图，不保留旧构建缓存。
 

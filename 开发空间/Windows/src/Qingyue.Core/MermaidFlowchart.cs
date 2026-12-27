@@ -30,11 +30,15 @@ public sealed record MermaidFlowchartEdge(
     bool Thick = false,
     bool Directed = true);
 
+public sealed record MermaidSubgraph(string Id, string Title, IReadOnlyList<string> Members, int Depth);
+
 public sealed record MermaidFlowchart(
     MermaidFlowchartDirection Direction,
     IReadOnlyList<MermaidFlowchartNode> Nodes,
     IReadOnlyList<MermaidFlowchartEdge> Edges)
 {
+    public IReadOnlyList<MermaidSubgraph> Subgraphs { get; init; } = [];
+
     public static bool TryParse(string? source, out MermaidFlowchart? diagram, out string? error)
     {
         var parser = new Parser();
@@ -53,6 +57,8 @@ public sealed record MermaidFlowchart(
         private readonly List<MermaidFlowchartNode> nodes = [];
         private readonly List<MermaidFlowchartEdge> edges = [];
         private readonly Dictionary<string, int> nodeIndexes = new(StringComparer.Ordinal);
+        private readonly List<MermaidSubgraph> groups = [];
+        private readonly Stack<List<string>> opened = [];
         private int lineNumber;
         private MermaidFlowchartDirection direction;
 
@@ -71,49 +77,96 @@ public sealed record MermaidFlowchart(
             {
                 if (++lineNumber > MaximumLines)
                     return Fail($"流程图源文本不能超过 {MaximumLines} 行（含空行和注释）。");
-                string line = raw.Trim();
-                if (line.Length == 0 || line.StartsWith("%%", StringComparison.Ordinal)) continue;
-                if (line.Contains(';', StringComparison.Ordinal))
-                    return Fail("不支持半角分号及分号分隔的多语句，请将流程图语句分行。");
-
-                if (!headerSeen)
+                if (raw.Contains("%%{", StringComparison.Ordinal)) return Fail("不支持 Mermaid 初始化或配置指令。");
+                foreach (string line in Statements(raw))
                 {
-                    if (!TryDirection(line, out direction))
-                        return Fail("流程图必须以 flowchart 或 graph 开头，并指定方向 TD、TB、BT、LR 或 RL。");
-                    headerSeen = true;
-                    continue;
+                    if (line.Length == 0) return Fail("分号语句不能为空。");
+                    if (!headerSeen)
+                    {
+                        if (!TryDirection(line, out direction))
+                            return Fail("流程图须以 flowchart 或 graph 开头，指定 TD、TB、BT、LR 或 RL。");
+                        headerSeen = true;
+                    }
+                    else if (line.Equals("end", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!opened.TryPop(out _)) return Fail("end 缺少匹配的 subgraph。");
+                    }
+                    else if (line.Split([' ', '\t'], 2)[0].Equals("subgraph", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!OpenGroup(line[8..].Trim())) return false;
+                    }
+                    else if (!ParseStatement(line)) return false;
                 }
-
-                if (line.StartsWith("subgraph", StringComparison.OrdinalIgnoreCase))
-                    return Fail("暂不支持 subgraph 子图语法，请展开节点后再预览。");
-                if (!ParseStatement(line)) return false;
             }
 
+            if (opened.Count != 0) return Fail("subgraph 缺少闭合的 end。");
             if (!headerSeen) return Fail("流程图缺少 flowchart 或 graph 头部。");
             if (nodes.Count == 0) return Fail("流程图不能为空，需要至少一个节点。");
-            diagram = new(direction, nodes.AsReadOnly(), edges.AsReadOnly());
+            diagram = new(direction, nodes.AsReadOnly(), edges.AsReadOnly()) { Subgraphs = groups.AsReadOnly() };
+            return true;
+        }
+
+        private static IEnumerable<string> Statements(string raw)
+        {
+            int start = 0;
+            char close = '\0';
+            for (int i = 0; i < raw.Length; i++)
+            {
+                char c = raw[i];
+                if (close != '\0')
+                {
+                    if (c == close) close = '\0';
+                    continue;
+                }
+                if (c == '%' && raw.AsSpan(i).StartsWith("%%"))
+                {
+                    string previous = raw[start..i].Trim();
+                    if (previous.Length > 0) yield return previous;
+                    yield break;
+                }
+                if (c == ';')
+                {
+                    yield return raw[start..i].Trim();
+                    start = i + 1;
+                }
+                close = c switch { '[' => ']', '(' => ')', '{' => '}', '|' => '|', _ => '\0' };
+            }
+            string tail = raw[start..].Trim();
+            if (tail.Length > 0) yield return tail;
+        }
+
+        private bool OpenGroup(string header)
+        {
+            if (opened.Count >= 6 || groups.Count >= 24) return Fail("subgraph 超过 6 层或 24 组。");
+            int bracket = header.IndexOf('[');
+            if (bracket >= 0 && !header.EndsWith(']')) return Fail("subgraph 标题缺少右括号。");
+            string id = bracket < 0 ? header : header[..bracket].Trim();
+            string title = (bracket < 0 ? header : header[(bracket + 1)..^1]).Trim().Trim('"');
+            if (id.Length == 0 || bracket < 0 && !SafeId(id)) id = $"__sg_{groups.Count + 1}";
+            if (!SafeId(id) || groups.Any(group => group.Id == id) || nodeIndexes.ContainsKey(id))
+                return Fail("subgraph 标识无效或重复。");
+            if (title.Length == 0 || title.Length > MaximumLabelLength) return Fail("subgraph 标题为空或过长。");
+            var members = new List<string>();
+            groups.Add(new(id, title, members.AsReadOnly(), opened.Count));
+            opened.Push(members);
             return true;
         }
 
         private bool ParseStatement(string line)
         {
             int index = 0;
-            if (!TryNode(line, ref index, out var from, out bool fromDefined)) return false;
+            if (!TryNode(line, ref index, out var from, out bool defined) || !AddNode(from, defined)) return false;
             SkipSpaces(line, ref index);
-            if (index == line.Length)
-                return AddNode(from, fromDefined);
-
-            if (!TryEdge(line, ref index, out string? label, out bool dashed, out bool thick,
-                out bool directed))
-                return false;
-            SkipSpaces(line, ref index);
-            if (!TryNode(line, ref index, out var to, out bool toDefined)) return false;
-            SkipSpaces(line, ref index);
-            if (index != line.Length) return Fail("流程图语句格式错误；每行仅支持一个节点或一条节点连线。");
-            if (!AddNode(from, fromDefined) || !AddNode(to, toDefined)) return false;
-            if (edges.Count >= MaximumEdges)
-                return Fail($"流程图连线不能超过 {MaximumEdges} 条。");
-            edges.Add(new(from.Id, to.Id, label, dashed, thick, directed));
+            while (index < line.Length)
+            {
+                if (!TryEdge(line, ref index, out string? label, out bool dashed, out bool thick,
+                        out bool directed) || !TryNode(line, ref index, out var to, out defined) || !AddNode(to, defined))
+                    return false;
+                if (edges.Count >= MaximumEdges) return Fail($"流程图连线不能超过 {MaximumEdges} 条。");
+                edges.Add(new(from.Id, to.Id, label, dashed, thick, directed));
+                from = to;
+                SkipSpaces(line, ref index);
+            }
             return true;
         }
 
@@ -173,6 +226,9 @@ public sealed record MermaidFlowchart(
                 int end = line.IndexOf(close, index, StringComparison.Ordinal);
                 if (end < 0) return Fail("节点标签格式错误；缺少右括号。");
                 label = line[index..end];
+                if (opener == '[' && (label.StartsWith('/') || label.StartsWith('\\')))
+                    return Fail("不支持平行四边形。");
+                if (label.Length >= 2 && label.StartsWith('"') && label.EndsWith('"')) label = label[1..^1];
                 if (!Label(label, "节点标签")) return false;
                 index = end + close.Length;
             }
@@ -223,6 +279,8 @@ public sealed record MermaidFlowchart(
 
         private bool AddNode(ParsedNode value, bool defined)
         {
+            foreach (var members in opened)
+                if (!members.Contains(value.Id)) members.Add(value.Id);
             if (nodeIndexes.TryGetValue(value.Id, out int existing))
             {
                 if (defined) nodes[existing] = new(value.Id, value.Label, value.Shape);

@@ -341,11 +341,24 @@ internal static partial class Program
             typeof(string), typeof(bool)]);
         Check(constructor is not null, "缺少可选 includeDiagramSource 参数");
         var preview = (MarkdownPreview)constructor!.Invoke([source, 16d, 680d, SourcePath, true]);
-        Check(preview.Document.Blocks.OfType<Paragraph>().Any(p =>
-            p.Tag is ReadingBlock b && MermaidBlock.IsMermaid(b)), "未保留 Mermaid 源段落");
+        Check(!preview.Document.Blocks.OfType<Paragraph>().Any(p =>
+            p.Tag is ReadingBlock b && MermaidBlock.IsMermaid(b)), "成功渲染的 Mermaid 应默认折叠源段落");
         var model = ReadingModel.Build(source, TextKind.Markdown);
-        SelectFragment(new RichDocumentMap(preview.Document, model), model.VisibleText, "/api/tasks/approve");
-        var compact = new MarkdownPreview(source, 16, 680, SourcePath);
+        var reading = RenderedReading.Markdown(model, source, SourcePath, 16, 680);
+        int tokenStart = model.VisibleText.IndexOf("/api/tasks/approve", StringComparison.Ordinal);
+        reading.RevealDiagramSource(model, tokenStart, "/api/tasks/approve".Length);
+        Check(reading.Document.Blocks.OfType<Paragraph>().Any(p =>
+            p.Tag is ReadingBlock b && MermaidBlock.IsMermaid(b)), "搜索展开后未保留 Mermaid 源段落");
+        SelectFragment(new RichDocumentMap(reading.Document, model), model.VisibleText, "/api/tasks/approve");
+
+        const string invalidSource = "```mermaid\nsequenceDiagram\nnot_a_valid_arrow\n```\n\n尾段";
+        var failed = (MarkdownPreview)constructor.Invoke([invalidSource, 16d, 680d, SourcePath, true]);
+        Check(failed.Document.Blocks.OfType<Paragraph>().Any(p =>
+            p.Tag is ReadingBlock b && MermaidBlock.IsMermaid(b)), "解析失败的 Mermaid 未保留源段落");
+        var failedModel = ReadingModel.Build(invalidSource, TextKind.Markdown);
+        SelectFragment(new RichDocumentMap(failed.Document, failedModel), failedModel.VisibleText, "not_a_valid_arrow");
+
+        var compact = new MarkdownPreview(invalidSource, 16, 680, SourcePath);
         Check(!compact.Document.Blocks.OfType<Paragraph>().Any(p =>
             p.Tag is ReadingBlock b && MermaidBlock.IsMermaid(b)), "分屏默认不应额外展开源段落");
     }

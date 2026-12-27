@@ -148,7 +148,7 @@ internal static class Dialogs
         });
         var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         title.Children.Add(Heading(about ? "轻阅 Qingyue" : "留一点空间，给文字。", 25));
-        var subtitle = new TextBlock { Text = "0.6.6 · Windows 构建 1", Margin = new Thickness(0, 7, 0, 0) };
+        var subtitle = new TextBlock { Text = $"0.6.7 · Windows 构建 {System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(Dialogs).Assembly.Location).FilePrivatePart}", Margin = new Thickness(0, 7, 0, 0) };
         subtitle.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         title.Children.Add(subtitle); brand.Children.Add(title); panel.Children.Add(brand);
         panel.Children.Add(Card("从一份新文件开始",
@@ -175,14 +175,14 @@ internal static class Dialogs
         return dialog;
     }
 
-    public static bool? PreviewTextChanges(Window owner, string before, string after)
+    public static bool? PreviewTextChanges(Window owner, string before, string after, string scope = "全文", string? detail = null)
     {
-        var dialog = Shell(owner, "预览整理空白", 860);
+        var dialog = Shell(owner, "预览更改", 860);
         var panel = new StackPanel { Margin = new Thickness(24) };
-        panel.Children.Add(Heading("仅整理行尾空白", 21));
+        panel.Children.Add(Heading("预览更改 · " + scope, 21));
         panel.Children.Add(new TextBlock
         {
-            Text = "当前语言没有完整格式化器。行尾空格可能属于字符串内容，请比较后决定是否应用。",
+            Text = detail ?? "当前语言没有完整格式化器。行尾空格可能属于字符串内容，请比较后决定是否应用。",
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 18)
         });
         var columns = new Grid { Height = 300 };

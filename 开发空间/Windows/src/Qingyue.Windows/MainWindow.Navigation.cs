@@ -17,7 +17,7 @@ public partial class MainWindow
     public string ReadingProgressText(EditorTab tab)
     {
         int percent = ProgressPercent(tab);
-        return $"进度 {percent}% · {tab.File.Text.Length:N0} 字符 · {(tab.File.IsDirty ? "未保存" : "已保存")}";
+        return $"进度 {percent}% · {ReadingStatistics(tab.File.Text)} · {tab.File.Text.Length:N0} 字符 · {(tab.File.IsDirty ? "未保存" : "已保存")}";
     }
 
     public IReadOnlyList<DocumentBookmark> CurrentBookmarks(EditorTab tab) => bookmarks.For(tab.File);
@@ -242,6 +242,7 @@ public partial class MainWindow
     private void HideSearch()
     {
         searchGeneration++;
+        SetScope(null);
         ClearSearchHighlights();
         SearchPanel.Visibility = Visibility.Collapsed;
         if (searchOriginTab is { } tab && CurrentTab == tab && tab.IsReading)

@@ -7,6 +7,7 @@ $totalClock = [Diagnostics.Stopwatch]::StartNew()
 $windowsRoot = Split-Path -Parent $PSScriptRoot
 $repositoryRoot = (Resolve-Path (Join-Path $windowsRoot '../..')).Path
 $output = [IO.Path]::GetFullPath((Join-Path $repositoryRoot '交付产品/轻阅-Windows-x64'))
+New-Item -ItemType Directory -Path (Split-Path -Parent $output) -Force | Out-Null
 $jobRoot = [IO.Path]::GetFullPath((Join-Path $windowsRoot ('artifacts/publish/' + [guid]::NewGuid().ToString('N'))))
 $stage = Join-Path $jobRoot '轻阅-Windows-x64'
 New-Item -ItemType Directory -Path $stage -Force | Out-Null

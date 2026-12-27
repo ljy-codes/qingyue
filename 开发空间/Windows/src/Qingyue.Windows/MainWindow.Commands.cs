@@ -13,6 +13,7 @@ public partial class MainWindow
     {
         void Bind(Key key, ModifierKeys modifiers, string action) =>
             InputBindings.Add(new KeyBinding(new ReaderAction(() => ExecuteAction(action)), key, modifiers));
+        Bind(Key.P, ModifierKeys.Control, "print");
         Bind(Key.N, ModifierKeys.Control, "new");
         Bind(Key.O, ModifierKeys.Control, "open");
         Bind(Key.S, ModifierKeys.Control, "save");
@@ -29,7 +30,13 @@ public partial class MainWindow
         Bind(Key.F, ModifierKeys.Control | ModifierKeys.Shift, "focus");
         Bind(Key.F, ModifierKeys.Control | ModifierKeys.Alt, "format");
         Bind(Key.O, ModifierKeys.Control | ModifierKeys.Shift, "outline");
+        Bind(Key.K, ModifierKeys.Control, "quick");
         Bind(Key.P, ModifierKeys.Control | ModifierKeys.Shift, "quick");
+        Bind(Key.F, ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Shift, "formatSelection");
+        Bind(Key.Up, ModifierKeys.Alt, "MoveUp");
+        Bind(Key.Down, ModifierKeys.Alt, "MoveDown");
+        Bind(Key.D, ModifierKeys.Control | ModifierKeys.Shift, "Duplicate");
+        Bind(Key.K, ModifierKeys.Control | ModifierKeys.Shift, "Delete");
         Bind(Key.F2, ModifierKeys.None, "rename");
         Bind(Key.F3, ModifierKeys.None, "next");
         Bind(Key.F3, ModifierKeys.Shift, "previous");
@@ -55,8 +62,16 @@ public partial class MainWindow
         var tab = CurrentTab;
         try
         {
+            if (tab?.File.IsReadOnlyTail == true && IsTailWrite(action))
+            {
+                StatusText.Text = "尾部只读，请先复制为可编辑副本。";
+                return;
+            }
             switch (action)
             {
+                case "tailCopy": if (tab?.File.IsReadOnlyTail == true) NewDocument(tab.File.Text).Editor.Focus(); break;
+                case "print": if (tab != null) await PrintOrExport(tab, false); break;
+                case "pdf": if (tab != null) await PrintOrExport(tab, true); break;
                 case "new": NewDocument().Editor.Focus(); break;
                 case "open": await ChooseOpenAsync(); break;
                 case "openWorkspace": await OpenWorkspaceAsync(); break;
@@ -129,6 +144,13 @@ public partial class MainWindow
                 case "format":
                     if (tab is not null) FormatCurrentDocument(tab);
                     break;
+                case "formatSelection": if (tab != null) FormatRange(tab, true); break;
+                case "whitespace":
+                    foreach (var item in tabs) RefreshEditingOverlay(item);
+                    break;
+                case "MoveUp": case "MoveDown": case "Duplicate": case "Delete":
+                    if (tab != null) EditLines(tab, Enum.Parse<LineAction>(action));
+                    break;
                 case "structure": ToggleStructure(); break;
                 case "markdownPreview": ToggleMarkdownPreview(); break;
                 case "copyReading": await ShareReadingWithProgressAsync(false); break;
@@ -196,7 +218,7 @@ public partial class MainWindow
         string? value = Modal(() => Dialogs.Prompt(this, "跳转到行", "输入源文件行号。", "1"));
         if (value is null) return;
         if (!int.TryParse(value, out int target) || target < 1) { Notify("请输入大于零的整数。"); return; }
-        if (tab.IsReading) ToggleReading();
+        if (tab.IsReading && !tab.File.IsReadOnlyTail) ToggleReading();
         ExitStructureForEditing(tab);
         int line = 1, offset = 0;
         while (offset < tab.File.Text.Length && line < target) if (tab.File.Text[offset++] == '\n') line++;
@@ -210,7 +232,7 @@ public partial class MainWindow
         if (tab.File.IsDirty && Modal(() => MessageBox.Show(this,
             "重新读取会放弃此标签未保存的修改，是否继续？", "按编码重新打开",
             MessageBoxButton.YesNo, MessageBoxImage.Warning)) != MessageBoxResult.Yes) return;
-        var file = DocumentFile.Open(tab.File.Path, codec);
+        var file = DocumentFile.OpenForViewing(tab.File.Path, codec);
         int index = tabs.IndexOf(tab);
         var replacement = AddDocument(file);
         tab.ReleaseReadingResources();
@@ -222,7 +244,7 @@ public partial class MainWindow
 
     private async void KindChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (updatingControls || CurrentTab is not { } tab || KindCombo.SelectedItem is not TextKind kind) return;
+        if (updatingControls || CurrentTab is not { } tab || tab.File.IsReadOnlyTail || KindCombo.SelectedItem is not TextKind kind) return;
         int anchor = CurrentSourceAnchor(tab);
         bool wasReading = tab.IsReading;
         tab.AutomaticKind = false;
@@ -248,13 +270,13 @@ public partial class MainWindow
 
     private void CodecChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (updatingControls || CurrentTab is not { } tab || CodecCombo.SelectedItem is not TextCodec codec) return;
+        if (updatingControls || CurrentTab is not { } tab || tab.File.IsReadOnlyTail || CodecCombo.SelectedItem is not TextCodec codec) return;
         tab.File.Codec = codec; tab.NotifyChanged(); RefreshStatus(); SchedulePersist();
     }
 
     private void EndingChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (updatingControls || CurrentTab is not { } tab || EndingCombo.SelectedItem is not LineEnding ending) return;
+        if (updatingControls || CurrentTab is not { } tab || tab.File.IsReadOnlyTail || EndingCombo.SelectedItem is not LineEnding ending) return;
         tab.File.LineEnding = ending; tab.NotifyChanged(); RefreshStatus(); SchedulePersist();
     }
 
@@ -464,34 +486,4 @@ public partial class MainWindow
         Process.Start(start);
     }
 
-    private async Task QuickOpenAsync()
-    {
-        var dialog = Dialogs.Shell(this, "快速打开", 600);
-        var panel = new StackPanel { Margin = new Thickness(24) };
-        panel.Children.Add(new TextBlock { Text = "搜索已打开标签和最近文件", Margin = new Thickness(0, 0, 0, 12) });
-        var query = new TextBox();
-        var list = new ListBox { Height = 300, Margin = new Thickness(0, 12, 0, 12) };
-        var open = new Button { Content = "打开所选", IsDefault = true, HorizontalAlignment = HorizontalAlignment.Right };
-        var candidates = tabs.Select(t => new QuickItem(t.File.Title, t.File.Path, t))
-            .Concat(settings.Recent.Where(p => !tabs.Any(t => string.Equals(t.File.Path, p, StringComparison.OrdinalIgnoreCase)))
-                .Select(p => new QuickItem(Path.GetFileName(p), p, null))).ToArray();
-        void Filter()
-        {
-            list.ItemsSource = candidates.Where(c => (c.Name + " " + c.Path).Contains(query.Text, StringComparison.OrdinalIgnoreCase)).ToArray();
-            list.DisplayMemberPath = "Name"; list.SelectedIndex = 0;
-        }
-        QuickItem? selected = null;
-        void Choose() { if (list.SelectedItem is QuickItem item) { selected = item; dialog.DialogResult = true; } }
-        query.TextChanged += (_, _) => Filter();
-        query.KeyDown += (_, e) => { if (e.Key == Key.Down) { list.Focus(); e.Handled = true; } };
-        open.Click += (_, _) => Choose();
-        list.MouseDoubleClick += (_, _) => Choose();
-        panel.Children.Add(query); panel.Children.Add(list); panel.Children.Add(open);
-        dialog.Content = panel; Filter();
-        dialog.Loaded += (_, _) => query.Focus();
-        Modal(() => dialog.ShowDialog());
-        if (selected?.Tab is { } tab) SelectTab(tab);
-        else if (selected?.Path is { } path) await OpenPathsAsync([path]);
-    }
-    private sealed record QuickItem(string Name, string? Path, EditorTab? Tab);
 }

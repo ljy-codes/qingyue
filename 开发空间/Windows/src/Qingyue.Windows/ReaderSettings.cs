@@ -7,6 +7,7 @@ namespace Qingyue.Windows;
 public sealed class ReaderSettings
 {
     public bool Dark { get; set; } = true;
+    public bool FollowSystemAppearance { get; set; }
     public string Theme { get; set; } = "classic";
     public bool Wrap { get; set; } = true;
     public bool LineNumbers { get; set; } = true;
@@ -22,6 +23,7 @@ public sealed class ReaderSettings
     public double ParagraphSpacing { get; set; } = 13;
     public string IconTheme { get; set; } = AppIconTheme.Default.ToString();
     public string ReadingRhythm { get; set; } = "quiet";
+    public bool OutlineWritingMode { get; set; }
     public bool FormattingOutline { get; set; } = true;
     public bool FormattingHeadingGap { get; set; } = true;
     public bool FormattingRenumber { get; set; }

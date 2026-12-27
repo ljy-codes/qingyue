@@ -12,11 +12,12 @@ namespace Qingyue.Windows;
 public partial class MainWindow
 {
     private bool markdownLocating;
-    private readonly DispatcherTimer markdownLocateTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    private readonly DispatcherTimer markdownLocateTimer = new() { Interval = TimeSpan.FromMilliseconds(32) };
     private FlowDocument? markdownNavigationDocument;
     private Block[] markdownNavigationBlocks = [];
     private bool markdownLocateFromEditor;
     private bool markdownLocateEditorViewport;
+    private bool markdownLastSyncFromEditor;
     private long markdownSuppressScrollUntil;
 
     private void InitializeMarkdownWriting()
@@ -165,11 +166,10 @@ public partial class MainWindow
     private void QueueMarkdownLocate(EditorTab tab, bool fromEditor, bool viewport = false)
     {
         if (markdownLocating || markdownTab != tab || CurrentTab != tab || tab.IsReading) return;
-        if (viewport && Environment.TickCount64 < markdownSuppressScrollUntil) return;
+        if (viewport && fromEditor != markdownLastSyncFromEditor && Environment.TickCount64 < markdownSuppressScrollUntil) return;
         markdownLocateFromEditor = fromEditor;
         markdownLocateEditorViewport = viewport;
-        markdownLocateTimer.Stop();
-        markdownLocateTimer.Start();
+        if (!markdownLocateTimer.IsEnabled) markdownLocateTimer.Start();
     }
 
     private bool CanLocateMarkdown(out EditorTab tab)
@@ -217,8 +217,22 @@ public partial class MainWindow
             ?? blocks.FirstOrDefault();
         if (target is null) return false;
         markdownLocating = true;
-        markdownSuppressScrollUntil = Environment.TickCount64 + 250;
-        try { target.BringIntoView(); }
+        markdownLastSyncFromEditor = true;
+        markdownSuppressScrollUntil = Environment.TickCount64 + 80;
+        try
+        {
+            if (sourceOffset is null) target.BringIntoView();
+            else
+            {
+                var preview = markdownPreview!;
+                var bounds = target.ContentStart.GetCharacterRect(LogicalDirection.Forward);
+                if (bounds.IsEmpty) target.BringIntoView();
+                else if (tab.Editor.VerticalOffset <= 0) preview.ScrollToHome();
+                else if (tab.Editor.VerticalOffset + tab.Editor.ViewportHeight >= tab.Editor.ExtentHeight - 1)
+                    preview.ScrollToEnd();
+                else preview.ScrollToVerticalOffset(Math.Max(0, preview.VerticalOffset + bounds.Top - preview.Padding.Top));
+            }
+        }
         finally { markdownLocating = false; }
         return true;
     }
@@ -237,7 +251,8 @@ public partial class MainWindow
         var block = MarkdownBlockAt(markdownPreview!.Selection.Start);
         if (block is null) return false;
         markdownLocating = true;
-        markdownSuppressScrollUntil = Environment.TickCount64 + 250;
+        markdownLastSyncFromEditor = false;
+        markdownSuppressScrollUntil = Environment.TickCount64 + 80;
         try
         {
             int offset = EditorOffset(tab, block.SourceStart);
@@ -256,8 +271,17 @@ public partial class MainWindow
         var block = pointer is null ? null : MarkdownBlockAt(pointer);
         if (block is null) return;
         markdownLocating = true;
-        markdownSuppressScrollUntil = Environment.TickCount64 + 250;
-        try { tab.Editor.ScrollToLine(Math.Max(0, tab.Editor.GetLineIndexFromCharacterIndex(EditorOffset(tab, block.SourceStart)))); }
+        markdownLastSyncFromEditor = false;
+        markdownSuppressScrollUntil = Environment.TickCount64 + 80;
+        try
+        {
+            var editor = tab.Editor;
+            var bounds = editor.GetRectFromCharacterIndex(EditorOffset(tab, block.SourceStart));
+            if (markdownPreview.VerticalOffset <= 0) editor.ScrollToVerticalOffset(0);
+            else if (markdownPreview.VerticalOffset + markdownPreview.ViewportHeight >= markdownPreview.ExtentHeight - 1)
+                editor.ScrollToVerticalOffset(editor.ExtentHeight);
+            else if (!bounds.IsEmpty) editor.ScrollToVerticalOffset(Math.Max(0, editor.VerticalOffset + bounds.Top - editor.Padding.Top));
+        }
         finally { markdownLocating = false; }
     }
 
@@ -270,7 +294,7 @@ public partial class MainWindow
         };
         preview.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
         {
-            if (e.VerticalChange != 0 && preview.IsMouseOver && CurrentTab is { } tab)
+            if (e.VerticalChange != 0 && (preview.IsMouseOver || preview.IsKeyboardFocusWithin) && CurrentTab is { } tab)
                 QueueMarkdownLocate(tab, false, viewport: true);
         }));
     }

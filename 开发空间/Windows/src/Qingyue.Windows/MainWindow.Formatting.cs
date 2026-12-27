@@ -48,6 +48,7 @@ public partial class MainWindow
     private void RefreshPresentation(EditorTab tab)
     {
         RefreshSyntax(tab);
+        RefreshEditingOverlay(tab);
         bool reading = tab.IsReading && tab.Rendered is not null;
         RefreshShellChrome(tab);
         ReadingCopyButton.Visibility = reading && tab.Kind == TextKind.Markdown
@@ -76,7 +77,7 @@ public partial class MainWindow
         StructureButton.IsEnabled = tab.Kind is TextKind.Json or TextKind.Jsonc;
         StructureButton.Visibility = !reading && StructureButton.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
         StructureButton.Content = structured ? "返回编辑" : "JSON 结构";
-        FormatButton.Visibility = reading ? Visibility.Collapsed : Visibility.Visible;
+        FormatMenuButton.Visibility = FormatButton.Visibility = tab.IsReading ? Visibility.Collapsed : Visibility.Visible;
         MarkdownButton.Visibility = !reading && tab.Kind == TextKind.Markdown ? Visibility.Visible : Visibility.Collapsed;
         bool markdown = RefreshMarkdownPresentation(tab);
         MarkdownButton.Content = markdown ? "关闭分屏" : "分屏编辑";
@@ -113,33 +114,58 @@ public partial class MainWindow
         RefreshCurrent(); view.Focus();
     }
 
-    private void FormatCurrentDocument(EditorTab tab)
+    private void FormatCurrentDocument(EditorTab tab) => FormatRange(tab, false);
+
+    private void FormatRange(EditorTab tab, bool selection, TextFormattingOptions? quick = null,
+        bool restart = false, bool preview = false)
     {
-        if (tab.IsReading || tab.Editor.IsReadOnly) return;
+        if (tab.IsReading || tab.Editor.IsReadOnly || tab.File.IsReadOnlyTail) return;
+        var editor = tab.Editor;
         string original = tab.File.Text;
-        bool formatSupported = LanguageCatalog.CanFormat(tab.Kind);
-        string formatted = formatSupported ? TextServices.FormatWithOptions(original, tab.Kind,
-            tab.Kind == TextKind.Plain ? settings.ToFormattingOptions() : new TextFormattingOptions { Outline = false })
-            : TextServices.NormalizeWhitespace(original);
-        if (formatted == original)
+        int start = selection ? SourceOffset(tab, editor.SelectionStart) : 0;
+        int end = selection ? SourceOffset(tab, editor.SelectionStart + editor.SelectionLength) : original.Length;
+        if (selection && start == end) { StatusText.Text = "请先选择要格式化的文本。"; return; }
+        string input = original[start..end], formatted;
+        string? warning = null;
+        var kind = tab.Kind;
+        if (selection && kind == TextKind.Markdown && input.TrimStart().FirstOrDefault() is '{' or '[' &&
+            TextServices.Diagnostic(input, TextKind.Json) == null) kind = TextKind.Json;
+        bool supported = LanguageCatalog.CanFormat(kind);
+        if (kind == TextKind.Plain)
         {
-            StatusText.Text = "当前格式已整齐，无需修改。";
-            return;
+            var change = TextServices.AnalyzePlain(original, start, end - start, quick ?? settings.ToFormattingOptions(), selection, restart);
+            formatted = change.Text;
+            preview |= change.Structural;
+            warning = change.Warning;
         }
-        if (!formatSupported && Modal(() => Dialogs.PreviewTextChanges(this, original, formatted)) != true) return;
-        if (tab.IsReading || tab.Editor.IsReadOnly || tab.File.Text != original || !tabs.Contains(tab)) return;
+        else
+        {
+            formatted = supported ? TextServices.FormatWithOptions(input, kind, new TextFormattingOptions { Outline = false })
+                : TextServices.NormalizeWhitespace(input);
+            if (selection && input.EndsWith('\n') && !formatted.EndsWith('\n')) formatted += "\n";
+            if (!supported && end < original.Length && original[end] != '\n')
+                formatted += input[input.TrimEnd(' ', '\t').Length..];
+        }
+        if (formatted == input) { StatusText.Text = warning ?? "当前格式已整齐，无需修改。"; return; }
+        if (!supported || preview)
+        {
+            int first = start == 0 ? 0 : original.LastIndexOf('\n', start - 1) + 1;
+            first = first > 1 ? original.LastIndexOf('\n', first - 2) + 1 : 0;
+            int last = original.IndexOf('\n', end);
+            if (last >= 0) last = original.IndexOf('\n', last + 1);
+            if (last < 0) last = original.Length;
+            string scope = selection ? "选区" : "全文";
+            if (Modal(() => Dialogs.PreviewTextChanges(this, original[first..last],
+                original[first..start] + formatted + original[end..last], scope, warning ??
+                (supported ? "请核对正文、段落与编号，取消将保留原文和选区。" : null))) != true) return;
+        }
+        if (CurrentTab != tab || tab.IsReading || editor.IsReadOnly || tab.File.Text != original || !tabs.Contains(tab)) return;
         structureTab = null; structureView = null; structureText = null;
-        int caret = tab.Editor.CaretIndex;
-        tab.Editor.BeginChange();
-        try
-        {
-            tab.Editor.SelectAll();
-            tab.Editor.SelectedText = formatted;
-            tab.Editor.Select(Math.Min(caret, tab.Editor.Text.Length), 0);
-        }
-        finally { tab.Editor.EndChange(); }
-        RefreshCurrent(); tab.Editor.Focus();
-        StatusText.Text = "已格式化 · Ctrl+Z 可一次撤销 · Ctrl+S 保存原文件";
+        int caret = SourceOffset(tab, editor.CaretIndex);
+        ApplySourceEdit(tab, new(start, end - start, formatted, selection ? start : Math.Min(caret, formatted.Length),
+            selection ? formatted.Length : 0));
+        RefreshCurrent();
+        StatusText.Text = warning ?? "已格式化 · Ctrl+Z 可一次撤销 · Ctrl+S 保存原文件";
     }
 
     private void ShowFormattingOptions()
@@ -158,6 +184,7 @@ public partial class MainWindow
         var gap = Add("一级标题前留空行", settings.FormattingHeadingGap);
         var renumber = Add("整理标题时重新编号", settings.FormattingRenumber);
         var continueNumbers = Add("回车续号，Tab 调整标题层级", settings.FormattingContinueNumbers);
+        var writing = Add("大纲写作模式（单个标题也续号，Shift+回车跳过）", settings.OutlineWritingMode);
         var trim = Add("清理行尾空格与 Tab", settings.FormattingTrimTrailingWhitespace);
         var collapse = Add("连续空行合并为一行", settings.FormattingCollapseBlankLines);
         var expand = Add("行首 Tab 按两列制表位转为空格", settings.FormattingExpandLeadingTabs);
@@ -174,6 +201,7 @@ public partial class MainWindow
             settings.FormattingHeadingGap = gap.IsChecked == true;
             settings.FormattingRenumber = renumber.IsChecked == true;
             settings.FormattingContinueNumbers = continueNumbers.IsChecked == true;
+            settings.OutlineWritingMode = writing.IsChecked == true;
             settings.FormattingTrimTrailingWhitespace = trim.IsChecked == true;
             settings.FormattingCollapseBlankLines = collapse.IsChecked == true;
             settings.FormattingExpandLeadingTabs = expand.IsChecked == true;
@@ -195,7 +223,8 @@ public sealed class DocumentLabelConverter : IValueConverter
         TextCodec codec => codec switch
         {
             TextCodec.Utf8 => "UTF-8", TextCodec.Utf8Bom => "UTF-8（BOM）",
-            TextCodec.Utf16LE => "UTF-16 LE", TextCodec.Utf16BE => "UTF-16 BE", _ => "GB18030（中文）"
+            TextCodec.Utf16LE => "UTF-16 LE", TextCodec.Utf16BE => "UTF-16 BE", TextCodec.Big5 => "Big5",
+            TextCodec.ShiftJis => "Shift-JIS", TextCodec.Windows1252 => "Windows-1252", _ => "GB18030（中文）"
         },
         LineEnding ending => ending switch
         {

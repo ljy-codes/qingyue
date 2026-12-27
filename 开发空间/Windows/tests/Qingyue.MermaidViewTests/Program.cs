@@ -36,6 +36,19 @@ internal static class Program
             Check(Descendants<TextBlock>(view).Any(t => t.Text.StartsWith("1. POST /api/drafts/save")), "编号或原始消息丢失");
             Check(!Descendants<TextBlock>(view).Any(t => t.Text.StartsWith("4. ") && t.Text.Contains("注释")), "Note错误占用消息编号");
         });
+        Test("嵌套分组、分支与激活条在绘图边界内", () =>
+        {
+            Check(MermaidSequence.TryParse("sequenceDiagram\nloop 尝试\nA->>+B: 请求\nalt 成功\nB-->>-A: 回复\nelse 失败\nA->>A: 重试\nend\nend", out var graph, out _), "时序图解析");
+            var view = new MermaidSequenceView(graph!);
+            Layout(view, 600);
+            var canvas = Drawing(view);
+            var bounds = VisualTreeHelper.GetDescendantBounds(canvas);
+            Check(bounds.Left >= -1 && bounds.Right <= view.DiagramWidth + 1 && bounds.Bottom <= view.DiagramHeight + 1,
+                $"分组边界被截断：{bounds}");
+            Check(canvas.Children.OfType<Border>().Count(b => b.BorderThickness.Left == 1.5 || b.BorderThickness.Left == 1.3) == 2, "分组框");
+            Check(canvas.Children.OfType<Border>().Any(b => b.Width == 10 && b.Height > 16), "激活条");
+            Check(canvas.Children.OfType<TextBlock>().Any(t => t.Text == "[else] 失败"), "分支标签");
+        });
         Test("有限视口和无限宽父容器都可横向滚动", () =>
         {
             var view = new MermaidSequenceView(Sample());

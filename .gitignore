@@ -9,3 +9,6 @@ TestResults/
 
 # Private local verification evidence.
 /本机验收/
+/交付产品/
+
+/开发空间/Windows/.dotnet-home/

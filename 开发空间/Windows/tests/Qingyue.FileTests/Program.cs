@@ -9,6 +9,7 @@ using Qingyue.Core;
 Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("传统编码与尾部只读保护", () => Run(TailAndCodecs)),
     ("精确编码 BOM 与 Unicode 往返", () => Run(EncodingRoundTrips)),
     ("严格解码 二进制 与大小限制", () => Run(RejectInvalidInput)),
     ("Ordinal 脏判断与内部 LF", () => Run(DirtyAndNormalization)),
@@ -67,6 +68,34 @@ static async Task Saved(WorkspaceStore store, WorkspaceSession session, params D
 {
     var result = await store.SaveAsync(session, snapshots);
     Check(result.Errors.Count == 0, string.Join("\n", result.Errors));
+}
+static void TailAndCodecs()
+{
+    using var tmp = new TempDirectory();
+    foreach (var (codec, page, sample) in new[] { (TextCodec.Big5, 950, "繁體中文"),
+        (TextCodec.ShiftJis, 932, "こんにちは"), (TextCodec.Windows1252, 1252, "café €") })
+    {
+        var target = tmp.File(page + ".txt");
+        new DocumentFile(sample) { Codec = codec }.Save(target);
+        EqualBytes(target, Encoding.GetEncoding(page).GetBytes(sample));
+        Check(DocumentFile.Open(target, codec).Text == sample, "传统编码往返错误");
+    }
+    var path = tmp.File("tail.log");
+    using (var stream = File.Create(path))
+    {
+        stream.Position = DocumentFile.MaximumSize;
+        stream.Write(Encoding.UTF8.GetBytes("中" + new string('x', DocumentFile.TailBytes - 2)));
+    }
+    var before = System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path));
+    var tail = DocumentFile.OpenForViewing(path);
+    Check(tail.IsReadOnlyTail && !tail.IsDirty && tail.Text.Length == DocumentFile.TailBytes - 2, "尾部截断字符");
+    Throws<IOException>(() => tail.Save(allowOverwrite: true));
+    Throws<IOException>(() => tail.Rename("other.log"));
+    Throws<IOException>(() => tail.Text = "changed");
+    Throws<IOException>(() => tail.Codec = TextCodec.Big5);
+    Throws<IOException>(() => DocumentFile.Restore(tail.CaptureSnapshot()).Save());
+    Throws<InvalidDataException>(() => DocumentFile.Open(path));
+    Check(before.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))), "原文件改变");
 }
 static void EncodingRoundTrips()
 {

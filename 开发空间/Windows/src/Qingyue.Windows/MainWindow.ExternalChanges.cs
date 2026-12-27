@@ -55,7 +55,7 @@ public partial class MainWindow
         Dispatcher.VerifyAccess();
         if (!externalChangesInitialized || externalChangesClosed || !initialized || approvedShutdown || exitInProgress) return;
         tab ??= CurrentTab;
-        if (tab is null || tab != CurrentTab || !tabs.Contains(tab) || tab.File.Path is null)
+        if (tab is null || tab.File.IsReadOnlyTail || tab != CurrentTab || !tabs.Contains(tab) || tab.File.Path is null)
         {
             // Switching to a draft or removing the selected tab invalidates old work.
             externalRefreshGeneration++;

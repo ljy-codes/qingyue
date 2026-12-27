@@ -53,7 +53,13 @@ public partial class MainWindow : Window
         InitializeComponent();
         InitializeShell();
         ApplyAppIconTheme();
-        SourceInitialized += (_, _) => ApplyNativeTitleBarTheme(settings.Dark);
+        if (settings.FollowSystemAppearance) settings.Dark = ReaderTheme.SystemDark(settings.Dark);
+        SourceInitialized += (_, _) =>
+        {
+            ApplyNativeTitleBarTheme(settings.Dark);
+            if (PresentationSource.FromVisual(this) is System.Windows.Interop.HwndSource source)
+                source.AddHook(OnAppearanceMessage);
+        };
         InitializeEditingInteractions();
         InitializeMarkdownPreview();
         InitializeMarkdownWriting();
@@ -140,7 +146,8 @@ public partial class MainWindow : Window
                     // Restore the expensive reading tree only for the tab that
                     // will actually be shown. Other restored tabs stay as source
                     // editors until the user explicitly enters reading mode.
-                    if (entry.IsReading && restored.File.Id == result.ActiveId)
+                    if (restored.File.IsReadOnlyTail) tab.Kind = TextKind.Plain;
+                    else if (entry.IsReading && restored.File.Id == result.ActiveId)
                     {
                         await EnterReadingAsync(tab, entry.SourceAnchor, focus: false, snapToBlockStart: false);
                         RestoreReadingViewport(tab, entry);
@@ -167,7 +174,7 @@ public partial class MainWindow : Window
     }
 
     private static Version CurrentApplicationVersion() =>
-        typeof(MainWindow).Assembly.GetName().Version ?? new Version(0, 0, 0);
+        Version.Parse(System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(MainWindow).Assembly.Location).FileVersion!);
 
     private EditorTab AddDocument(DocumentFile file)
     {
@@ -175,12 +182,20 @@ public partial class MainWindow : Window
         if (tabs.Count >= 200) throw new InvalidOperationException("最多同时打开 200 个标签，请先关闭部分文档。");
         var tab = new EditorTab(file);
         tab.MarkdownWriter.ContinuePlainHeadings = () => settings.FormattingContinueNumbers;
+        tab.MarkdownWriter.OutlineMode = () => settings.OutlineWritingMode;
+        AttachTextEditing(tab);
+        if (file.IsReadOnlyTail) ConfigureTail(tab);
         ConfigureEditor(tab);
         AttachResumeTracking(tab);
         AttachSyntax(tab);
         AttachMarkdownAssets(tab);
         tab.Editor.TextChanged += (_, _) =>
         {
+            if (tab.File.IsReadOnlyTail)
+            {
+                if (Normalize(tab.Editor.Text) != tab.File.Text) tab.Editor.Text = tab.File.Text;
+                return;
+            }
             string oldText = tab.File.Text;
             tab.File.Text = Normalize(tab.Editor.Text);
             tab.ReleaseReadingResources();
@@ -206,7 +221,7 @@ public partial class MainWindow : Window
         };
         tab.Editor.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
         {
-            if (e.VerticalChange != 0 && tab.Editor.IsMouseOver) QueueMarkdownLocate(tab, true, viewport: true);
+            if (e.VerticalChange != 0 && (tab.Editor.IsMouseOver || tab.Editor.IsKeyboardFocusWithin)) QueueMarkdownLocate(tab, true, viewport: true);
         }));
         tab.PreviewCreated += preview =>
         {
@@ -219,6 +234,12 @@ public partial class MainWindow : Window
             AttachReadingNavigation(tab, preview);
             ReadingClipboard.Attach(preview, () => tab.Kind == TextKind.Markdown && tab.IsReading,
                 reason => StatusText.Text = "复制已降级：" + reason);
+            var editSelected = new MenuItem { Header = "编辑所选" };
+            editSelected.Click += (_, _) => { if (CurrentTab == tab && tab.IsReading) ToggleReading(); };
+            preview.ContextMenu!.Items.Insert(0, editSelected);
+            preview.ContextMenu.Opened += (_, _) => editSelected.Visibility =
+                tab.Kind == TextKind.Plain && !tab.File.IsReadOnlyTail && !preview.Selection.IsEmpty
+                    ? Visibility.Visible : Visibility.Collapsed;
         };
         tabs.Add(tab);
         SelectTab(tab);
@@ -295,6 +316,7 @@ public partial class MainWindow : Window
     private async void QueueOutline(EditorTab tab)
     {
         long generation = ++outlineGeneration;
+        if (tab.File.IsReadOnlyTail) return;
         string text = tab.File.Text;
         var kind = tab.Kind;
         try
@@ -320,9 +342,11 @@ public partial class MainWindow : Window
         CodecCombo.SelectedItem = tab.File.Codec;
         EndingCombo.SelectedItem = tab.File.LineEnding;
         updatingControls = false;
-        StatusText.Text = $"{(tab.IsReading ? "阅读" : "编辑")} · {tab.File.Text.Length:N0} 字符" +
+        RefreshTailControls(tab);
+        StatusText.Text = (tab.File.IsReadOnlyTail ? "只读 · 文件尾部 8 MiB" : tab.IsReading ? "阅读" : "编辑") +
+            $" · {ReadingStatistics(tab.File.Text)} · {tab.File.Text.Length:N0} 字符" +
             (tab.File.IsDirty ? " · 未保存" : " · 已保存") +
-            (!PreviewLimits.CanRender(tab.File.Text, tab.Kind) && tab.IsReading ? " · 超过 50 万正文字符，原文阅读" : "") +
+            (!tab.File.IsReadOnlyTail && !PreviewLimits.CanRender(tab.File.Text, tab.Kind) && tab.IsReading ? " · 超过 50 万正文字符，原文阅读" : "") +
             (tab.File.Path is null ? " · 未命名文档" : " · " + tab.File.Path);
         ReadingTitle.Text = tab.File.Title + (tab.File.IsDirty ? "  •" : "");
         ReadingStatus.Text = ReadingProgressText(tab);
@@ -395,7 +419,7 @@ public partial class MainWindow : Window
                 {
                     operation.Tab = null;
                     operation.Stage($"正在读取文件（{index + 1}/{requested.Length}）");
-                    var file = await Task.Run(() => DocumentFile.Open(fullPath), operation.Token).WaitAsync(operation.Token);
+                    var file = await Task.Run(() => DocumentFile.OpenForViewing(fullPath), operation.Token).WaitAsync(operation.Token);
                     operation.Token.ThrowIfCancellationRequested();
                     // An OS file-open request may arrive while a modal dialog is active.
                     // Complete the publication only when the dialog has returned.
@@ -422,7 +446,7 @@ public partial class MainWindow : Window
                     // Only the final opened document can be visible when a batch
                     // open completes. Building every Markdown reading document
                     // here keeps hidden tabs alive with duplicate FlowDocuments.
-                    if (opened.Kind == TextKind.Markdown && index == requested.Length - 1)
+                    if (!file.IsReadOnlyTail && opened.Kind is (TextKind.Markdown or TextKind.Csv) && index == requested.Length - 1)
                     {
                         await EnterReadingAsync(opened, savedAnchor, existingOperation: operation);
                         if (CurrentTab == opened) RefreshCurrent();
@@ -498,6 +522,7 @@ public partial class MainWindow : Window
 
     private bool SaveDocument(EditorTab tab, bool saveAs = false)
     {
+        if (tab.File.IsReadOnlyTail) return false;
         string? target = tab.File.Path;
         bool overwrite = false;
         if (saveAs || target is null)
@@ -620,6 +645,7 @@ public partial class MainWindow : Window
 
     private void RenamePrompt(EditorTab tab)
     {
+        if (tab.File.IsReadOnlyTail) return;
         var name = Modal(() => Dialogs.Prompt(this, "重命名", "仅更改文件名，未保存的编辑将继续保留。", tab.File.Title));
         if (string.IsNullOrWhiteSpace(name)) return;
         try { RenameTab(tab, name); } catch (Exception ex) { Notify("重命名失败：\n" + ex.Message); }

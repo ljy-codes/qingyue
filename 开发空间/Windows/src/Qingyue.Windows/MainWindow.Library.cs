@@ -16,6 +16,7 @@ public partial class MainWindow
     private bool libraryVisible;
     private string libraryQuery = "";
     private int libraryScope;
+    private bool IncludesWorkspace => libraryScope is 0 or 3;
     private WorkspaceFileFilter libraryType = WorkspaceFileFilter.All;
     private TextBox? libraryQueryBox;
     private ComboBox? libraryScopeBox, libraryTypeBox;
@@ -64,7 +65,7 @@ public partial class MainWindow
         libraryOverlay.Background = Res("WindowBrush");
         Title = "文件 · 轻阅";
         RefreshLibraryPage();
-        if (libraryScope == 2) _ = EnsureLibraryWorkspaceAsync();
+        if (IncludesWorkspace) _ = EnsureLibraryWorkspaceAsync();
         RefreshShellNavigation();
     }
 
@@ -98,22 +99,22 @@ public partial class MainWindow
         libraryQueryBox.TextChanged += (_, _) => { libraryQuery = libraryQueryBox.Text; RefreshLibraryRows(); };
         queryRow.Children.Add(libraryQueryBox); body.Children.Add(queryRow);
         var filters = new WrapPanel { Margin = new Thickness(0, 12, 0, 12) };
-        libraryScopeBox = RegisterPageElement(new ComboBox { ItemsSource = new[] { "最近打开", "已固定", "工作区" }, SelectedIndex = libraryScope, MinWidth = 120, MinHeight = 32, Margin = new Thickness(0, 0, 10, 6) }, "LibraryScope");
+        libraryScopeBox = RegisterPageElement(new ComboBox { ItemsSource = new[] { "全部", "最近打开", "已固定", "工作区" }, SelectedIndex = libraryScope, MinWidth = 120, MinHeight = 32, Margin = new Thickness(0, 0, 10, 6) }, "LibraryScope");
         AutomationProperties.SetName(libraryScopeBox, "文件范围");
         libraryScopeBox.SelectionChanged += (_, _) =>
         {
             libraryScope = libraryScopeBox.SelectedIndex;
             RefreshLibraryPage();
-            if (libraryScope == 2) _ = EnsureLibraryWorkspaceAsync();
+            if (IncludesWorkspace) _ = EnsureLibraryWorkspaceAsync();
         };
         filters.Children.Add(libraryScopeBox);
         libraryTypeBox = RegisterPageElement(new ComboBox { ItemsSource = WorkspaceTypeOption.All, DisplayMemberPath = "Name", SelectedIndex = 0, MinWidth = 120, MinHeight = 32, Margin = new Thickness(0, 0, 10, 6) }, "LibraryTypeFilter");
         AutomationProperties.SetName(libraryTypeBox, "文件类型");
         libraryTypeBox.SelectionChanged += (_, _) => { libraryType = (libraryTypeBox.SelectedItem as WorkspaceTypeOption)?.Filter ?? WorkspaceFileFilter.All; RefreshLibraryRows(); };
         filters.Children.Add(libraryTypeBox);
-        var workspace = PageButton("选择工作区", async () => { await OpenWorkspaceAsync(); if (settings.WorkspaceRoot is not null) { if (libraryScopeBox.SelectedIndex != 2) libraryScopeBox.SelectedIndex = 2; else await EnsureLibraryWorkspaceAsync(force: true); } });
+        var workspace = PageButton("选择工作区", async () => { await OpenWorkspaceAsync(); if (settings.WorkspaceRoot is not null) { if (libraryScopeBox.SelectedIndex != 3) libraryScopeBox.SelectedIndex = 3; else await EnsureLibraryWorkspaceAsync(force: true); } });
         workspace.Margin = new Thickness(0, 0, 10, 6); filters.Children.Add(workspace);
-        var reload = PageButton("刷新", () => { if (libraryScope == 2) _ = EnsureLibraryWorkspaceAsync(force: true); else RefreshLibraryPage(); });
+        var reload = PageButton("刷新", () => { RefreshLibraryPage(); if (IncludesWorkspace) _ = EnsureLibraryWorkspaceAsync(force: true); });
         reload.Margin = new Thickness(0, 0, 0, 6); filters.Children.Add(reload);
         Grid.SetRow(filters, 1); body.Children.Add(filters);
         libraryFilesList = RegisterPageElement(CreateShelfList(), "LibraryFilesList");
@@ -154,7 +155,7 @@ public partial class MainWindow
     private void RefreshLibraryRows()
     {
         if (libraryFilesList is null || libraryStatus is null) return;
-        var key = (libraryQuery.Trim(), libraryScope, libraryType, libraryScope == 2 ? settings.WorkspaceRoot ?? "" : "");
+        var key = (libraryQuery.Trim(), libraryScope, libraryType, IncludesWorkspace ? settings.WorkspaceRoot ?? "" : "");
         bool sameView = libraryViewKey == key;
         if (sameView && libraryVisible && !libraryApplyingRows && !libraryRestoreFromHidden)
             CaptureLibraryView();
@@ -162,9 +163,13 @@ public partial class MainWindow
         double restoreOffset = sameView ? libraryVerticalOffset : 0;
         libraryViewKey = key;
         libraryRestoreFromHidden = false;
-        IEnumerable<ShelfFileEntry> source = libraryScope == 2 ? libraryWorkspaceEntries
-            : libraryScope == 1 ? libraryRecentEntries.Where(item => item.IsPinned)
-            : libraryRecentEntries;
+        IEnumerable<ShelfFileEntry> source = libraryScope switch
+        {
+            0 => libraryRecentEntries.Concat(libraryWorkspaceEntries).DistinctBy(item => item.Path, StringComparer.OrdinalIgnoreCase),
+            2 => libraryRecentEntries.Where(item => item.IsPinned),
+            3 => libraryWorkspaceEntries,
+            _ => libraryRecentEntries
+        };
         string query = libraryQuery.Trim();
         var rows = source.Where(item => (query.Length == 0 || item.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || item.Folder.Contains(query, StringComparison.OrdinalIgnoreCase)) && ShelfMatchesType(item.Kind, libraryType))
@@ -176,14 +181,14 @@ public partial class MainWindow
         librarySelectedPath = (libraryFilesList.SelectedItem as ShelfFileEntry)?.Path;
         libraryVerticalOffset = restoreOffset;
         RestoreLibraryView(generation, restoreOffset);
-        string state = libraryScope == 2 && libraryWorkspaceLoading ? "正在扫描工作区…"
-            : libraryScope == 2 && settings.WorkspaceRoot is null ? "还没有工作区，选择一个本机文件夹即可开始。"
+        string state = IncludesWorkspace && libraryWorkspaceLoading ? "正在扫描工作区…"
+            : libraryScope == 3 && settings.WorkspaceRoot is null ? "还没有工作区，选择一个本机文件夹即可开始。"
             : rows.Length == 0 && (query.Length > 0 || libraryType != WorkspaceFileFilter.All) ? "没有匹配文件，请调整名称或类型条件。"
-            : rows.Length == 0 && libraryScope == 1 ? "还没有固定文件。在文件的右键菜单中选择“固定到顶部”。"
-            : rows.Length == 0 && libraryScope == 2 ? "工作区还没有文件，可选择其他文件夹或刷新。"
+            : rows.Length == 0 && libraryScope == 2 ? "还没有固定文件。在文件的右键菜单中选择“固定到顶部”。"
+            : rows.Length == 0 && libraryScope == 3 ? "工作区还没有文件，可选择其他文件夹或刷新。"
             : rows.Length == 0 ? "还没有最近文件，打开一份本机文档即可开始。"
             : $"{rows.Length:N0} 个文件 · 双击或按 Enter 打开";
-        if (libraryScope == 2 && libraryWorkspaceWarning is { Length: > 0 } warning) state += " · " + warning;
+        if (IncludesWorkspace && libraryWorkspaceWarning is { Length: > 0 } warning) state += " · " + warning;
         libraryStatus.Text = state;
     }
 
@@ -246,13 +251,22 @@ public partial class MainWindow
     private async Task EnsureLibraryWorkspaceAsync(bool force = false)
     {
         string? root = settings.WorkspaceRoot;
-        if (root is null) { libraryWorkspaceEntries = []; RefreshLibraryRows(); return; }
+        if (root is null)
+        {
+            libraryWorkspaceCancellation?.Cancel();
+            libraryWorkspaceRoot = null;
+            libraryWorkspaceWarning = null;
+            libraryWorkspaceEntries = [];
+            RefreshLibraryRows();
+            return;
+        }
         if (!force && string.Equals(root, libraryWorkspaceRoot, StringComparison.OrdinalIgnoreCase)) return;
         libraryWorkspaceCancellation?.Cancel();
         libraryWorkspaceCancellation?.Dispose();
         var cancellation = new CancellationTokenSource();
         libraryWorkspaceCancellation = cancellation;
         long generation = ++libraryWorkspaceGeneration;
+        if (!string.Equals(root, libraryWorkspaceRoot, StringComparison.OrdinalIgnoreCase)) libraryWorkspaceEntries = [];
         libraryWorkspaceRoot = root;
         libraryWorkspaceLoading = true;
         libraryWorkspaceWarning = null;

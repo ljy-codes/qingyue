@@ -130,7 +130,7 @@ public static class SvgDiagram
             using var ms = new MemoryStream(); encoder.Save(ms); ms.Position = 0;
             var source = new BitmapImage(); source.BeginInit(); source.CacheOption = BitmapCacheOption.OnLoad;
             source.StreamSource = ms; source.EndInit(); source.Freeze();
-            var image = new ResponsiveSvgImage(w, h) { Source = source, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left };
+            var image = new ResponsiveSvgImage(w, h, source) { Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left };
             AutomationProperties.SetName(image, alt);
             ReaderImageWindow.Attach(image, image, alt);
             result = new(image, canvas, w, h, alt);
@@ -549,9 +549,51 @@ internal sealed class ResponsiveSvgImage : Image
 {
     private readonly double naturalWidth, naturalHeight;
     private RichTextBox? host;
-    internal ResponsiveSvgImage(double width, double height)
+    private readonly BitmapImage lightSource;
+    private static readonly DependencyProperty DarkCanvasProperty = DependencyProperty.Register(
+        "DarkCanvas", typeof(bool), typeof(ResponsiveSvgImage), new PropertyMetadata(false, (sender, args) =>
+        {
+            var image = (ResponsiveSvgImage)sender;
+            image.Source = args.NewValue is true ? DarkBitmap(image.lightSource) : image.lightSource;
+        }));
+
+    // Adapt only cached pixels. Theme changes never read source files or reparse SVG.
+    private static BitmapImage DarkBitmap(BitmapImage light)
+    {
+        var converted = new FormatConvertedBitmap(light, PixelFormats.Bgra32, null, 0);
+        int stride = converted.PixelWidth * 4;
+        byte[] pixels = new byte[stride * converted.PixelHeight];
+        converted.CopyPixels(pixels, stride, 0);
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            int b = pixels[i], g = pixels[i + 1], r = pixels[i + 2];
+            // Reflect lightness while keeping channel ordering and hue.
+            int sum = Math.Max(r, Math.Max(g, b)) + Math.Min(r, Math.Min(g, b));
+            pixels[i] = (byte)(43 + (255 - sum + b) * 205 / 255);
+            pixels[i + 1] = (byte)(33 + (255 - sum + g) * 204 / 255);
+            pixels[i + 2] = (byte)(27 + (255 - sum + r) * 201 / 255);
+        }
+        var bitmap = BitmapSource.Create(light.PixelWidth, light.PixelHeight, light.DpiX, light.DpiY,
+            PixelFormats.Bgra32, null, pixels, stride);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = new MemoryStream();
+        encoder.Save(stream);
+        stream.Position = 0;
+        var result = new BitmapImage();
+        result.BeginInit();
+        result.CacheOption = BitmapCacheOption.OnLoad;
+        result.StreamSource = stream;
+        result.EndInit();
+        result.Freeze();
+        return result;
+    }
+
+    internal ResponsiveSvgImage(double width, double height, BitmapImage source)
     {
         naturalWidth = width; naturalHeight = height;
+        Source = lightSource = source;
+        SetResourceReference(DarkCanvasProperty, "ReaderIsDark");
         Loaded += (_, _) =>
         {
             for (DependencyObject? parent = host is null ? this : null; parent is not null;)

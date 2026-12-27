@@ -289,79 +289,6 @@ internal sealed class JsonSyntaxLayer : FrameworkElement
     private Brush Brush(string key) => TryFindResource(key) as Brush ?? Brushes.White;
 }
 
-public enum JsonTokenColor { Key, String, Value, Comment }
-public readonly record struct JsonColorToken(int Start, int Length, JsonTokenColor Kind);
-
-public static class JsonSyntax
-{
-    // Tolerant lexer: incomplete JSON remains editable and never invokes a parser on a keystroke.
-    public static IEnumerable<JsonColorToken> Tokens(string text)
-    {
-        for (int i = 0; i < text.Length;)
-        {
-            int start = i;
-            if (text[i] == '"')
-            {
-                i++;
-                while (i < text.Length)
-                {
-                    char character = text[i++];
-                    if (character == '\\' && i < text.Length) i++;
-                    else if (character == '"') break;
-                }
-                int following = SkipTrivia(text, i);
-                yield return new(start, i - start, following < text.Length && text[following] == ':'
-                    ? JsonTokenColor.Key : JsonTokenColor.String);
-            }
-            else if (text[i] == '/' && i + 1 < text.Length && text[i + 1] == '/')
-            {
-                i += 2;
-                while (i < text.Length && text[i] is not '\r' and not '\n') i++;
-                yield return new(start, i - start, JsonTokenColor.Comment);
-            }
-            else if (text[i] == '/' && i + 1 < text.Length && text[i + 1] == '*')
-            {
-                i += 2;
-                while (i < text.Length && !(text[i] == '*' && i + 1 < text.Length && text[i + 1] == '/')) i++;
-                i = Math.Min(text.Length, i + 2);
-                yield return new(start, i - start, JsonTokenColor.Comment);
-            }
-            else if (char.IsAsciiDigit(text[i]) || text[i] == '-' || char.IsAsciiLetter(text[i]))
-            {
-                i++;
-                while (i < text.Length && (char.IsAsciiLetterOrDigit(text[i]) || text[i] is '.' or '-' or '+')) i++;
-                yield return new(start, i - start, JsonTokenColor.Value);
-            }
-            else i++;
-        }
-    }
-
-    private static int SkipTrivia(string text, int i)
-    {
-        while (i < text.Length)
-        {
-            if (char.IsWhiteSpace(text[i])) { i++; continue; }
-            if (text[i] != '/' || i + 1 == text.Length) break;
-            if (text[i + 1] == '/')
-            {
-                i += 2;
-                while (i < text.Length && text[i] is not '\r' and not '\n') i++;
-            }
-            else if (text[i + 1] == '*')
-            {
-                i += 2;
-                while (i < text.Length && !(text[i] == '*' && i + 1 < text.Length && text[i + 1] == '/')) i++;
-                i = Math.Min(text.Length, i + 2);
-            }
-            else break;
-        }
-        return i;
-    }
-}
-
-/// <summary>A foreground range measured in UTF-16 code units, never normalized source text.</summary>
-public readonly record struct SyntaxColorToken(int Start, int Length, string ResourceKey, bool Bold = false);
-
 /// <summary>Full-document lexical state, reused across scrolling, wrapping and font changes.</summary>
 public sealed class DocumentSyntaxCache
 {
@@ -390,7 +317,7 @@ public sealed class DocumentSyntaxCache
         kind = language;
         supported = false;
         Tokens = Array.Empty<SyntaxColorToken>();
-        if (language is not (TextKind.Json or TextKind.Jsonc or TextKind.Markdown or TextKind.Plain) ||
+        if (!Enum.IsDefined(language) ||
             text.Length > MaxDocumentCharacters) return false;
         int lineLength = 0;
         foreach (char c in text)
@@ -402,13 +329,7 @@ public sealed class DocumentSyntaxCache
         {
             TextKind.Markdown => MarkdownTokens(text),
             TextKind.Plain => PlainHeadingTokens(text),
-            _ => JsonSyntax.Tokens(text).Select(t => new SyntaxColorToken(t.Start, t.Length, t.Kind switch
-            {
-                JsonTokenColor.Key => "SyntaxKeyBrush",
-                JsonTokenColor.String => "SyntaxStringBrush",
-                JsonTokenColor.Value => "SyntaxValueBrush",
-                _ => "SyntaxCommentBrush"
-            }))
+            _ => CodeSyntax.Tokens(text, language)
         };
         var tokens = new List<SyntaxColorToken>();
         foreach (var token in scan)
@@ -482,6 +403,7 @@ public sealed class DocumentSyntaxCache
     {
         char fence = '\0';
         int fenceLength = 0;
+        TextKind language = TextKind.Plain;
         for (int start = 0; start < text.Length;)
         {
             int end = start;
@@ -495,7 +417,12 @@ public sealed class DocumentSyntaxCache
             int markers = markerEnd - markerStart;
             if (fence != '\0')
             {
-                if (line.Length > 0) yield return new(start, line.Length, "SyntaxStringBrush");
+                if (language is TextKind.Plain or TextKind.Markdown || markers >= fenceLength)
+                {
+                    if (line.Length > 0) yield return new(start, line.Length, "SyntaxStringBrush");
+                }
+                else foreach (var token in CodeSyntax.Tokens(line, language))
+                    yield return token with { Start = start + token.Start };
                 if (markers >= fenceLength && line[markerStart] == fence &&
                     string.IsNullOrWhiteSpace(line[markerEnd..])) fence = '\0';
             }
@@ -504,6 +431,7 @@ public sealed class DocumentSyntaxCache
             {
                 fence = line[markerStart];
                 fenceLength = markers;
+                language = CodeSyntax.Language(line[markerEnd..]);
                 yield return new(start, line.Length, "SyntaxStringBrush");
             }
             else if ((line.StartsWith("    ", StringComparison.Ordinal) || line.StartsWith('\t')) &&

@@ -75,7 +75,15 @@ public sealed class UpdateService
 
             string? tag = GetString(item, "tag_name");
             if (string.IsNullOrWhiteSpace(tag)) continue;
-            if (!Version.TryParse(tag.Trim().TrimStart('v', 'V'), out var version)) continue;
+            var pieces = tag.Trim().TrimStart('v', 'V').Split("-windows-build", StringSplitOptions.None);
+            if (!Version.TryParse(pieces[0], out var version)) continue;
+            if (pieces.Length > 1)
+            {
+                if (pieces.Length != 2 || version.Build < 0 || version.Revision >= 0 ||
+                    !int.TryParse(pieces[1], System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture, out int build)) continue;
+                version = new Version(version.Major, version.Minor, version.Build, build);
+            }
             stableSeen = true;
 
             string? url = GetString(item, "html_url");

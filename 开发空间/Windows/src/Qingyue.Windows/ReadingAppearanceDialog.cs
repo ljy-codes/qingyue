@@ -19,6 +19,7 @@ public sealed record ReadingAppearanceSelection(
     public string? ReadingRhythm { get; init; }
     public bool? LineNumbers { get; init; }
     public bool? Wrap { get; init; }
+    public bool? FollowSystemAppearance { get; init; }
 
     public void ApplyTo(ReaderSettings settings)
     {
@@ -27,7 +28,8 @@ public sealed record ReadingAppearanceSelection(
         settings.LineHeight = double.IsFinite(LineHeight) ? Math.Clamp(LineHeight, 1.1, 3.2) : 1.75;
         settings.ParagraphSpacing = double.IsFinite(ParagraphSpacing) ? Math.Clamp(ParagraphSpacing, 0, 48) : 13;
         settings.Theme = ReaderTheme.NormalizeName(Theme.ToString(), Dark);
-        settings.Dark = Dark;
+        if (FollowSystemAppearance is { } follow) settings.FollowSystemAppearance = follow;
+        settings.Dark = settings.FollowSystemAppearance ? ReaderTheme.SystemDark(Dark) : Dark;
         settings.IconTheme = AppIconTheme.NormalizeName(IconTheme.ToString());
         if (FontSize is { } size && double.IsFinite(size)) settings.FontSize = Math.Clamp(size, 10, 30);
         if (ReadingWidth is { } width && double.IsFinite(width)) settings.ReadingWidth = Math.Clamp(width, 400, 5000);
@@ -49,7 +51,7 @@ public static class ReadingAppearanceDialog
     private static readonly SectionMeta[] Sections =
     [
         new("reading", "阅读排版", "字体与阅读节奏", "阅读排版", "调整阅读习惯，在右侧查看效果。"),
-        new("theme", "主题外观", "七套明暗主题", "主题外观", "选择明暗配色，右侧实时预览正文与代码。"),
+        new("theme", "主题外观", "四套明暗主题", "主题外观", "选择明暗配色，右侧实时预览正文与代码。"),
         new("icon", "应用图标", "四款原始图标", "应用图标", "选择窗口与任务栏图标，应用后生效。")
     ];
 
@@ -286,6 +288,10 @@ public static class ReadingAppearanceDialog
         // --- Section 1: Theme Appearance (Mac-style 2-column 5-swatch cards + synchronized ComboBox) ---
         var themeGroup = new StackPanel();
         var dark = Named(new CheckBox { Content = "深色外观", IsChecked = settings.Dark, Margin = new Thickness(0, 0, 0, 12) }, "AppearanceDark", "深色外观");
+        var follow = Named(new CheckBox { Content = "跟随系统外观", IsChecked = settings.FollowSystemAppearance,
+            Margin = new Thickness(0, 0, 0, 8) }, "AppearanceFollowSystem", "跟随系统外观");
+        dark.IsEnabled = follow.IsChecked != true;
+        themeGroup.Children.Add(follow);
         themeGroup.Children.Add(dark);
 
         // Keep AppearanceTheme ComboBox registered & synchronized for existing UI automation and keyboard users.
@@ -295,22 +301,22 @@ public static class ReadingAppearanceDialog
             DisplayMemberPath = "Name",
             SelectedValuePath = "Kind",
             SelectedValue = ReaderTheme.Parse(settings.Theme, settings.Dark),
-            Visibility = Visibility.Collapsed
+            Margin = new Thickness(0, 0, 0, 10)
         }, "AppearanceTheme", "阅读主题");
         themeGroup.Children.Add(themes);
 
         var themeCardsGrid = Named(new UniformGrid { Columns = 2, Margin = new Thickness(0, 0, 0, 8) }, "AppearanceThemeCards", "主题色卡");
-        var themeCardVisuals = new List<(ReaderThemeKind Kind, Border Frame, TextBlock Title, TextBlock Detail, StackPanel SwatchBar, Button Button)>();
+        var themeCardVisuals = new List<(ReaderThemeKind Kind, Border Frame, TextBlock Title, TextBlock Detail, UniformGrid SwatchBar, Button Button)>();
         foreach (var option in ReaderTheme.Options)
         {
             var kind = option.Kind;
             var cardStack = new StackPanel();
-            var swatchBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 7) };
+            var swatchBar = new UniformGrid { Columns = 5, Margin = new Thickness(0, 5, 0, 0) };
             var cardTitle = new TextBlock { Text = option.Label, FontSize = 12.5, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
             var cardDetail = new TextBlock { Text = option.Detail, FontSize = 10, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 0) };
-            cardStack.Children.Add(swatchBar);
-            cardStack.Children.Add(cardTitle);
             cardStack.Children.Add(cardDetail);
+            cardStack.Children.Add(cardTitle);
+            cardStack.Children.Add(swatchBar);
 
             var frame = new Border
             {
@@ -496,6 +502,7 @@ public static class ReadingAppearanceDialog
             ReadingWidth = (width.SelectedItem as NumberChoice)?.Value ?? settings.ReadingWidth,
             ReadingRhythm = rhythm.SelectedValue as string ?? "quiet",
             LineNumbers = lineNumbers.IsChecked == true,
+            FollowSystemAppearance = follow.IsChecked == true,
             Wrap = wrapping.IsChecked == true
         };
 
@@ -539,7 +546,6 @@ public static class ReadingAppearanceDialog
                 {
                     swatchBar.Children.Add(new Border
                     {
-                        Width = 18,
                         Height = 11,
                         CornerRadius = new CornerRadius(3),
                         Margin = new Thickness(0, 0, 3, 0),
@@ -634,6 +640,12 @@ public static class ReadingAppearanceDialog
         foreach (var combo in new[] { themes, fonts, size, lineHeight, spacing, width, rhythm })
             combo.SelectionChanged += (_, _) => UpdatePreview();
         previewMode.SelectionChanged += (_, _) => UpdatePreviewMode();
+        follow.Checked += (_, _) =>
+        {
+            dark.IsEnabled = false;
+            dark.IsChecked = ReaderTheme.SystemDark(settings.Dark);
+        };
+        follow.Unchecked += (_, _) => dark.IsEnabled = true;
         dark.Checked += (_, _) => UpdatePreview();
         dark.Unchecked += (_, _) => UpdatePreview();
         foreach (var icon in iconChoices) icon.Checked += (_, _) => UpdatePreview();
@@ -653,6 +665,7 @@ public static class ReadingAppearanceDialog
             lineNumbers.IsChecked = defaults.LineNumbers;
             wrapping.IsChecked = defaults.Wrap;
             themes.SelectedValue = ReaderThemeKind.Classic;
+            follow.IsChecked = defaults.FollowSystemAppearance;
             dark.IsChecked = defaults.Dark;
             foreach (var icon in iconChoices)
                 icon.IsChecked = Equals(icon.Tag, AppIconTheme.Default);

@@ -64,7 +64,7 @@ internal static class MermaidBlock
         {
             var message = new TextBlock
             {
-                Text = "图表暂未显示：" + error + (sourceBelow ? " 原始代码保留在下方。" : " 可在下方查看原始代码。"),
+                Text = "图表暂未显示：" + (flowchartSource ? "流程图保留源码：" : "时序图保留源码：") + error + (sourceBelow ? " 原始代码保留在下方。" : " 可在下方查看原始代码。"),
                 TextWrapping = TextWrapping.Wrap, FontSize = Math.Max(12, fontSize * .85),
                 Margin = new Thickness(0, 0, 0, 8)
             };
@@ -72,8 +72,8 @@ internal static class MermaidBlock
             content.Children.Add(message);
         }
 
-        // The mapped reader keeps its original Run below the graph, so search and
-        // source/display pointers still refer to real, selectable source characters.
+        // The standalone split preview has a built-in source expander. The mapped
+        // reader inserts a selectable source paragraph only on failure or search.
         if (!sourceBelow)
         {
             var source = new TextBox
@@ -102,6 +102,15 @@ internal static class MermaidBlock
             Child = content, Padding = new Thickness(16), BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8), HorizontalAlignment = HorizontalAlignment.Stretch
         };
+        panel.Tag = parsed;
+        var copy = new MenuItem { Header = "复制图表源码" };
+        copy.Click += (_, _) =>
+        {
+            try { Clipboard.SetText(block.Text); }
+            catch (System.Runtime.InteropServices.COMException)
+            { MessageBox.Show("剪贴板正忙，请稍后重试。", "复制图表源码"); }
+        };
+        panel.ContextMenu = new ContextMenu { Items = { copy } };
         panel.SetResourceReference(Border.BackgroundProperty, "PanelBrush");
         panel.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
         AutomationProperties.SetName(panel,

@@ -144,6 +144,7 @@ internal static class Program
                 Check(!CopyData(query, query.Text).GetDataPresent(DataFormats.Html, false),
                     "搜索输入框复制不进入Markdown富文本转换");
                 await Idle(window);
+                await Until(() => HasSelectionDrawing(window));
                 Check(HasSelectionDrawing(window), "首次自动查找实际绘制选区高亮");
                 query.Text = "第二";
                 await Until(() => markdown.Preview.Selection.Text == "第二");
@@ -160,6 +161,7 @@ internal static class Program
                 {
                     window.Width = width;
                     await Idle(window);
+                    await Until(() => HasSelectionDrawing(window));
                     Check(ReferenceEquals(readingDocument, markdown.Preview.Document) &&
                         markdown.Preview.Selection.Text == "中文" && query.IsKeyboardFocusWithin &&
                         HasSelectionDrawing(window), $"真实窗口调整至{width}保留阅读文档及搜索高亮");
@@ -263,6 +265,18 @@ internal static class Program
 
     private static bool HasSelectionDrawing(Visual root)
     {
+        // WPF can draw inactive selections without a separate CaretElement.
+        // Verify the application's actual painted highlight at the selected text.
+        if (root is Adorner { AdornedElement: RichTextBox box } adorner &&
+            root.GetType().Name == "SearchHighlightAdorner" && !box.Selection.IsEmpty &&
+            VisualTreeHelper.GetDrawing(adorner) is { } drawing)
+        {
+            var start = box.Selection.Start.GetCharacterRect(LogicalDirection.Forward);
+            var end = box.Selection.End.GetCharacterRect(LogicalDirection.Backward);
+            if (!start.IsEmpty && !end.IsEmpty && drawing.Bounds.Width > 3 &&
+                drawing.Bounds.Contains(new Point((start.Left + end.Left) / 2, start.Top + start.Height / 2)))
+                return true;
+        }
         if (root.GetType().Name == "CaretElement" &&
             VisualTreeHelper.GetDrawing(root) is { Bounds.Width: > 3, Bounds.Height: > 0 })
             return true;

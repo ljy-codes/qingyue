@@ -107,8 +107,8 @@ public partial class MainWindow
         header.Children.Add(heading);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var quick = RegisterPageElement(PageButton("快速打开 · Ctrl+Shift+P", () => _ = QuickOpenAsync()), quickName);
-        quick.ToolTip = "搜索已打开标签和最近文件 · Ctrl+Shift+P";
+        var quick = RegisterPageElement(PageButton("快速打开 · Ctrl+K", () => _ = QuickOpenAsync()), quickName);
+        quick.ToolTip = "搜索文件、> 命令、# 章节 · Ctrl+K / Ctrl+Shift+P";
         quick.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetName(quick, "快速打开");
         actions.Children.Add(quick);
@@ -124,7 +124,7 @@ public partial class MainWindow
 
         Grid.SetColumn(actions, 2);
         header.Children.Add(actions);
-        header.SizeChanged += (_, _) => quick.Content = header.ActualWidth < 520 ? "快速打开" : "快速打开 · Ctrl+Shift+P";
+        header.SizeChanged += (_, _) => quick.Content = header.ActualWidth < 520 ? "快速打开" : "快速打开 · Ctrl+K";
         return header;
     }
 
@@ -346,11 +346,9 @@ public partial class MainWindow
             {
                 var info = new FileInfo(path);
                 if (!info.Exists || info.Length > 4 * 1024 * 1024) return (string?)null;
-                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                using var reader = new StreamReader(stream, detectEncodingFromByteOrderMarks: true);
-                return reader.ReadToEnd();
+                return DocumentFile.Open(path).Text;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
             {
                 return null;
             }

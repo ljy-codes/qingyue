@@ -126,6 +126,13 @@ internal static partial class Program
         {
             var reading = rich ? RenderedReading.Markdown(model, source, null, 16, 680) :
                 new RenderedReading(model);
+            if (rich)
+            {
+                Check(!reading.Document.Blocks.OfType<Paragraph>().Any(p =>
+                    p.Tag is ReadingBlock b && MermaidBlock.IsMermaid(b)), "呈现测试初始渲染的 Mermaid 应默认折叠源段落");
+                int diagramTokenStart = model.VisibleText.IndexOf("/api/tasks/approve", StringComparison.Ordinal);
+                reading.RevealDiagramSource(model, diagramTokenStart, "/api/tasks/approve".Length);
+            }
             var host = new RichTextBox
             {
                 Document = reading.Document, BorderThickness = new Thickness(0),

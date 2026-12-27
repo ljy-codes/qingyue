@@ -16,11 +16,11 @@ internal sealed class MarkdownEditor
     internal IReadOnlyList<int> GuideColumns(MarkdownListMarker marker) =>
         guideColumns.TryGetValue(marker.Start, out var columns) ? columns : [];
     internal Func<bool> ContinuePlainHeadings { get; set; } = static () => true;
+    internal Func<bool> OutlineMode { get; set; } = static () => false;
     internal bool CanEdit => !composing && tab.Kind == TextKind.Markdown && !tab.IsReading &&
         !tab.Editor.IsReadOnly && tab.Editor.Text.Length <= DocumentSyntaxCache.MaxDocumentCharacters;
     internal bool CanEditPlainHeading => !composing && tab.Kind == TextKind.Plain && !tab.IsReading &&
-        !tab.Editor.IsReadOnly && tab.Editor.Text.Length <= DocumentSyntaxCache.MaxDocumentCharacters &&
-        ContinuePlainHeadings();
+        !tab.Editor.IsReadOnly && ContinuePlainHeadings();
     public IReadOnlyList<MarkdownListMarker> Markers
     {
         get
@@ -149,7 +149,7 @@ internal sealed class MarkdownEditor
                 _ => null
             };
             if (headingAction is { } headingCommand && PlainHeading.Edit(tab.Editor.Text, tab.Editor.SelectionStart,
-                tab.Editor.SelectionLength, headingCommand) is { } headingEdit)
+                tab.Editor.SelectionLength, headingCommand, outlineMode: OutlineMode()) is { } headingEdit)
             {
                 Apply(headingEdit); e.Handled = true; return;
             }
@@ -166,7 +166,7 @@ internal sealed class MarkdownEditor
             e.Handled = true;
             return;
         }
-        MarkdownEditAction? action = (e.Key, modifiers) switch
+        MarkdownEditAction? action = (e.Key == Key.System ? e.SystemKey : e.Key, modifiers) switch
         {
             (Key.Enter, ModifierKeys.None) => MarkdownEditAction.Enter,
             (Key.Enter, ModifierKeys.Shift) => MarkdownEditAction.SoftBreak,
@@ -175,7 +175,7 @@ internal sealed class MarkdownEditor
             (Key.Back, ModifierKeys.None) => MarkdownEditAction.Backspace,
             (Key.B, ModifierKeys.Control) => MarkdownEditAction.Bold,
             (Key.I, ModifierKeys.Control) => MarkdownEditAction.Italic,
-            (Key.K, ModifierKeys.Control) => MarkdownEditAction.Link,
+            (Key.K, ModifierKeys.Control | ModifierKeys.Alt) => MarkdownEditAction.Link,
             (Key.Oem3, ModifierKeys.Control) => MarkdownEditAction.InlineCode,
             (Key.Oem3, ModifierKeys.Control | ModifierKeys.Shift) => MarkdownEditAction.CodeBlock,
             (Key.D1, ModifierKeys.Control | ModifierKeys.Alt) => MarkdownEditAction.Heading1,

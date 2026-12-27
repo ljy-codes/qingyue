@@ -30,7 +30,7 @@ public partial class MainWindow
             return;
         }
 
-        var values = AnnotationEditorDialog.Show(this, "新增批注");
+        var values = Modal(() => AnnotationEditorDialog.Show(this, "新增批注", quote: draft.Quote));
         if (values is null) return;
         try
         {
@@ -118,8 +118,8 @@ public partial class MainWindow
 
     private void EditAnnotation(DocumentAnnotation annotation)
     {
-        var values = AnnotationEditorDialog.Show(this, "编辑批注",
-            annotation.Note, annotation.Tags, annotation.Color);
+        var values = Modal(() => AnnotationEditorDialog.Show(this, "编辑批注",
+            annotation.Note, annotation.Tags, annotation.Color, annotation.Quote));
         if (values is null) return;
         try
         {
@@ -136,6 +136,8 @@ public partial class MainWindow
 
     private void RemoveAnnotation(DocumentAnnotation annotation)
     {
+        if (Modal(() => MessageBox.Show(this, "只删除本机批注，原文保持不变。", "删除这条批注？",
+            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)) != MessageBoxResult.Yes) return;
         if (!annotations.Remove(annotation.Id)) return;
         annotationsDirty = true;
         RefreshAnnotations();
@@ -150,23 +152,58 @@ public partial class MainWindow
         string NoteText,
         string TagsText,
         string Location,
-        string StateText);
+        string StateText)
+    {
+        public Brush? ColorBrush { get; init; }
+    }
+
+    private void AnnotationFilterChanged(object sender, RoutedEventArgs e)
+    {
+        if (IsInitialized) RefreshAnnotations();
+    }
+
+    public static bool MatchesAnnotation(DocumentAnnotation item, string query, AnnotationColor? color)
+    {
+        if (color is not null && color != item.Color) return false;
+        string text = query.Trim().TrimStart('#', '＃');
+        return text.Length == 0 || item.Quote.Contains(text, StringComparison.OrdinalIgnoreCase)
+            || item.Note?.Contains(text, StringComparison.OrdinalIgnoreCase) == true
+            || item.Tags.Any(tag => tag.Contains(text, StringComparison.OrdinalIgnoreCase))
+            || Path.GetFileName(item.Path)?.Contains(text, StringComparison.OrdinalIgnoreCase) == true;
+    }
 
     public void RefreshAnnotations()
     {
         if (AnnotationList is null) return;
         var tab = CurrentTab;
+        string query = AnnotationQuery.Text;
+        AnnotationColor? filter = AnnotationColorFilter.SelectedItem is ComboBoxItem { Tag: string name }
+            && Enum.TryParse<AnnotationColor>(name, out var parsed) ? parsed : null;
         var values = tab is null ? [] : annotations.For(tab.File)
+            .Where(item => MatchesAnnotation(item, query, filter))
             .Select(item => new AnnotationListItem(
                 item,
                 item.Quote.ReplaceLineEndings(" "),
                 string.IsNullOrWhiteSpace(item.Note) ? "" : "备注：" + item.Note.ReplaceLineEndings(" "),
                 item.Tags.Count == 0 ? "" : "标签：" + string.Join(" · ", item.Tags),
-                $"源位置 {item.SourceStart:N0} · 第 {LineNumber(tab.File.Text, item.SourceStart)} 行",
-                ReadingBriefExporter.AnchorStateText(item.AnchorState)))
+                $"源位置 {item.SourceStart:N0} · 第 {tab.Positions.LogicalLineAt(EditorOffset(tab, item.SourceStart))} 行",
+                ReadingBriefExporter.AnchorStateText(item.AnchorState))
+                { ColorBrush = Res(AnnotationHighlightAdorner.ColorKey(item.Color)) })
             .ToArray();
+        var previous = (AnnotationList.SelectedItem as AnnotationListItem)?.Annotation.Id;
         AnnotationList.ItemsSource = values;
+        AnnotationList.SelectedItem = values.FirstOrDefault(item => item.Annotation.Id == previous);
+        AnnotationStatus.Text = values.Length > 0 ? $"共 {values.Length} 条 · 双击回到原文"
+            : query.Length > 0 || filter != null ? "没有匹配的批注" : "选中正文，按 Ctrl+Shift+A 添加批注";
         AnnotationTab.Header = values.Length == 0 ? "批注" : $"批注 ({values.Length})";
+    }
+
+    private void AnnotationSelectedAction(object sender, RoutedEventArgs e)
+    {
+        if (AnnotationList.SelectedItem is not AnnotationListItem item) return;
+        if (sender is Button { Tag: "edit" }) EditAnnotation(item.Annotation);
+        else if (sender is Button { Tag: "delete" }) RemoveAnnotation(item.Annotation);
+        else NavigateToAnnotation(item.Annotation);
     }
 
     private void AnnotationDoubleClick(object sender, MouseButtonEventArgs e)
@@ -374,13 +411,6 @@ public partial class MainWindow
         finally { annotationSaveTask = null; }
     }
 
-    private static int LineNumber(string text, int sourceOffset)
-    {
-        int line = 1;
-        for (int i = 0; i < Math.Clamp(sourceOffset, 0, text.Length); i++)
-            if (text[i] == '\n') line++;
-        return line;
-    }
 }
 
 public static class AnnotationSelection

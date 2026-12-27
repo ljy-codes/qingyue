@@ -45,6 +45,8 @@ internal static class Program
         var tests = new (string Name, Action Run)[]
         {
             ("existing mapping and visible text", Mapping),
+            ("build 36 CSV/TSV numeric tables, quotes and overflow", DelimitedPreview),
+            ("build 36 nested quotes, diagrams and dynamic SVG colours", DiagramPreview),
             ("block hierarchy and literal code", Blocks),
             ("preview inline styles and inert content", InlinePreview),
             ("Markdown br tags use in-paragraph breaks like macOS build 9", BrBreaks),
@@ -122,6 +124,50 @@ internal static class Program
             !visible.Contains("[文档][guide]", StringComparison.Ordinal), "reference link preview text");
         Check(visible.Contains("[未解析][missing]", StringComparison.Ordinal), "unresolved reference stays visible");
         Check(!visible.Contains("[guide]:", StringComparison.Ordinal), "reference definition stays hidden");
+    }
+
+    private static void DelimitedPreview()
+    {
+        const string csv = "指标,数值,备注\n内存,42.5,\"内存,峰值\"\n帧率,60,\"多行\n备注\"";
+        var model = ReadingModel.Build(csv, TextKind.Csv);
+        Equal("列 2：数值", model.Headings[1].Title, "CSV column outline");
+        var rendered = new RenderedReading(model);
+        var rows = rendered.Document.Blocks.OfType<Table>().Single().RowGroups[0].Rows;
+        Equal(3, rows.Count, "CSV quoted newlines");
+        Equal("内存,峰值", CellText(rows[1].Cells[2]), "CSV quoted separator");
+        Equal(TextAlignment.Right, ((Paragraph)rows[2].Cells[1].Blocks.FirstBlock!).TextAlignment, "numeric alignment");
+        int index = model.VisibleText.IndexOf("42.5", StringComparison.Ordinal);
+        Equal(index, rendered.OffsetAt(rendered.PointerAt(index)), "CSV search map");
+        var tsv = ReadingModel.Build("甲\t乙\n\"a\"\"b\"\t2\n" + string.Concat(Enumerable.Repeat("X\t4\n", 580)), TextKind.Csv);
+        Equal(512, tsv.DelimitedRows!.Count, "TSV cell budget");
+        Equal("a\"b", tsv.DelimitedRows[1][0], "TSV escaped quote");
+        Check(tsv.Blocks.Last().Text.EndsWith("X\t4\n"), "TSV overflow preserved");
+    }
+
+    private static void DiagramPreview()
+    {
+        const string source = ">> **二级**\n\n~~~mermaid\nflowchart LR; subgraph g [管线]; A-->B-->C; end\n~~~\n\n~~~mermaid\nsequenceDiagram\nloop 轮询\nA->>+B: 请求\nalt 成功\nB-->>-A: 应答\nelse 失败\nA->>A: 重试\nend\nend\n~~~";
+        var model = ReadingModel.Build(source, TextKind.Markdown);
+        var python = new MarkdownPreview("~~~python\ndef greet():\n    return 42  # hello\n~~~", 16, 680);
+        python.Resources["SyntaxKeyBrush"] = Brushes.Teal;
+        var token = ((Paragraph)python.Document.Blocks.FirstBlock!).Inlines.OfType<Run>().First();
+        Check(token.Text == "def" && token.Foreground == Brushes.Teal, "Python fence keyword");
+        Equal(2, model.Blocks[0].Level, "nested quote depth");
+        Equal("二级", model.Blocks[0].Text, "nested quote text");
+        var rendered = RenderedReading.Markdown(model, source, null, 16, 680);
+        var document = rendered.Document;
+        Equal(2, document.Blocks.OfType<BlockUIContainer>().Count(), "structured chart views");
+        Check(!new TextRange(document.ContentStart, document.ContentEnd).Text.Contains("subgraph"), "hidden chart source");
+        int index = model.VisibleText.IndexOf("管线", StringComparison.Ordinal);
+        rendered.RevealDiagramSource(model, index, 2);
+        Equal("管线", new TextRange(rendered.PointerAt(index), rendered.PointerAt(index + 2)).Text, "search source reveal");
+        Check(SvgDiagram.TryParse("<svg width=\"30\" height=\"30\"><rect width=\"2\" height=\"2\" /></svg>", out var svg), "SVG parse");
+        var image = (Image)svg.Visual;
+        var original = image.Source;
+        image.Resources["ReaderIsDark"] = true;
+        Check(!ReferenceEquals(original, image.Source) && image.Source.IsFrozen, "dark SVG changed to frozen bitmap");
+        image.Resources["ReaderIsDark"] = false;
+        Check(ReferenceEquals(original, image.Source), "light SVG restored");
     }
 
     private static void Mapping()

@@ -73,7 +73,7 @@ public sealed class MermaidFlowchartView : UserControl
         direction = diagram.Direction;
         nodeWidth = Math.Max(148, fontSize * 10 + 32);
         nodeHeight = Math.Max(64, fontSize * 2.8 + 24);
-        gap = Math.Max(54, fontSize * 3.4);
+        gap = Math.Max(54, fontSize * 3.4) + (diagram.Subgraphs.Count == 0 ? 0 : 32);
 
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var node in diagram.Nodes)
@@ -141,6 +141,24 @@ public sealed class MermaidFlowchartView : UserControl
             nodeBounds[nodes[i].Id] = new Rect(x, y, nodeWidth, nodeHeight);
         }
 
+        int deepest = diagram.Subgraphs.Select(g => g.Depth).DefaultIfEmpty().Max();
+        foreach (var group in diagram.Subgraphs.Where(g => g.Members.Count > 0))
+        {
+            Rect bounds = Rect.Empty;
+            foreach (string id in group.Members) bounds.Union(nodeBounds[id]);
+            double inset = 12 + (deepest - group.Depth) * 7;
+            double header = FontSize + 12;
+            double top = bounds.Top - inset - (deepest - group.Depth + 1) * header;
+            var frame = Theme(new Border
+            {
+                Width = bounds.Width + inset * 2, Height = bounds.Bottom + inset - top,
+                BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(6, 2, 6, 0), ToolTip = group.Title,
+                Child = new TextBlock { Text = group.Title, TextTrimming = TextTrimming.CharacterEllipsis,
+                    VerticalAlignment = VerticalAlignment.Top, FontWeight = FontWeights.SemiBold }
+            }, (Border.BorderBrushProperty, "AccentTextBrush"));
+            Add(frame, bounds.X - inset, top, frame.Width, frame.Height);
+        }
         foreach (var edge in diagram.Edges)
         {
             if (!nodeBounds.TryGetValue(edge.From, out var from) ||

@@ -8,6 +8,16 @@
   <Window.Resources>
     <local:DocumentLabelConverter x:Key="DocumentLabel"/>
     <local:OutlineIndentConverter x:Key="OutlineIndent"/>
+    <DataTemplate x:Key="QuickItemTemplate">
+      <Grid Margin="6,3" ToolTip="{Binding Detail}">
+        <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Grid.Column="1" Text="{Binding Badge}" Foreground="{DynamicResource AccentTextBrush}" FontSize="11" Margin="12,0,0,0"/>
+        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Detail}" TextTrimming="CharacterEllipsis"
+                   FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="0,3,0,0"/>
+      </Grid>
+    </DataTemplate>
     <Style x:Key="CompactButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Padding" Value="10,3"/>
       <Setter Property="MinHeight" Value="26"/>
@@ -168,7 +178,7 @@
             <StackPanel Orientation="Horizontal"><Image Source="{Binding Icon, RelativeSource={RelativeSource AncestorType=Window}}" Width="26" Height="26"/><TextBlock x:Name="ShellBrandLabel" Text="轻阅" FontSize="16" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center"/></StackPanel>
             <Button x:Name="ShellNavigationCloseButton" Grid.Column="1" Style="{StaticResource CompactButton}" Content="×" FontSize="15" Width="26" MinHeight="26" Padding="0" Background="Transparent" BorderThickness="0" Tag="toggleNavigation" Click="ShellNavigate" ToolTip="收起页面导航" AutomationProperties.Name="收起页面导航"/>
           </Grid>
-          <Button x:Name="ShellQuickButton" Style="{StaticResource ShellNavButton}" Tag="quick" Click="ShellNavigate" ToolTip="快速打开 · Ctrl+Shift+P" AutomationProperties.Name="快速打开"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="16"/><TextBlock x:Name="ShellQuickLabel" Text="快速打开" Margin="9,0,0,0"/></StackPanel></Button>
+          <Button x:Name="ShellQuickButton" Style="{StaticResource ShellNavButton}" Tag="quick" Click="ShellNavigate" ToolTip="快速打开 · Ctrl+K / Ctrl+Shift+P" AutomationProperties.Name="快速打开"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="16"/><TextBlock x:Name="ShellQuickLabel" Text="快速打开" Margin="9,0,0,0"/></StackPanel></Button>
         </StackPanel>
         <StackPanel Grid.Row="1" Margin="0,10,0,0">
           <Button x:Name="ShellHomeButton" Style="{StaticResource ShellNavButton}" Tag="home" Click="ShellNavigate" ToolTip="书房" AutomationProperties.Name="书房"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="16"/><TextBlock x:Name="ShellHomeLabel" Text="书房" Margin="9,0,0,0"/></StackPanel></Button>
@@ -195,8 +205,11 @@
         <MenuItem Header="新建" InputGestureText="Ctrl+N" Tag="new" Click="MenuAction"/>
         <MenuItem Header="打开…" InputGestureText="Ctrl+O" Tag="open" Click="MenuAction"/>
         <MenuItem x:Name="RecentMenu" Header="最近文件"/>
-        <MenuItem Header="快速打开…" InputGestureText="Ctrl+Shift+P" Tag="quick" Click="MenuAction"/>
+        <MenuItem Header="快速打开…" InputGestureText="Ctrl+K" Tag="quick" Click="MenuAction"/>
         <Separator/>
+        <MenuItem x:Name="TailCopyMenu" Header="复制为可编辑副本" Tag="tailCopy" Click="MenuAction" Visibility="Collapsed"/>
+        <MenuItem Header="导出 PDF…" Tag="pdf" Click="MenuAction"/>
+        <MenuItem Header="打印…" InputGestureText="Ctrl+P" Tag="print" Click="MenuAction"/>
         <MenuItem Header="保存" InputGestureText="Ctrl+S" Tag="save" Click="MenuAction"/>
         <MenuItem Header="另存为…" InputGestureText="Ctrl+Shift+S" Tag="saveAs" Click="MenuAction"/>
         <MenuItem Header="保存全部" InputGestureText="Ctrl+Alt+S" Tag="saveAll" Click="MenuAction"/>
@@ -209,6 +222,9 @@
           <MenuItem Header="UTF-8 BOM" Tag="reopen:Utf8Bom" Click="MenuAction"/>
           <MenuItem Header="UTF-16 LE" Tag="reopen:Utf16LE" Click="MenuAction"/>
           <MenuItem Header="UTF-16 BE" Tag="reopen:Utf16BE" Click="MenuAction"/>
+          <MenuItem Header="Big5" Tag="reopen:Big5" Click="MenuAction"/>
+          <MenuItem Header="Shift-JIS" Tag="reopen:ShiftJis" Click="MenuAction"/>
+          <MenuItem Header="Windows-1252" Tag="reopen:Windows1252" Click="MenuAction"/>
           <MenuItem Header="GB18030" Tag="reopen:Gb18030" Click="MenuAction"/>
         </MenuItem>
         <Separator/>
@@ -240,6 +256,12 @@
         <Separator/>
         <MenuItem Header="检查当前文档" Tag="validate" Click="MenuAction"/>
         <MenuItem Header="格式化 / 整理文本" Tag="format" Click="MenuAction" InputGestureText="Ctrl+Alt+F"/>
+        <MenuItem Header="格式化选区" Tag="formatSelection" Click="MenuAction" InputGestureText="Ctrl+Alt+Shift+F"/>
+        <MenuItem Header="上移行" Tag="MoveUp" Click="MenuAction" InputGestureText="Alt+↑"/>
+        <MenuItem Header="下移行" Tag="MoveDown" Click="MenuAction" InputGestureText="Alt+↓"/>
+        <MenuItem Header="复制行" Tag="Duplicate" Click="MenuAction" InputGestureText="Ctrl+Shift+D"/>
+        <MenuItem Header="删除行" Tag="Delete" Click="MenuAction" InputGestureText="Ctrl+Shift+K"/>
+        <MenuItem x:Name="WhitespaceMenu" Header="显示空白符" IsCheckable="True" Tag="whitespace" Click="MenuAction"/>
         <MenuItem Header="格式化选项…" Tag="formatOptions" Click="MenuAction"/>
       </MenuItem>
       <MenuItem Header="搜索(_S)">
@@ -294,10 +316,13 @@
         <TextBlock x:Name="ShellDocumentTitle" Grid.Column="1" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="6,0"/>
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
           <Button x:Name="OpenButton" Style="{StaticResource CompactButton}" Content="打开" Tag="open" Click="MenuAction" Margin="0,0,5,0" ToolTip="打开文件 · Ctrl+O"/>
+          <Button x:Name="TailCopyButton" Style="{StaticResource ShellPrimaryButton}" Content="复制为可编辑副本" Tag="tailCopy" Click="MenuAction" Visibility="Collapsed"/>
           <Button x:Name="SaveButton" Style="{StaticResource ShellPrimaryButton}" Content="保存" Tag="save" Click="MenuAction" Margin="0,0,5,0" ToolTip="Ctrl+S"/>
+          <Button x:Name="FormatButton" Style="{StaticResource CompactButton}" Content="格式化" Tag="format" Click="MenuAction" Background="{DynamicResource AccentBrush}" Foreground="White" Margin="0,0,8,0"/>
+          <Button x:Name="FormatMenuButton" Style="{StaticResource CompactButton}" Content="▾" Padding="6,0" Margin="-6,0,6,0" ToolTip="整理范围与快捷操作" Click="OpenFormatMenu"/>
           <Button x:Name="ReadingButton" Style="{StaticResource CompactButton}" Content="阅读模式" Tag="reading" Click="MenuAction" Margin="0,0,5,0" ToolTip="Ctrl+R"/>
           <Menu Background="Transparent" VerticalAlignment="Center"><MenuItem Header="更多 ▾" AutomationProperties.Name="编辑更多操作">
-            <MenuItem Header="格式化 / 整理文本" Tag="format" Click="MenuAction"/><MenuItem Header="JSON 结构" x:Name="ShellStructureMenu" Tag="structure" Click="MenuAction"/>
+            <MenuItem x:Name="ShellFormatMenu" Header="格式化 / 整理文本" Tag="format" Click="MenuAction"/><MenuItem Header="JSON 结构" x:Name="ShellStructureMenu" Tag="structure" Click="MenuAction"/>
             <MenuItem Header="Markdown 分屏编辑" x:Name="ShellMarkdownMenu" Tag="markdownPreview" Click="MenuAction"/>
             <MenuItem Header="摘录选区" Tag="annotate" Click="MenuAction"/><MenuItem Header="文件信息与编码…" Tag="information" Click="ShellNavigate"/>
             <MenuItem Header="导出 HTML（含图片）…" Tag="exportHtml" Click="MenuAction"/>
@@ -390,10 +415,11 @@
           <TextBlock x:Name="SearchCount" Text="输入查找内容" Margin="16,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
         </StackPanel>
         <Grid x:Name="ReplacePanel" Margin="0,8,0,0" Visibility="Collapsed">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <TextBox x:Name="ReplacementText" ToolTip="替换内容；正则捕获组使用 $1" AutomationProperties.Name="替换内容" TextChanged="SearchChanged"/>
-          <Button Grid.Column="1" Content="替换" Tag="replaceOne" Click="MenuAction" Margin="8,0,0,0"/>
-          <Button Grid.Column="2" Content="全部替换" Tag="replaceAll" Click="MenuAction" Margin="8,0,0,0"/>
+          <CheckBox x:Name="ScopeOption" Grid.Column="1" Content="仅在选区内" Click="ChangeScope" Margin="8,0,0,0"/>
+          <Button x:Name="ReplaceOneButton" Grid.Column="2" Content="替换" Tag="replaceOne" Click="MenuAction" Margin="8,0,0,0"/>
+          <Button x:Name="ReplaceAllButton" Grid.Column="3" Content="全部替换" Tag="replaceAll" Click="MenuAction" Margin="8,0,0,0"/>
         </Grid>
       </StackPanel>
     </Border>
@@ -517,6 +543,28 @@
               </ListBox>
             </TabItem>
             <TabItem x:Name="AnnotationTab" Header="批注">
+              <DockPanel>
+              <StackPanel DockPanel.Dock="Top" Margin="0,8,0,0">
+                <TextBox x:Name="AnnotationQuery" TextChanged="AnnotationFilterChanged"
+                         AutomationProperties.Name="搜索批注、摘录或标签" ToolTip="搜索批注、摘录或标签"/>
+                <ComboBox x:Name="AnnotationColorFilter" Margin="0,6,0,0" SelectedIndex="0"
+                          AutomationProperties.Name="筛选批注颜色" SelectionChanged="AnnotationFilterChanged">
+                  <ComboBoxItem Content="全部颜色"/>
+                  <ComboBoxItem Content="琥珀" Tag="Amber"/>
+                  <ComboBoxItem Content="蓝色" Tag="Blue"/>
+                  <ComboBoxItem Content="绿色" Tag="Green"/>
+                  <ComboBoxItem Content="玫瑰" Tag="Rose"/>
+                  <ComboBoxItem Content="紫色" Tag="Violet"/>
+                </ComboBox>
+              </StackPanel>
+              <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                <TextBlock x:Name="AnnotationStatus" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6"/>
+                <WrapPanel>
+                  <Button Content="原文" Tag="jump" Padding="5,2" Click="AnnotationSelectedAction"/>
+                  <Button Content="编辑" Tag="edit" Padding="5,2" Click="AnnotationSelectedAction" Margin="4,0"/>
+                  <Button Content="删除" Tag="delete" Padding="5,2" Click="AnnotationSelectedAction"/>
+                </WrapPanel>
+              </StackPanel>
               <ListBox x:Name="AnnotationList" Margin="0,12,0,0"
                        MouseDoubleClick="AnnotationDoubleClick" KeyDown="AnnotationKeyDown">
                 <ListBox.ItemTemplate>
@@ -528,6 +576,7 @@
                           <MenuItem Header="删除批注" Click="RemoveAnnotationClick"/>
                         </ContextMenu>
                       </StackPanel.ContextMenu>
+                      <Border Background="{Binding ColorBrush}" Height="3" Margin="0,0,0,5" CornerRadius="1.5"/>
                       <TextBlock Text="{Binding QuoteText}" TextWrapping="Wrap"
                                  TextTrimming="CharacterEllipsis" MaxHeight="42"/>
                       <TextBlock Text="{Binding NoteText}" TextWrapping="Wrap"
@@ -544,6 +593,7 @@
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
+              </DockPanel>
             </TabItem>
             <TabItem x:Name="OutlineTab" Header="文档目录">
               <ListBox x:Name="OutlineList" Margin="0,12,0,0" SelectionChanged="OutlineSelected">
@@ -567,7 +617,6 @@
             <TextBlock x:Name="PresentationHint" FontSize="11" Foreground="{DynamicResource MutedBrush}"
                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
             <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
-              <Button x:Name="FormatButton" Style="{StaticResource CompactButton}" Content="格式化" Tag="format" Click="MenuAction" Background="{DynamicResource AccentBrush}" Foreground="White" Margin="0,0,8,0"/>
               <Button Style="{StaticResource CompactButton}" Content="摘录" Tag="annotate" Click="MenuAction" Margin="0,0,8,0"
                       ToolTip="摘录选中文本 · Ctrl+Shift+A"/>
               <Button x:Name="StructureButton" Style="{StaticResource CompactButton}" Content="JSON 结构" Tag="structure" Click="MenuAction" Margin="0,0,14,0" ToolTip="只读查看 JSON 层级，可展开、折叠；保持原文"/>
@@ -625,7 +674,7 @@
                       Tag="Bold" Click="MarkdownWritingClick" ToolTip="加粗 · Ctrl+B" AutomationProperties.Name="加粗"/>
               <Button Style="{StaticResource CompactButton}" Content="I" FontStyle="Italic"
                       Tag="Italic" Click="MarkdownWritingClick" ToolTip="斜体 · Ctrl+I" AutomationProperties.Name="斜体"/>
-              <Button Style="{StaticResource CompactButton}" Content="链接" Tag="Link" Click="MarkdownWritingClick" ToolTip="插入链接 · Ctrl+K"/>
+              <Button Style="{StaticResource CompactButton}" Content="链接" Tag="Link" Click="MarkdownWritingClick" ToolTip="插入链接 · Ctrl+Alt+K"/>
               <Button Style="{StaticResource CompactButton}" Content="图片" Click="MarkdownImageClick"
                       ToolTip="选择图片，或直接粘贴截图、拖入单张图片" AutomationProperties.Name="插入本地图片"/>
               <Button Style="{StaticResource CompactButton}" Content="引用" Tag="Quote" Click="MarkdownWritingClick" ToolTip="引用 · Ctrl+Shift+Q"/>

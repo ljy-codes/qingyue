@@ -11,31 +11,74 @@ public partial class MainWindow
 {
     public void ToggleReading()
     {
-        if (CurrentTab is not { } tab) return;
+        if (CurrentTab is not { } tab || tab.File.IsReadOnlyTail) return;
         if (tab.IsReading)
         {
             if (markdownTab == tab) markdownTab = null;
             CaptureReadingViewport(tab);
-            tab.ViewportGeneration++;
+            var selection = tab.Kind == TextKind.Plain && tab.Rendered != null && tab.Reading != null
+                ? (Start: tab.Reading.DisplayToSource(tab.Rendered.OffsetAt(tab.Preview.Selection.Start)),
+                    End: tab.Reading.DisplayToSource(tab.Rendered.OffsetAt(tab.Preview.Selection.End)))
+                : EditorSelection(tab);
+            long generation = ++tab.ViewportGeneration;
             int offset = tab.ViewportAnchor ?? CurrentSourceAnchor(tab);
             tab.SourceAnchor = offset;
             tab.IsReading = false;
             tab.Editor.IsReadOnly = false;
             tab.ReleaseReadingResources();
             DocumentHost.Content = tab.EditorSurface;
-            tab.Editor.CaretIndex = EditorOffset(tab, offset);
+            if (tab.Kind == TextKind.Plain)
+            {
+                int start = EditorOffset(tab, selection.Start);
+                tab.Editor.Select(start, Math.Max(0, EditorOffset(tab, selection.End) - start));
+                double delta = tab.ViewportDelta;
+                Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () =>
+                {
+                    if (CurrentTab != tab || tab.IsReading || generation != tab.ViewportGeneration || !tab.Editor.IsLoaded) return;
+                    var rect = tab.Editor.GetRectFromCharacterIndex(EditorOffset(tab, offset));
+                    if (!rect.IsEmpty) tab.Editor.ScrollToVerticalOffset(Math.Max(0, tab.Editor.VerticalOffset + rect.Top - delta));
+                });
+            }
+            else
+            {
+                tab.Editor.CaretIndex = EditorOffset(tab, offset);
+                ScrollToCaret(tab);
+            }
             tab.Editor.Focus();
-            ScrollToCaret(tab);
         }
         else
         {
             int anchor = EditingViewportAnchor(tab);
             tab.ViewportAnchor = anchor;
-            tab.ViewportDelta = 0;
+            double delta = EditingDelta(tab, anchor);
+            var selection = EditorSelection(tab);
             EnterReading(tab, anchor);
+            RestorePlainSelection(tab, selection);
+            tab.ViewportDelta = delta;
             RestoreReadingViewport(tab, anchor, tab.ViewportDelta);
         }
         RefreshCurrent();
+    }
+
+    private static double EditingDelta(EditorTab tab, int anchor)
+    {
+        if (tab.Kind != TextKind.Plain || !tab.Editor.IsLoaded) return 0;
+        var rect = tab.Editor.GetRectFromCharacterIndex(EditorOffset(tab, anchor));
+        return rect.IsEmpty ? 0 : rect.Top;
+    }
+
+    private static void RestorePlainSelection(EditorTab tab, (int Start, int End) selection)
+    {
+        if (tab.Kind != TextKind.Plain || !tab.IsReading) return;
+        tab.SourceAnchor = selection.Start;
+        if (tab.Rendered != null && tab.Reading != null)
+            tab.Preview.Selection.Select(tab.Rendered.PointerAt(tab.Reading.SourceToDisplay(selection.Start)),
+                tab.Rendered.PointerAt(tab.Reading.SourceToDisplay(selection.End)));
+        else
+        {
+            int start = EditorOffset(tab, selection.Start);
+            tab.Editor.Select(start, EditorOffset(tab, selection.End) - start);
+        }
     }
 
     private static int CurrentSourceAnchor(EditorTab tab) =>
@@ -145,6 +188,11 @@ public partial class MainWindow
         if (followingOutline) return;
         if (!TryGetOutlineLocation(OutlineList.SelectedItem, out int sourceStart, out int displayStart)
             || CurrentTab is not { } tab) return;
+        JumpToOutline(tab, sourceStart, displayStart);
+    }
+
+    private void JumpToOutline(EditorTab tab, int sourceStart, int displayStart)
+    {
         RememberReadingPosition(tab);
         if (tab.IsReading && tab.Rendered is not null)
         {
@@ -232,8 +280,24 @@ public partial class MainWindow
         RefreshShellNavigation();
     }
 
+    private IntPtr OnAppearanceMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        const int settingChanged = 0x001A;
+        if (message == settingChanged && settings.FollowSystemAppearance && !exitInProgress)
+        {
+            bool dark = ReaderTheme.SystemDark(settings.Dark);
+            if (dark != settings.Dark)
+            {
+                settings.Dark = dark;
+                ApplyTheme(ReaderTheme.Parse(settings.Theme, dark));
+            }
+        }
+        return IntPtr.Zero;
+    }
+
     public void ApplyTheme(bool dark)
     {
+        settings.FollowSystemAppearance = false;
         settings.Dark = dark;
         ApplyTheme(ReaderTheme.Parse(settings.Theme, dark));
     }
@@ -246,6 +310,8 @@ public partial class MainWindow
         RebuildHome();
         RefreshLibraryPage();
         RefreshShellNavigation();
+        RefreshAnnotations();
+        annotationHighlightAdorner?.InvalidateVisual();
         foreach (var tab in tabs) RefreshSyntax(tab);
         SchedulePersist();
     }

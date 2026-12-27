@@ -32,7 +32,7 @@ public sealed class ExternalFileRefresh
 
     private ExternalRefreshResult Read(bool includeLocalChanges)
     {
-        if (!Snapshot.WasSaved || Snapshot.Path is null)
+        if (Snapshot.IsReadOnlyTail || !Snapshot.WasSaved || Snapshot.Path is null)
             return Result(ExternalRefreshStatus.Skipped);
         try
         {

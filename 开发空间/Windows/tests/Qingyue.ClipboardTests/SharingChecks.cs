@@ -183,6 +183,8 @@ internal static class SharingChecks
         string text = (string)result.Data.GetData(DataFormats.UnicodeText, false)!;
         Check(html.Contains("data:image/png;base64,", StringComparison.Ordinal),
             "Mermaid HTML did not contain a self-contained PNG: " + HtmlFragment(result.Data));
+        Check(html.Contains("sequenceDiagram", StringComparison.Ordinal) &&
+            html.Contains("请求😀", StringComparison.Ordinal), "HTML should retain hidden Mermaid source");
         Check(text.Contains("sequenceDiagram", StringComparison.Ordinal) &&
             text.Contains("A->>B: 请求😀", StringComparison.Ordinal),
             "Mermaid source text was not retained");

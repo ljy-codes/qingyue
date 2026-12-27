@@ -75,9 +75,9 @@ public partial class MainWindow
     {
         if (ShellNavigation is null) return;
         bool navVisible = settings.NavigationVisible && !focusMode;
-        bool compact = (ActualWidth > 0 ? ActualWidth : Width) < 1080 || focusMode;
+        bool compact = (ActualWidth > 0 ? ActualWidth : Width) < 1100 || focusMode;
         ShellNavigation.Visibility = navVisible ? Visibility.Visible : Visibility.Collapsed;
-        ShellNavigationColumn.Width = new GridLength(navVisible ? (compact ? 56 : 164) : 0);
+        ShellNavigationColumn.Width = new GridLength(navVisible ? (compact ? 60 : 148) : 0);
         if (ShellNavigationCloseButton is not null)
             ShellNavigationCloseButton.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         foreach (var label in new[] { ShellBrandLabel, ShellQuickLabel, ShellHomeLabel, ShellFilesLabel,
@@ -161,6 +161,7 @@ public partial class MainWindow
         var kind = Field("文档类型", Enum.GetValues<TextKind>(), tab.Kind);
         var codec = Field("保存编码", Enum.GetValues<TextCodec>(), tab.File.Codec);
         var ending = Field("文件换行", Enum.GetValues<LineEnding>(), tab.File.LineEnding);
+        kind.IsEnabled = codec.IsEnabled = ending.IsEnabled = !tab.File.IsReadOnlyTail;
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 20, 0, 0) };
         var cancel = new Button { Content = "取消", IsCancel = true, Margin = new Thickness(0, 0, 8, 0) };
         var apply = new Button { Content = "应用", IsDefault = true, Style = (Style)FindResource("ShellPrimaryButton") };

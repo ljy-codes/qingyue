@@ -141,13 +141,52 @@ public sealed class MermaidSequenceView : UserControl
 
         double y = Gutter + headerHeight + 24;
         int number = 0;
-        foreach (var item in diagram.Events)
+        var groups = new Stack<(double X, double Y, double Width)>();
+        var arrows = new List<double>();
+        int boundaryIndex = 0;
+        for (int eventIndex = 0; eventIndex <= diagram.Events.Count; eventIndex++)
         {
+            while (boundaryIndex < diagram.Boundaries.Count && diagram.Boundaries[boundaryIndex].EventIndex == eventIndex)
+            {
+                var marker = diagram.Boundaries[boundaryIndex++];
+                if (marker.Kind == "end")
+                {
+                    var frame = groups.Pop();
+                    var border = Theme(new Border
+                    {
+                        BorderThickness = new Thickness(1.3), CornerRadius = new CornerRadius(5),
+                        Width = frame.Width, Height = y - frame.Y, IsHitTestVisible = false
+                    }, (Border.BorderBrushProperty, "AccentTextBrush"));
+                    Add(border, frame.X, frame.Y, border.Width, border.Height);
+                    y += 8;
+                    continue;
+                }
+                if (marker.Kind == "else")
+                {
+                    var frame = groups.Peek();
+                    Segment(frame.X, y, frame.X + frame.Width, y, "MutedBrush", dashed: true);
+                }
+                else
+                {
+                    double x = Gutter - 12 + groups.Count * 6;
+                    groups.Push((x, y, Center(participants.Length - 1) + laneWidth - 2 * x + Gutter));
+                }
+                var current = groups.Peek();
+                var heading = Text($"[{marker.Kind}] {marker.Label}", current.Width - 24, "AccentTextBrush");
+                heading.FontWeight = FontWeights.SemiBold;
+                heading.TextAlignment = TextAlignment.Left;
+                double height = TextHeight(heading);
+                Add(heading, current.X + 10, y + 4, current.Width - 24, height);
+                y += height + 14;
+            }
+            if (eventIndex == diagram.Events.Count) break;
+            var item = diagram.Events[eventIndex];
             double from = Center(Index(item.From));
             double to = string.IsNullOrEmpty(item.To) && item.Kind == SequenceEventKind.Note
                 ? from : Center(Index(item.To));
             if (item.Kind == SequenceEventKind.Note)
             {
+                arrows.Add(y);
                 y = Note(item, from, to, y);
                 continue;
             }
@@ -164,6 +203,7 @@ public sealed class MermaidSequenceView : UserControl
             Add(backdrop, self ? from + 12 : (from + to - textWidth) / 2 - 4,
                 y, textWidth + 8, labelHeight + 4);
             double arrowY = y + labelHeight + 12;
+            arrows.Add(arrowY);
             if (self)
             {
                 double loop = Math.Max(48, laneWidth / 3);
@@ -189,12 +229,24 @@ public sealed class MermaidSequenceView : UserControl
         }
 
         double bottom = y + 8;
+        foreach (var bar in diagram.Activations)
+        {
+            double start = bar.Start < arrows.Count ? arrows[bar.Start] : y;
+            double last = bar.End <= arrows.Count ? arrows[bar.End - 1] : y;
+            var stripe = Theme(new Border
+            {
+                Width = 10, Height = Math.Max(16, last - start + 12),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(2)
+            }, (Border.BackgroundProperty, "PanelBrush"), (Border.BorderBrushProperty, "AccentTextBrush"));
+            Add(stripe, Center(Index(bar.Participant)) - 5 + Math.Min(3, bar.Depth) * 3, start - 6, 10, stripe.Height);
+            Panel.SetZIndex(stripe, -1);
+        }
         for (int i = 0; i < participants.Length; i++)
         {
             var life = Segment(Center(i), Gutter + headerHeight + 8, Center(i), bottom,
                 "MutedBrush", dashed: true, thickness: 1);
             life.Opacity = .6;
-            Panel.SetZIndex(life, -1);
+            Panel.SetZIndex(life, -2);
         }
         Finish(bottom + Gutter);
     }

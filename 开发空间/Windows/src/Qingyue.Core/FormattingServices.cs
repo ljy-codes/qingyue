@@ -67,15 +67,33 @@ internal static class FormattingServices
     private static string FormatPlain(string text, TextFormattingOptions options)
     {
         string normalized = Lf(text);
+        return AnalyzePlain(normalized, 0, normalized.Length, options, false).Text;
+    }
+
+    internal static (string Text, bool Structural, string? Warning) AnalyzePlain(
+        string source, int start, int length, TextFormattingOptions options, bool selection, bool restart = false)
+    {
+        CheckInput(source);
+        int end = start + length;
+        bool partialStart = start > 0 && source[start - 1] != '\n';
+        bool trailing = length > 0 && source[end - 1] == '\n';
+        bool partialEnd = !trailing && end < source.Length && source[end] != '\n';
+        int lineStart = partialStart ? source.LastIndexOf('\n', start - 1) + 1 : start;
+        int priorStart = lineStart < 2 ? 0 : source.LastIndexOf('\n', lineStart - 2) + 1;
+        bool priorBlank = source.AsSpan(priorStart, lineStart - priorStart).Trim().IsEmpty;
         var lines = new List<string>();
-        bool previousBlank = false;
-        foreach (string raw in normalized.Split('\n'))
+        bool previousBlank = lineStart > 0 && priorBlank;
+        var rawLines = source.Substring(start, length - (trailing ? 1 : 0)).Split('\n');
+        for (int i = 0; i < rawLines.Length; i++)
         {
-            string line = options.TrimTrailingWhitespace ? raw.TrimEnd(' ', '\t') : raw;
-            bool blank = string.IsNullOrWhiteSpace(line);
+            bool firstPartial = i == 0 && partialStart;
+            bool lastPartial = i == rawLines.Length - 1 && partialEnd;
+            string raw = rawLines[i];
+            string line = options.TrimTrailingWhitespace && !lastPartial ? raw.TrimEnd(' ', '\t') : raw;
+            bool blank = !firstPartial && !lastPartial && string.IsNullOrWhiteSpace(line);
             if (options.CollapseBlankLines && blank && previousBlank) continue;
             previousBlank = blank;
-            if (options.ExpandLeadingTabs)
+            if (options.ExpandLeadingTabs && !firstPartial)
             {
                 int columns = 0, position = 0;
                 while (position < line.Length && line[position] is ' ' or '\t')
@@ -86,15 +104,34 @@ internal static class FormattingServices
             }
             lines.Add(line);
         }
-        var headings = PlainHeading.Scan(lines);
+        var context = PlainHeading.Before(source.AsSpan(0, lineStart));
+        var headings = options.Outline ? PlainHeading.Scan(lines, context.Fence,
+            selection && options.Renumber, context.Previous) : null;
         var output = new List<string>();
         var counters = new List<int>();
+        bool structural = false, renumber = options.Renumber;
+        string? warning = null;
+        bool Partial(int i) => i == 0 && partialStart || i == lines.Count - 1 && partialEnd;
         for (int index = 0; index < lines.Count; index++)
         {
-            if (options.Outline && headings.TryGetValue(index, out var heading))
+            if (!Partial(index) && headings != null && headings.TryGetValue(index, out var heading))
             {
-                if (heading.Level == 1 && options.HeadingGap && output.Count > 0 && !string.IsNullOrWhiteSpace(output[^1]))
+                if (heading.Level == 1 && options.HeadingGap &&
+                    (output.Count > 0 ? !string.IsNullOrWhiteSpace(output[^1]) : !priorBlank))
+                {
                     output.Add(string.Empty);
+                    structural = true;
+                }
+                if (selection && renumber && !restart && counters.Count == 0)
+                {
+                    if (context.Previous is { } previous && previous.Level >= heading.Level - 1)
+                        counters.AddRange(previous.Parts);
+                    else if (heading.Level > 1 || heading.Parts[0] != 1)
+                    {
+                        renumber = false;
+                        warning = "缺少上文标题或父级，已保留原编号。可选择“整理编号（从 1 开始）”。";
+                    }
+                }
                 if (counters.Count < heading.Level)
                     while (counters.Count < heading.Level) counters.Add(1);
                 else
@@ -102,7 +139,8 @@ internal static class FormattingServices
                     counters[heading.Level - 1]++;
                     counters.RemoveRange(heading.Level, counters.Count - heading.Level);
                 }
-                var numbers = options.Renumber ? counters : heading.Parts;
+                var numbers = renumber ? counters : heading.Parts;
+                structural |= !numbers.SequenceEqual(heading.Parts);
                 output.Add(heading.Format(options.OutlineWidth, numbers));
             }
             else output.Add(lines[index]);
@@ -110,14 +148,17 @@ internal static class FormattingServices
         if (options.JoinWrappedLines)
         {
             var joined = new List<string>();
-            foreach (string line in output)
+            for (int i = 0; i < output.Count; i++)
             {
-                if (joined.Count > 0 && Joinable(joined[^1]) && Joinable(line) &&
+                string line = output[i];
+                if (!(i == 1 && partialStart || i == output.Count - 1 && partialEnd) && joined.Count > 0 && Joinable(joined[^1]) && Joinable(line) &&
                     LeadingIndent(joined[^1]) == LeadingIndent(line) && !SentenceEnd(joined[^1]))
                 {
                     string left = joined[^1].TrimEnd(), right = line.Trim();
                     bool word = left.Length > 0 && right.Length > 0 &&
+                        left[^1] < '\u2E80' && right[0] < '\u2E80' &&
                         char.IsLetterOrDigit(left[^1]) && char.IsLetterOrDigit(right[0]);
+                    structural = true;
                     joined[^1] = left + (word ? " " : string.Empty) + right;
                 }
                 else joined.Add(line);
@@ -126,9 +167,13 @@ internal static class FormattingServices
         }
         if (options.IndentParagraphs)
             for (int i = 0; i < output.Count; i++)
-                if (Joinable(output[i]) && (i == 0 || string.IsNullOrWhiteSpace(output[i - 1])))
+                if (!(i == 0 && partialStart || i == output.Count - 1 && partialEnd) &&
+                    Joinable(output[i]) && (i == 0 ? priorBlank : string.IsNullOrWhiteSpace(output[i - 1])))
+                {
+                    structural = true;
                     output[i] = "　　" + output[i].Trim();
-        return string.Join('\n', output);
+                }
+        return (string.Join('\n', output) + (trailing && output.Count > 0 ? "\n" : ""), structural, warning);
     }
 
     private static string LeadingIndent(string text) => new(text.TakeWhile(c => c is ' ' or '\t' or '　').ToArray());
