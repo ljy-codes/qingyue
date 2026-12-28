@@ -198,6 +198,7 @@ extension ReaderWindow {
         automaticSaveTimer?.invalidate()
         automaticSaveTimer = Timer.scheduledTimer(withTimeInterval: Self.automaticSaveInterval, repeats: true) { [weak self] _ in
             self?.automaticSaveUntitledDocuments()
+            self?.recordAutomaticHistorySnapshots()
         }
     }
 

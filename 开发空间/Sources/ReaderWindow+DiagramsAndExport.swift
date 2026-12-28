@@ -1,13 +1,32 @@
 import AppKit
 import CoreGraphics
+import CryptoKit
 import Foundation
 import UniformTypeIdentifiers
 
+enum MermaidDiagramCache {
+    private static let cache: NSCache<NSString, NSImage> = {
+        let c = NSCache<NSString, NSImage>()
+        c.countLimit = 64
+        return c
+    }()
+
+    static func key(isFlowchart: Bool, source: String, fontSize: CGFloat, dark: Bool) -> NSString {
+        let payload = "\(isFlowchart ? "flow" : "seq")|\(Int(fontSize.rounded()))|\(dark ? "d" : "l")|\(source)"
+        let digest = SHA256.hash(data: Data(payload.utf8)).map { String(format: "%02x", $0) }.joined()
+        return digest as NSString
+    }
+
+    static func image(forKey key: NSString) -> NSImage? { cache.object(forKey: key) }
+    static func store(_ image: NSImage, forKey key: NSString) { cache.setObject(image, forKey: key) }
+    static func clear() { cache.removeAllObjects() }
+}
+
 extension ReaderWindow {
-    func addSequenceDiagrams(_ text: NSAttributedString, source: String, forceLightForPrint: Bool = false) -> NSAttributedString {
-        guard source.utf16.count <= 500_000 else { return text }
+    static func renderDiagramsInto(_ text: NSAttributedString, source: String, fontSize: CGFloat, dark: Bool, lineSpacing: CGFloat, paragraphSpacing: CGFloat, mutedColor: NSColor) -> (attributed: NSAttributedString, notices: [String]) {
+        guard source.utf16.count <= 500_000 else { return (text, []) }
         let output = NSMutableAttributedString(attributedString: text)
-        guard let regex = try? NSRegularExpression(pattern: #"(?m)^ {0,3}(`{3,}|~{3,})mermaid[^\r\n]*\r?\n([\s\S]*?)^ {0,3}\1[ \t]*(?:\r?\n|$)"#) else { return text }
+        guard let regex = try? NSRegularExpression(pattern: #"(?m)^ {0,3}(`{3,}|~{3,})mermaid[^\r\n]*\r?\n([\s\S]*?)^ {0,3}\1[ \t]*(?:\r?\n|$)"#) else { return (text, []) }
         let ns = source as NSString
         let matches = regex.matches(in: source, range: NSRange(location: 0, length: ns.length))
         struct EditOp {
@@ -15,8 +34,8 @@ extension ReaderWindow {
             let replacement: NSAttributedString
         }
         var operations: [EditOp] = []
+        var notices: [String] = []
         var total = 0, events = 0
-        let useDark = forceLightForPrint ? false : dark
         for match in matches.prefix(12) {
             let body = ns.substring(with: match.range(at: 2)); total += body.utf16.count
             if total > 64_000 { break }
@@ -34,21 +53,31 @@ extension ReaderWindow {
             }
             guard let targetRange = matchedDisplayRange else { continue }
             do {
+                let cacheKey = MermaidDiagramCache.key(isFlowchart: isFlowchart, source: body, fontSize: fontSize + 1, dark: dark)
                 let image: NSImage
-                if isFlowchart {
+                if let cached = MermaidDiagramCache.image(forKey: cacheKey) {
+                    image = cached
+                } else if isFlowchart {
                     let diagram = try MermaidFlowchart.parse(body); events += diagram.edges.count
                     if events > 400 { break }
-                    image = try MermaidFlowchart.render(body, fontSize: fontSize + 1, dark: useDark)
+                    image = try MermaidFlowchart.render(body, fontSize: fontSize + 1, dark: dark)
+                    MermaidDiagramCache.store(image, forKey: cacheKey)
                 } else {
                     let diagram = try MermaidSequence.parse(body); events += diagram.events.count
                     if events > 400 { break }
-                    image = try MermaidSequence.render(body, fontSize: fontSize + 1, dark: useDark)
+                    image = try MermaidSequence.render(body, fontSize: fontSize + 1, dark: dark)
+                    MermaidDiagramCache.store(image, forKey: cacheKey)
                 }
                 let attachment = NSTextAttachment(); attachment.image = image
                 let width = min(680, image.size.width)
                 attachment.bounds = NSRect(x: 0, y: 0, width: width, height: image.size.height * width / max(1, image.size.width))
                 let label = NSMutableAttributedString(attachment: attachment)
-                let baseParagraph = NSMutableParagraphStyle(); baseParagraph.lineSpacing = readingLineSpacing; baseParagraph.paragraphSpacing = readingParagraphSpacing
+                let baseParagraph = NSMutableParagraphStyle()
+                baseParagraph.alignment = .center
+                baseParagraph.lineSpacing = lineSpacing
+                baseParagraph.paragraphSpacingBefore = round(fontSize * 0.5)
+                baseParagraph.paragraphSpacing = paragraphSpacing
+                label.addAttribute(.paragraphStyle, value: baseParagraph, range: NSRange(location: 0, length: label.length))
                 label.append(NSAttributedString(string: "\n", attributes: [.paragraphStyle: baseParagraph]))
                 label.addAttributes([
                     ReadingDocument.sourceRangeAttribute: NSValue(range: match.range),
@@ -61,9 +90,9 @@ extension ReaderWindow {
             } catch {
                 let prefix = isFlowchart ? "流程图保留源码：" : "时序图保留源码："
                 let reason = prefix + error.localizedDescription
-                if !forceLightForPrint { active?.mediaNotices.append(reason) }
+                notices.append(reason)
                 let notice = NSAttributedString(string: reason + "\n", attributes: [
-                    .foregroundColor: forceLightForPrint ? NSColor.darkGray : theme.muted,
+                    .foregroundColor: mutedColor,
                     .font: NSFont.systemFont(ofSize: fontSize),
                     ReadingDocument.sourceRangeAttribute: NSValue(range: NSRange(location: match.range.location, length: 0))
                 ])
@@ -73,12 +102,29 @@ extension ReaderWindow {
         for op in operations.reversed() {
             output.replaceCharacters(in: op.range, with: op.replacement)
         }
-        return output
+        return (output, notices)
+    }
+
+    func addSequenceDiagrams(_ text: NSAttributedString, source: String, forceLightForPrint: Bool = false) -> NSAttributedString {
+        let useDark = forceLightForPrint ? false : dark
+        let result = Self.renderDiagramsInto(text, source: source, fontSize: fontSize, dark: useDark, lineSpacing: readingLineSpacing, paragraphSpacing: readingParagraphSpacing, mutedColor: forceLightForPrint ? .darkGray : theme.muted)
+        if !forceLightForPrint { active?.mediaNotices.append(contentsOf: result.notices) }
+        return result.attributed
     }
 
     func showAttachment(_ attachment: NSTextAttachment) {
-        guard let image = attachment.image else { return }
-        let controller = ReaderResourceWindow(image: image, title: "图片 / 图表 · Ctrl+滚轮缩放")
+        let displayImage: NSImage?
+        let title: String
+        if let readingImg = attachment as? ReadingImageAttachment {
+            displayImage = NSImage(data: readingImg.originalData) ?? readingImg.image
+            let alt = readingImg.alternativeText.trimmingCharacters(in: .whitespacesAndNewlines)
+            title = (alt.isEmpty ? "图片预览" : alt) + " · 双击切换比例 · ⌘/Ctrl+滚轮缩放"
+        } else {
+            displayImage = attachment.image
+            title = "图片 / 图表 · 双击切换比例 · ⌘/Ctrl+滚轮缩放"
+        }
+        guard let image = displayImage else { return }
+        let controller = ReaderResourceWindow(image: image, title: title)
         retainResource(controller); controller.showWindow(nil)
     }
 
@@ -368,6 +414,21 @@ extension ReaderWindow {
             let drawOrigin = NSPoint(x: marginX, y: marginTop - slice.topY)
             if slice.glyphRange.length > 0 {
                 layoutManager.drawBackground(forGlyphRange: slice.glyphRange, at: drawOrigin)
+                let charRange = layoutManager.characterRange(forGlyphRange: slice.glyphRange, actualGlyphRange: nil)
+                storage.enumerateAttribute(TextFeatures.quoteDepthAttribute, in: charRange) { value, range, _ in
+                    guard let depth = value as? Int, depth > 0 else { return }
+                    let gRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+                    guard gRange.length > 0 else { return }
+                    let box = layoutManager.boundingRect(forGlyphRange: gRange, in: container).offsetBy(dx: drawOrigin.x, dy: drawOrigin.y)
+                    let lastG = max(gRange.location, NSMaxRange(gRange) - 1)
+                    let lastUsed = layoutManager.lineFragmentUsedRect(forGlyphAt: lastG, effectiveRange: nil).offsetBy(dx: drawOrigin.x, dy: drawOrigin.y)
+                    let h = max(12, lastUsed.maxY - box.minY - 2)
+                    let barColor = (storage.attribute(TextFeatures.quoteBarColorAttribute, at: range.location, effectiveRange: nil) as? NSColor) ?? NSColor(calibratedRed: 0.18, green: 0.36, blue: 0.60, alpha: 0.40)
+                    barColor.setFill()
+                    for level in 0..<min(6, depth) {
+                        NSBezierPath(roundedRect: NSRect(x: floor(drawOrigin.x + CGFloat(level) * 16 + 4), y: floor(box.minY + 1), width: 2, height: h), xRadius: 1, yRadius: 1).fill()
+                    }
+                }
                 layoutManager.drawGlyphs(forGlyphRange: slice.glyphRange, at: drawOrigin)
             }
             cgContext.restoreGState()
@@ -469,6 +530,9 @@ extension ReaderWindow {
         }
         cmds += [
             QuickOpenItem(id: "command:annotations", title: "查看当前文档批注", subtitle: "命令 · 摘录与备注", isOpen: false, badge: "命令"),
+            QuickOpenItem(id: "command:writing-stats", title: "写作统计与章节字数…", subtitle: "命令 · 今日目标与分章统计", isOpen: false, badge: "命令"),
+            QuickOpenItem(id: "command:local-history", title: "本地历史版本…", subtitle: "命令 · 对比并恢复历史快照", isOpen: false, badge: "命令"),
+            QuickOpenItem(id: "command:typewriter", title: typewriterScrolling ? "关闭打字机滚动" : "开启打字机滚动", subtitle: "命令 · 光标行保持居中", isOpen: false, badge: "命令"),
             QuickOpenItem(id: "command:export-pdf", title: "导出 PDF…", subtitle: "命令 · 矢量分页文档", isOpen: false, badge: "命令"),
             QuickOpenItem(id: "command:export-html", title: "导出自包含 HTML…", subtitle: "命令 · 图文单文件", isOpen: false, badge: "命令"),
             QuickOpenItem(id: "command:settings", title: "打开阅读与外观设置…", subtitle: "命令 · 偏好设置 (⌘,)", isOpen: false, badge: "命令"),
@@ -546,6 +610,9 @@ extension ReaderWindow {
             case "command:format": formatDocument(nil)
             case "command:format-selection": formatSelection(nil)
             case "command:annotations": showAnnotations(nil)
+            case "command:writing-stats": showWritingStats(nil)
+            case "command:local-history": showLocalHistory(nil)
+            case "command:typewriter": toggleTypewriterScrolling(nil)
             case "command:export-pdf": exportReadingPDF(nil)
             case "command:export-html": exportReadingHTML(nil)
             case "command:settings": showPreferences(nil)

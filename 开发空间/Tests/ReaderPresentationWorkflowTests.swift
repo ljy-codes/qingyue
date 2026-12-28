@@ -363,7 +363,6 @@ struct ReaderPresentationWorkflowTests {
         let anchor = (source as NSString).range(of: "Spaced").location
         editor.setSelectedRange(NSRange(location: anchor, length: 0))
         reader.textViewDidChangeSelection(Notification(name: NSTextView.didChangeSelectionNotification, object: editor))
-        let editorInset = editor.textContainerInset
 
         for cycle in 0..<3 {
             reader.toggleReading(nil)
@@ -372,12 +371,12 @@ struct ReaderPresentationWorkflowTests {
             try exactAnchor(reader, in: preview, source: anchor, display: anchor, context: "TXT preview exact source position")
             let displayedFont = try require(preview.textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont, "plain preview has a real ASCII font attribute")
             let displayedParagraph = try require(preview.textStorage?.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle, "plain preview has an explicit native paragraph style")
-            try expect(NSFontManager.shared.traits(of: displayedFont).contains(.fixedPitchFontMask) && displayedFont.fontName == font.fontName && displayedFont.pointSize == font.pointSize, "TXT preview uses the same monospace source font and size instead of prose typography")
-            try expect(displayedParagraph.lineSpacing == 0 && displayedParagraph.paragraphSpacing == 0 && displayedParagraph.paragraphSpacingBefore == 0, "TXT blank lines receive no invented paragraph or line spacing")
+            try expect(displayedFont.fontName == font.fontName && displayedFont.pointSize == font.pointSize, "TXT preview uses the exact same TXT font and size as the editor")
+            try expect(displayedParagraph.lineSpacing == 0 && displayedParagraph.paragraphSpacing == 0 && displayedParagraph.paragraphSpacingBefore == 0 && abs(displayedParagraph.lineHeightMultiple - paragraph.lineHeightMultiple) < 0.01, "TXT blank lines receive no invented paragraph spacing and match editor line height")
             try expect(displayedParagraph.tabStops.map(\.location) == paragraph.tabStops.map(\.location) && displayedParagraph.defaultTabInterval == paragraph.defaultTabInterval, "TXT preview retains the editor's shared two-column tab-stop policy")
             let previewScroll = try require(preview.enclosingScrollView, "TXT preview has its actual viewport")
-            let fullWidth = max(100, previewScroll.contentSize.width - editorInset.width * 2)
-            try expect(preview.textContainerInset == editorInset && abs((preview.textContainer?.containerSize.width ?? 0) - fullWidth) <= 1, "TXT preview keeps source margins and fills its viewport instead of a prose reading column")
+            let expectedContainerWidth = min(max(120, previewScroll.contentSize.width - 48), reader.writingWidth)
+            try expect(abs((preview.textContainer?.containerSize.width ?? 0) - expectedContainerWidth) <= 2, "TXT preview shares the centered TXT writing column width")
             for (index, offset) in probes.enumerated() {
                 let actual = try glyphOrigin(preview, offset: offset)
                 try expect(abs(actual.x - baseline[index].x) <= 1 && abs(actual.y - baseline[index].y) <= 1, "TXT glyph indentation and line positions match actual editing for UTF-16 offset \(offset), cycle \(cycle)")

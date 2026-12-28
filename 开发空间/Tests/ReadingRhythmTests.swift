@@ -29,7 +29,7 @@ struct ReadingRhythmTests {
         defaults.removeObject(forKey: "paragraphSpacing")
         defaults.removeObject(forKey: "readingWidth")
         let initial = ReadingTypography.base(in: defaults)
-        try expect(initial == ReadingTypography(fontName: "PingFang SC", lineSpacing: 6, paragraphSpacing: 13, width: 1_000_000), "missing base preferences preserve the reader's initial layout")
+        try expect(initial == ReadingTypography(fontName: "PingFang SC", lineSpacing: 6, paragraphSpacing: 13, width: 680), "missing base preferences use the comfortable 680pt default reading width")
         try expect(ReadingRhythm.still.typography(in: defaults) == initial && ReadingRhythm.loom.typography(in: defaults) == initial, "quiet and weaving use the same startup and return defaults")
         _ = ReadingRhythm.ink.typography(in: defaults)
         try expect(ReadingRhythm.still.typography(in: defaults).width == initial.width && defaults.object(forKey: "readingWidth") == nil, "entering and leaving paper does not invent a stored width")

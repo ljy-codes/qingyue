@@ -92,9 +92,11 @@ struct LayoutParityTests {
             try expect(moreMenu.items.contains { $0.action == action && $0.target === reader }, "secondary reading actions remain reachable through the native More menu")
         }
         let readingLabels = visibleButtons(tools).filter { !($0 is NSPopUpButton) }.map(\.title)
-        try expect(readingLabels == ["目录", "查找", "Aa"], "reading toolbar exposes only its compact actions beside More")
+        try expect(readingLabels == ["查找", "Aa"], "reading toolbar exposes only its compact actions beside More")
         try checkFooter(footer, root: root, editing: false)
-        try required(descendants(tools).compactMap { $0 as? NSButton }.first { $0.accessibilityIdentifier() == "ReaderDirectory" }, "directory is directly accessible").performClick(nil)
+        if sidebar.isHidden { reader.sidebarToggleForTests.performClick(nil) }
+        selector.selectItem(at: 0)
+        if let action = selector.action { _ = NSApp.sendAction(action, to: selector.target, from: selector) }
         root.layoutSubtreeIfNeeded()
         try expect(selector.indexOfSelectedItem == 0 && visibleButtons(sideScroll).map(\.title) == ["布局标题", "第二节"], "directory selection renders actual active-document headings")
         selector.selectItem(at: 1)
@@ -169,7 +171,7 @@ struct LayoutParityTests {
                 let rect = frame(button, root)
                 try expect(rect.minX >= -1 && rect.maxX <= root.bounds.maxX + 1, "visible action fits the \(Int(size.width))-point viewport")
             }
-            try expect(abs(frame(rail, root).width - (size.width < 1100 ? 60 : 148)) < 1, "narrow documents compact the shared navigation rail")
+            try expect(abs(frame(rail, root).width - 60) < 1, "document window keeps the shared navigation rail compact")
             try expect(abs(frame(tabs, root).minX - frame(rail, root).maxX) < 1 && abs(frame(tabs, root).maxX - root.bounds.maxX) < 1, "tab row follows the available document width")
         }
         try expect(rgb((sidebar as! ColorView).color) == "34363B", "classic dark sidebar keeps the shared graphite panel")

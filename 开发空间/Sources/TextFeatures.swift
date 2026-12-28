@@ -146,19 +146,27 @@ private enum MarkdownSVGRenderer {
               let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return nil }
         NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = context
         let canvasFill: NSColor
+        let borderColor: NSColor
         if isDarkCanvas {
             if let bg = palette?.background.usingColorSpace(.deviceRGB) {
                 canvasFill = NSColor(deviceRed: min(1, bg.redComponent * 0.85 + 0.14),
                                      green: min(1, bg.greenComponent * 0.85 + 0.15),
                                      blue: min(1, bg.blueComponent * 0.85 + 0.18), alpha: 1)
             } else {
-                canvasFill = NSColor(deviceRed: 0.14, green: 0.15, blue: 0.18, alpha: 1)
+                canvasFill = NSColor(deviceRed: 0.17, green: 0.18, blue: 0.21, alpha: 1)
             }
+            borderColor = NSColor(deviceWhite: 0.34, alpha: 0.7)
         } else {
-            canvasFill = .white
+            canvasFill = NSColor(deviceRed: 0.98, green: 0.984, blue: 0.992, alpha: 1)
+            borderColor = NSColor(deviceRed: 0.86, green: 0.88, blue: 0.91, alpha: 0.9)
         }
-        canvasFill.setFill(); NSRect(x: 0, y: 0, width: CGFloat(pw), height: CGFloat(ph)).fill()
-        vector.draw(in: NSRect(x: 0, y: 0, width: CGFloat(pw), height: CGFloat(ph)), from: .zero, operation: .sourceOver, fraction: 1)
+        let canvasRect = NSRect(x: 0, y: 0, width: CGFloat(pw), height: CGFloat(ph))
+        let radius = min(8 * CGFloat(scale), min(canvasRect.width, canvasRect.height) * 0.25)
+        let cardPath = NSBezierPath(roundedRect: canvasRect.insetBy(dx: 0.5 * CGFloat(scale), dy: 0.5 * CGFloat(scale)), xRadius: radius, yRadius: radius)
+        cardPath.addClip()
+        canvasFill.setFill(); cardPath.fill()
+        vector.draw(in: canvasRect, from: .zero, operation: .sourceOver, fraction: 1)
+        borderColor.setStroke(); cardPath.lineWidth = CGFloat(scale); cardPath.stroke()
         NSGraphicsContext.restoreGraphicsState()
         let image = NSImage(size: NSSize(width: w, height: h)); image.addRepresentation(bitmap)
         let title = delegate.title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -815,10 +823,30 @@ enum TextFeatures {
         storage.addAttributes([.foregroundColor: palette.foreground, .font: font], range: all)
         if kind == .plain {
             let source = lines(text)
-            for (index, heading) in PlainHeading.scan(source.map(\.text)) {
+            let isMono = NSFontManager.shared.traits(of: font).contains(.fixedPitchFontMask)
+            let plainChapterPattern = try? NSRegularExpression(
+                pattern: #"^\s*(?:第[〇零一二三四五六七八九十百千万两0-9]+[章节回卷部篇](?:\s*.*)?|(?:Chapter|Part)\s+[0-9IVXLCDM]+(?:\b.*)?)\s*$"#,
+                options: [.caseInsensitive]
+            )
+            func headingFont(size: CGFloat, bold: Bool) -> NSFont {
+                if isMono { return NSFont.monospacedSystemFont(ofSize: size, weight: bold ? .bold : .semibold) }
+                let resized = NSFont(name: font.fontName, size: size) ?? NSFont.systemFont(ofSize: size, weight: bold ? .bold : .semibold)
+                return NSFontManager.shared.convert(resized, toHaveTrait: .boldFontMask)
+            }
+            let outlined = PlainHeading.scan(source.map(\.text))
+            for (index, heading) in outlined {
                 let size = font.pointSize + [5, 3, 1, 0][min(3, heading.level - 1)]
-                let face = NSFont.monospacedSystemFont(ofSize: size, weight: heading.level == 1 ? .bold : .semibold)
+                let face = headingFont(size: size, bold: heading.level == 1)
                 storage.addAttributes([.font: face, .foregroundColor: heading.level == 1 ? palette.accent : palette.foreground], range: source[index].range)
+            }
+            if let re = plainChapterPattern {
+                for (index, line) in source.enumerated() where outlined[index] == nil {
+                    let nsLine = line.text as NSString
+                    if nsLine.length > 0 && nsLine.length <= 160 && re.firstMatch(in: line.text, range: NSRange(location: 0, length: nsLine.length)) != nil {
+                        let face = headingFont(size: font.pointSize + 3, bold: true)
+                        storage.addAttributes([.font: face, .foregroundColor: palette.accent], range: line.range)
+                    }
+                }
             }
             return
         }
@@ -911,6 +939,69 @@ enum TextFeatures {
         }
     }
 
+    /// Incremental viewport/paragraph highlighting for large documents (>200k chars)
+    /// so TXT novels and huge logs never hit a highlighting cliff.
+    static func highlightRange(_ storage: NSTextStorage, range rawRange: NSRange, kind: TextKind, palette: EditorPalette, font: NSFont) {
+        let totalLength = storage.length
+        guard totalLength > 0 else { return }
+        let clampedStart = max(0, min(rawRange.location, totalLength))
+        let clampedEnd = max(clampedStart, min(NSMaxRange(rawRange), totalLength))
+        guard clampedEnd > clampedStart else { return }
+        let ns = storage.string as NSString
+        let target = ns.lineRange(for: NSRange(location: clampedStart, length: clampedEnd - clampedStart))
+        guard target.length > 0, NSMaxRange(target) <= totalLength else { return }
+        let slice = ns.substring(with: target)
+
+        storage.beginEditing()
+        defer { storage.endEditing() }
+        storage.removeAttribute(.kern, range: target)
+        storage.addAttributes([.foregroundColor: palette.foreground, .font: font], range: target)
+
+        if kind == .plain {
+            let isMono = NSFontManager.shared.traits(of: font).contains(.fixedPitchFontMask)
+            let chapterRegex = try? NSRegularExpression(
+                pattern: #"^\s*(?:第[〇零一二三四五六七八九十百千万两0-9]+[章节回卷部篇](?:\s*.*)?|(?:Chapter|Part)\s+[0-9IVXLCDM]+(?:\b.*)?)\s*$"#,
+                options: [.caseInsensitive]
+            )
+            func headingFont(size: CGFloat, bold: Bool) -> NSFont {
+                if isMono { return NSFont.monospacedSystemFont(ofSize: size, weight: bold ? .bold : .semibold) }
+                let resized = NSFont(name: font.fontName, size: size) ?? NSFont.systemFont(ofSize: size, weight: bold ? .bold : .semibold)
+                return NSFontManager.shared.convert(resized, toHaveTrait: .boldFontMask)
+            }
+            let sliceLines = lines(slice)
+            let outlined = PlainHeading.scan(sliceLines.map(\.text))
+            for (index, heading) in outlined {
+                let globalRange = NSRange(location: target.location + sliceLines[index].range.location, length: sliceLines[index].range.length)
+                let size = font.pointSize + [5, 3, 1, 0][min(3, heading.level - 1)]
+                let face = headingFont(size: size, bold: heading.level == 1)
+                storage.addAttributes([.font: face, .foregroundColor: heading.level == 1 ? palette.accent : palette.foreground], range: globalRange)
+            }
+            if let re = chapterRegex {
+                for (index, line) in sliceLines.enumerated() where outlined[index] == nil {
+                    let nsLine = line.text as NSString
+                    if nsLine.length > 0 && nsLine.length <= 160 && re.firstMatch(in: line.text, range: NSRange(location: 0, length: nsLine.length)) != nil {
+                        let globalRange = NSRange(location: target.location + line.range.location, length: line.range.length)
+                        let face = headingFont(size: font.pointSize + 3, bold: true)
+                        storage.addAttributes([.font: face, .foregroundColor: palette.accent], range: globalRange)
+                    }
+                }
+            }
+            return
+        }
+
+        // For non-plain large files, run lightweight line-local coloring on the visible slice.
+        let temp = NSTextStorage(string: slice, attributes: [.font: font, .foregroundColor: palette.foreground])
+        highlight(temp, kind: kind, palette: palette, font: font)
+        temp.enumerateAttributes(in: NSRange(location: 0, length: temp.length)) { attrs, localRange, _ in
+            let globalRange = NSRange(location: target.location + localRange.location, length: localRange.length)
+            guard NSMaxRange(globalRange) <= totalLength else { return }
+            var copied: [NSAttributedString.Key: Any] = [:]
+            if let c = attrs[.foregroundColor] { copied[.foregroundColor] = c }
+            if let f = attrs[.font] { copied[.font] = f }
+            if !copied.isEmpty { storage.addAttributes(copied, range: globalRange) }
+        }
+    }
+
     static func diagnostic(_ text: String, kind: TextKind) -> String? {
         switch kind {
         case .json, .jsonc:
@@ -935,9 +1026,18 @@ enum TextFeatures {
         try JSONTokenParser(text, allowComments: false).formatted()
     }
 
-    static func headings(_ text: String) -> [(title: String, range: NSRange)] {
+    static let quoteDepthAttribute = NSAttributedString.Key("qingyue.quoteDepth")
+    static let quoteBarColorAttribute = NSAttributedString.Key("qingyue.quoteBarColor")
+    static let headingLevelAttribute = NSAttributedString.Key("qingyue.headingLevel")
+    static let codeBlockIDAttribute = NSAttributedString.Key("qingyue.codeBlockID")
+    static let codeLanguageAttribute = NSAttributedString.Key("qingyue.codeLanguage")
+    static let codeSourceAttribute = NSAttributedString.Key("qingyue.codeSource")
+    static let footnoteIDAttribute = NSAttributedString.Key("qingyue.footnoteID")
+    static let footnoteTargetAttribute = NSAttributedString.Key("qingyue.footnoteTarget")
+
+    static func headingEntries(_ text: String) -> [(title: String, level: Int, range: NSRange)] {
         let sourceLines = lines(text)
-        var result: [(String, NSRange)] = []
+        var result: [(String, Int, NSRange)] = []
         var fence: Character?
         var fenceLength = 0
         let metadataEnd = frontmatterEnd(sourceLines)
@@ -954,13 +1054,58 @@ enum TextFeatures {
             }
             if fence != nil { continue }
             if let title = headingTitle(line.text) {
-                result.append((title.title, line.range))
-            } else if setextLevel(at: index, in: sourceLines) != nil {
-                result.append((trimmed, line.range)); index += 1
+                result.append((title.title, title.level, line.range))
+            } else if let level = setextLevel(at: index, in: sourceLines) {
+                result.append((trimmed, level, line.range)); index += 1
             }
         }
         return result
     }
+
+    static func headings(_ text: String) -> [(title: String, range: NSRange)] {
+        headingEntries(text).map { ($0.title, $0.range) }
+    }
+
+    private static func headingInk(for palette: EditorPalette, level: Int) -> NSColor {
+        guard let fg = palette.foreground.usingColorSpace(.sRGB),
+              let bg = palette.background.usingColorSpace(.sRGB) else { return palette.foreground }
+        let isDark = (0.2126 * bg.redComponent + 0.7152 * bg.greenComponent + 0.0722 * bg.blueComponent) < 0.45
+        if level >= 5 { return palette.muted }
+        let lift: CGFloat = level <= 2 ? 0.14 : 0.06
+        if isDark {
+            return NSColor(srgbRed: min(1, fg.redComponent + (1 - fg.redComponent) * lift),
+                           green: min(1, fg.greenComponent + (1 - fg.greenComponent) * lift),
+                           blue: min(1, fg.blueComponent + (1 - fg.blueComponent) * lift),
+                           alpha: 1)
+        } else {
+            return NSColor(srgbRed: max(0, fg.redComponent * (1 - lift)),
+                           green: max(0, fg.greenComponent * (1 - lift)),
+                           blue: max(0, fg.blueComponent * (1 - lift)),
+                           alpha: 1)
+        }
+    }
+
+    private static func headingTypography(level: Int, fontSize: CGFloat, isFirstBlock: Bool) -> (font: NSFont, spacingBefore: CGFloat, spacingAfter: CGFloat) {
+        let clamped = min(6, max(1, level))
+        let delta: CGFloat
+        let weight: NSFont.Weight
+        let beforeRatio: CGFloat
+        let afterRatio: CGFloat
+        switch clamped {
+        case 1: delta = 10; weight = .bold; beforeRatio = 1.6; afterRatio = 0.6
+        case 2: delta = 6; weight = .semibold; beforeRatio = 1.45; afterRatio = 0.55
+        case 3: delta = 3; weight = .semibold; beforeRatio = 1.3; afterRatio = 0.45
+        case 4: delta = 1; weight = .semibold; beforeRatio = 1.15; afterRatio = 0.4
+        case 5: delta = 0; weight = .medium; beforeRatio = 1.05; afterRatio = 0.35
+        default: delta = -1; weight = .medium; beforeRatio = 1.0; afterRatio = 0.3
+        }
+        return (NSFont.systemFont(ofSize: max(12, fontSize + delta), weight: weight),
+                isFirstBlock ? 0 : round(fontSize * beforeRatio),
+                round(fontSize * afterRatio))
+    }
+
+    private static let footnoteDefPattern = try? NSRegularExpression(pattern: #"^ {0,3}\[\^([^\s\]\r\n]+)\]:[ \t]*(.*)$"#)
+    private static let footnoteRefPattern = try? NSRegularExpression(pattern: #"\[\^([^\s\]\r\n]+)\]"#)
 
     /// A deliberately small native renderer: no HTML evaluation, scripts,
     /// image downloads or WebView. Safe inline SVG is rasterized locally. Basic GFM tables use TextKit's native table blocks.
@@ -968,19 +1113,69 @@ enum TextFeatures {
         let output = NSMutableAttributedString()
         let baseFont = NSFont.systemFont(ofSize: fontSize)
         let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = 5
-        paragraph.paragraphSpacing = 7
+        paragraph.lineSpacing = 6
+        paragraph.paragraphSpacing = round(fontSize)
         let base: [NSAttributedString.Key: Any] = [.font: baseFont, .foregroundColor: palette.foreground, .paragraphStyle: paragraph]
         let codeFont = NSFont.monospacedSystemFont(ofSize: max(11, fontSize - 1), weight: .regular)
         let sourceLines = lines(text)
         let linkDefinitions = MarkdownLinks.referenceDefinitions(in: text)
         let linkReferences = MarkdownLinks.references(in: text)
         let definitionStarts = Set(linkDefinitions.map { $0.range.location })
+
+        // Pre-scan footnote definitions outside fenced code blocks and frontmatter.
+        let metadataEnd = frontmatterEnd(sourceLines)
+        var footnotes: [String: String] = [:]
+        var footnoteOrder: [String] = []
+        var footnoteLineIndexes = Set<Int>()
+        do {
+            var scanFence: Character?
+            var scanFenceLen = 0
+            var scanIdx = 0
+            while scanIdx < sourceLines.count {
+                if let end = metadataEnd, scanIdx <= end { scanIdx += 1; continue }
+                let raw = sourceLines[scanIdx].text
+                let tr = raw.trimmingCharacters(in: .whitespaces)
+                if let m = blockFenceMarker(raw) {
+                    if scanFence == nil { scanFence = m.character; scanFenceLen = m.count }
+                    else if m.character == scanFence && m.count >= scanFenceLen && tr.dropFirst(m.count).trimmingCharacters(in: .whitespaces).isEmpty { scanFence = nil }
+                    scanIdx += 1; continue
+                }
+                if scanFence == nil, let re = footnoteDefPattern,
+                   let match = re.firstMatch(in: raw, range: NSRange(location: 0, length: (raw as NSString).length)) {
+                    let nsLine = raw as NSString
+                    let fnID = nsLine.substring(with: match.range(at: 1))
+                    var bodyParts = [nsLine.substring(with: match.range(at: 2)).trimmingCharacters(in: .whitespaces)]
+                    footnoteLineIndexes.insert(scanIdx)
+                    var cont = scanIdx + 1
+                    while cont < sourceLines.count {
+                        let nextText = sourceLines[cont].text
+                        if nextText.hasPrefix("    ") || nextText.hasPrefix("\t") {
+                            bodyParts.append(nextText.trimmingCharacters(in: .whitespaces))
+                            footnoteLineIndexes.insert(cont)
+                            cont += 1
+                        } else {
+                            break
+                        }
+                    }
+                    let joined = bodyParts.filter { !$0.isEmpty }.joined(separator: " ")
+                    if footnotes[fnID] == nil { footnoteOrder.append(fnID) }
+                    footnotes[fnID] = joined
+                    scanIdx = cont
+                    continue
+                }
+                scanIdx += 1
+            }
+        }
+        var footnoteNumbers: [String: Int] = [:]
+        for (idx, fnID) in footnoteOrder.enumerated() { footnoteNumbers[fnID] = idx + 1 }
+
         var fence: Character?
         var fenceLength = 0
         var fenceKind: TextKind?
+        var fenceLanguageLabel = ""
         var fenceDisplayStart: Int?
-        let metadataEnd = frontmatterEnd(sourceLines)
+        var fenceSourceLines: [String] = []
+        var nextCodeBlockID = 1
         var svgCount = 0, svgPixels = 0
         var index = 0
         while index < sourceLines.count {
@@ -1000,32 +1195,68 @@ enum TextFeatures {
             let trimmed = line.text.trimmingCharacters(in: .whitespaces)
             if let end = metadataEnd, index <= end {
                 var attrs = base; attrs[.font] = codeFont; attrs[.foregroundColor] = palette.muted
+                let metaStyle = paragraph.mutableCopy() as! NSMutableParagraphStyle
+                metaStyle.paragraphSpacing = index == end ? round(fontSize) : 2
+                attrs[.paragraphStyle] = metaStyle
                 output.append(NSAttributedString(string: line.text + "\n", attributes: attrs)); index += 1; continue
             }
             if let marker = blockFenceMarker(line.text) {
                 if fence == nil {
                     fence = marker.character; fenceLength = marker.count
                     let info = trimmed.dropFirst(marker.count).trimmingCharacters(in: .whitespaces)
-                    fenceKind = languageKind(forFenceInfo: String(info))
+                    let infoStr = String(info)
+                    fenceLanguageLabel = infoStr.split(whereSeparator: { $0.isWhitespace }).first.map(String.init) ?? ""
+                    fenceKind = languageKind(forFenceInfo: infoStr)
                     fenceDisplayStart = output.length
+                    fenceSourceLines = []
                     index += 1; continue
                 }
                 if marker.character == fence && marker.count >= fenceLength && trimmed.dropFirst(marker.count).trimmingCharacters(in: .whitespaces).isEmpty {
-                    if let kind = fenceKind, let codeStart = fenceDisplayStart, output.length > codeStart, kind != .plain && kind != .markdown {
-                        highlightAttributedCodeBlock(output, range: NSRange(location: codeStart, length: output.length - codeStart), kind: kind, palette: palette, font: codeFont)
+                    if let codeStart = fenceDisplayStart, output.length > codeStart {
+                        let codeRange = NSRange(location: codeStart, length: output.length - codeStart)
+                        if let kind = fenceKind, kind != .plain && kind != .markdown {
+                            highlightAttributedCodeBlock(output, range: codeRange, kind: kind, palette: palette, font: codeFont)
+                        }
+                        let rawCode = fenceSourceLines.joined(separator: "\n")
+                        let blockID = nextCodeBlockID; nextCodeBlockID += 1
+                        output.addAttributes([
+                            codeBlockIDAttribute: blockID,
+                            codeLanguageAttribute: fenceLanguageLabel,
+                            codeSourceAttribute: rawCode
+                        ], range: codeRange)
+                        // Add bottom spacing to the last line of the code block.
+                        let lastNL = (output.string as NSString).range(of: "\n", options: .backwards, range: codeRange)
+                        if lastNL.location != NSNotFound {
+                            let lastLineStart = max(codeStart, (output.string as NSString).lineRange(for: NSRange(location: max(codeStart, lastNL.location - 1), length: 0)).location)
+                            let lastLineRange = NSRange(location: lastLineStart, length: NSMaxRange(codeRange) - lastLineStart)
+                            if let existing = output.attribute(.paragraphStyle, at: lastLineRange.location, effectiveRange: nil) as? NSParagraphStyle,
+                               let styled = existing.mutableCopy() as? NSMutableParagraphStyle {
+                                styled.paragraphSpacing = round(fontSize)
+                                output.addAttribute(.paragraphStyle, value: styled, range: lastLineRange)
+                            }
+                        }
                     }
-                    fence = nil; fenceKind = nil; fenceDisplayStart = nil
-                    output.append(NSAttributedString(string: "\n", attributes: base))
+                    fence = nil; fenceKind = nil; fenceDisplayStart = nil; fenceLanguageLabel = ""; fenceSourceLines = []
                     index += 1; continue
                 }
             }
             if fence != nil {
                 blockKind = "code"
+                fenceSourceLines.append(line.text)
                 var attrs = base
                 attrs[.font] = codeFont
                 attrs[.foregroundColor] = (fenceKind == nil || fenceKind == .plain || fenceKind == .markdown) ? palette.string : palette.foreground
-                attrs[.backgroundColor] = palette.muted.withAlphaComponent(0.09)
+                let codeStyle = paragraph.mutableCopy() as! NSMutableParagraphStyle
+                codeStyle.paragraphSpacing = 0
+                codeStyle.paragraphSpacingBefore = fenceSourceLines.count == 1 ? 6 : 0
+                attrs[.paragraphStyle] = codeStyle
                 output.append(NSAttributedString(string: line.text + "\n", attributes: attrs))
+                index += 1; continue
+            }
+            if footnoteLineIndexes.contains(index) { index += 1; continue }
+            if trimmed.isEmpty {
+                // Skip standalone blank separator lines; vertical rhythm is
+                // controlled semantically via paragraphSpacing / paragraphSpacingBefore.
                 index += 1; continue
             }
             if let svg = svgBlock(at: index, in: sourceLines) {
@@ -1036,15 +1267,22 @@ enum TextFeatures {
                     let image = result.image
                     let attachment = NSTextAttachment()
                     attachment.image = image
-                    let width = min(760, max(1, image.size.width))
+                    let width = min(680, max(1, image.size.width))
                     let height = image.size.height * width / max(1, image.size.width)
                     attachment.bounds = NSRect(x: 0, y: 0, width: width, height: height)
+                    let svgStyle = paragraph.mutableCopy() as! NSMutableParagraphStyle
+                    svgStyle.alignment = .center
+                    svgStyle.paragraphSpacingBefore = output.length == 0 ? 0 : round(fontSize * 0.5)
+                    svgStyle.paragraphSpacing = round(fontSize)
                     let rendered = NSMutableAttributedString(attachment: attachment)
-                    rendered.addAttribute(NSAttributedString.Key("qingyue.svgSource"), value: svg.source,
-                                          range: NSRange(location: 0, length: rendered.length))
-                    rendered.addAttribute(NSAttributedString.Key("qingyue.imageAlt"), value: result.title, range: NSRange(location: 0, length: rendered.length))
+                    rendered.addAttributes([
+                        NSAttributedString.Key("qingyue.svgSource"): svg.source,
+                        NSAttributedString.Key("qingyue.imageAlt"): result.title,
+                        .paragraphStyle: svgStyle
+                    ], range: NSRange(location: 0, length: rendered.length))
                     output.append(rendered)
-                    output.append(NSAttributedString(string: "\n", attributes: base))
+                    var nlAttrs = base; nlAttrs[.paragraphStyle] = svgStyle
+                    output.append(NSAttributedString(string: "\n", attributes: nlAttrs))
                 } else {
                     var attrs = base
                     attrs[.foregroundColor] = palette.muted
@@ -1061,35 +1299,60 @@ enum TextFeatures {
                orderedListPattern?.firstMatch(in: line.text, range: lineRange) == nil {
                 blockKind = "code"
                 var attrs = base; attrs[.font] = codeFont; attrs[.foregroundColor] = palette.string
+                let codeStyle = paragraph.mutableCopy() as! NSMutableParagraphStyle
+                codeStyle.lineSpacing = 4; codeStyle.paragraphSpacing = 0; codeStyle.firstLineHeadIndent = 14; codeStyle.headIndent = 14
+                attrs[.paragraphStyle] = codeStyle
                 output.append(NSAttributedString(string: line.text + "\n", attributes: attrs)); index += 1; continue
             }
             if definitionStarts.contains(line.range.location) { index += 1; continue }
             if let table = table(at: index, in: sourceLines) {
                 blockKind = "table"
-                appendTable(table.rows, alignments: table.alignments, to: output, base: base, palette: palette, codeFont: codeFont, fontSize: fontSize, references: linkReferences)
-                output.append(NSAttributedString(string: "\n", attributes: base))
+                appendTable(table.rows, alignments: table.alignments, to: output, base: base, palette: palette, codeFont: codeFont, fontSize: fontSize, references: linkReferences, footnotes: footnotes, footnoteNumbers: footnoteNumbers)
+                let afterTableStyle = NSMutableParagraphStyle()
+                afterTableStyle.paragraphSpacing = round(fontSize * 0.6)
+                afterTableStyle.lineSpacing = 0
+                var spacerAttrs = base; spacerAttrs[.font] = NSFont.systemFont(ofSize: 4); spacerAttrs[.paragraphStyle] = afterTableStyle
+                output.append(NSAttributedString(string: "\n", attributes: spacerAttrs))
                 index = table.end; continue
             } else if let heading = headingTitle(line.text) {
                 blockKind = "heading"
+                let typo = headingTypography(level: heading.level, fontSize: fontSize, isFirstBlock: output.length == 0)
+                let hStyle = paragraph.mutableCopy() as! NSMutableParagraphStyle
+                hStyle.lineSpacing = 4
+                hStyle.paragraphSpacingBefore = typo.spacingBefore
+                hStyle.paragraphSpacing = typo.spacingAfter
                 var attrs = base
-                attrs[.font] = NSFont.systemFont(ofSize: fontSize + CGFloat(max(1, 5 - heading.level)) * 2, weight: .semibold)
-                attrs[.foregroundColor] = palette.accent
-                output.append(inline(heading.title, attributes: attrs, palette: palette, codeFont: codeFont, references: linkReferences))
+                attrs[.font] = typo.font
+                attrs[.foregroundColor] = headingInk(for: palette, level: heading.level)
+                attrs[.paragraphStyle] = hStyle
+                attrs[headingLevelAttribute] = heading.level
+                output.append(inline(heading.title, attributes: attrs, palette: palette, codeFont: codeFont, references: linkReferences, footnotes: footnotes, footnoteNumbers: footnoteNumbers))
+                output.append(NSAttributedString(string: "\n", attributes: attrs))
+                index += 1; continue
             } else if let level = setextLevel(at: index, in: sourceLines) {
                 blockKind = "heading"
+                let typo = headingTypography(level: level, fontSize: fontSize, isFirstBlock: output.length == 0)
+                let hStyle = paragraph.mutableCopy() as! NSMutableParagraphStyle
+                hStyle.lineSpacing = 4
+                hStyle.paragraphSpacingBefore = typo.spacingBefore
+                hStyle.paragraphSpacing = typo.spacingAfter
                 var attrs = base
-                attrs[.font] = NSFont.systemFont(ofSize: fontSize + (level == 1 ? 8 : 6), weight: .semibold)
-                attrs[.foregroundColor] = palette.accent
-                output.append(inline(trimmed, attributes: attrs, palette: palette, codeFont: codeFont, references: linkReferences))
-                index += 1
+                attrs[.font] = typo.font
+                attrs[.foregroundColor] = headingInk(for: palette, level: level)
+                attrs[.paragraphStyle] = hStyle
+                attrs[headingLevelAttribute] = level
+                output.append(inline(trimmed, attributes: attrs, palette: palette, codeFont: codeFont, references: linkReferences, footnotes: footnotes, footnoteNumbers: footnoteNumbers))
+                output.append(NSAttributedString(string: "\n", attributes: attrs))
+                index += 2; continue
             } else if isThematicBreak(line.text) {
+                blockKind = "rule"
                 let block = NSTextBlock()
                 block.setContentWidth(100, type: .percentageValueType)
                 block.setWidth(0.75, type: .absoluteValueType, for: .border, edge: .minY)
-                block.setBorderColor(palette.muted.withAlphaComponent(0.45), for: .minY)
+                block.setBorderColor(palette.muted.withAlphaComponent(0.32), for: .minY)
                 let style = paragraph.mutableCopy() as! NSMutableParagraphStyle
-                style.textBlocks = [block]; style.paragraphSpacing = 12
-                var attrs = base; attrs[.font] = NSFont.systemFont(ofSize: 5); attrs[.paragraphStyle] = style
+                style.textBlocks = [block]; style.paragraphSpacingBefore = round(fontSize * 0.8); style.paragraphSpacing = round(fontSize * 0.8)
+                var attrs = base; attrs[.font] = NSFont.systemFont(ofSize: 4); attrs[.paragraphStyle] = style
                 output.append(NSAttributedString(string: "\u{200B}\n", attributes: attrs)); index += 1; continue
             } else if trimmed.hasPrefix(">") {
                 blockKind = "quote"
@@ -1103,21 +1366,30 @@ enum TextFeatures {
                 let depth = max(1, quoteDepth)
                 var attrs = base
                 attrs[.foregroundColor] = palette.muted
+                attrs[quoteDepthAttribute] = depth
+                attrs[quoteBarColorAttribute] = palette.accent.withAlphaComponent(0.40)
                 let style = paragraph.mutableCopy() as! NSMutableParagraphStyle
-                let indent = CGFloat(depth) * 15
+                let indent = CGFloat(depth) * 16 + 6
                 style.headIndent = indent; style.firstLineHeadIndent = indent
+                let nextIsQuote = index + 1 < sourceLines.count && sourceLines[index + 1].text.trimmingCharacters(in: .whitespaces).hasPrefix(">")
+                style.paragraphSpacing = nextIsQuote ? max(4, round(fontSize * 0.35)) : round(fontSize)
                 attrs[.paragraphStyle] = style
-                let bars = String(repeating: "▎ ", count: depth)
-                output.append(inline(bars + String(rest), attributes: attrs, palette: palette, codeFont: codeFont, references: linkReferences))
+                output.append(inline(String(rest), attributes: attrs, palette: palette, codeFont: codeFont, references: linkReferences, footnotes: footnotes, footnoteNumbers: footnoteNumbers))
+                output.append(NSAttributedString(string: "\n", attributes: attrs))
+                index += 1; continue
             } else {
                 var content = line.text
                 var listAttrs = base
+                var isListLine = false
+                var taskCheckPrefix: (symbol: String, checked: Bool, indent: String)?
                 func applyHangingIndent(_ leadingWhitespace: String, markerExtra: CGFloat) {
+                    isListLine = true
                     let cols = leadingWhitespace.reduce(0) { $0 + ($1 == "\t" ? 2 : 1) }
                     let style = paragraph.mutableCopy() as! NSMutableParagraphStyle
                     let baseIndent = CGFloat(min(24, cols)) * 7
                     style.firstLineHeadIndent = baseIndent
                     style.headIndent = baseIndent + markerExtra
+                    style.paragraphSpacing = max(4, round(fontSize * 0.35))
                     listAttrs[.paragraphStyle] = style
                 }
                 if let re = taskPattern,
@@ -1125,8 +1397,9 @@ enum TextFeatures {
                     let ns = content as NSString
                     let indent = ns.substring(with: match.range(at: 1))
                     let checked = ns.substring(with: match.range(at: 2)).lowercased() == "x"
-                    applyHangingIndent(indent, markerExtra: 20)
-                    content = indent + (checked ? "☑ " : "☐ ") + ns.substring(from: NSMaxRange(match.range))
+                    applyHangingIndent(indent, markerExtra: 22)
+                    taskCheckPrefix = (checked ? "☑ " : "☐ ", checked, indent)
+                    content = ns.substring(from: NSMaxRange(match.range))
                 } else if let re = bulletPattern,
                    let match = re.firstMatch(in: content, range: NSRange(location: 0, length: (content as NSString).length)) {
                     let indent = (content as NSString).substring(with: match.range(at: 1))
@@ -1139,10 +1412,65 @@ enum TextFeatures {
                     let markerWidth = CGFloat(max(2, prefix.count - leading.count)) * 8
                     applyHangingIndent(leading, markerExtra: min(36, markerWidth))
                 }
-                output.append(inline(content, attributes: listAttrs, palette: palette, codeFont: codeFont, references: linkReferences))
+                if isListLine { blockKind = "list" }
+                if let task = taskCheckPrefix {
+                    if !task.indent.isEmpty { output.append(NSAttributedString(string: task.indent, attributes: listAttrs)) }
+                    var boxAttrs = listAttrs
+                    boxAttrs[.foregroundColor] = task.checked ? palette.accent : palette.muted
+                    output.append(NSAttributedString(string: task.symbol, attributes: boxAttrs))
+                    var bodyAttrs = listAttrs
+                    if task.checked { bodyAttrs[.foregroundColor] = palette.muted }
+                    output.append(inline(content, attributes: bodyAttrs, palette: palette, codeFont: codeFont, references: linkReferences, footnotes: footnotes, footnoteNumbers: footnoteNumbers))
+                    output.append(NSAttributedString(string: "\n", attributes: listAttrs))
+                } else {
+                    output.append(inline(content, attributes: listAttrs, palette: palette, codeFont: codeFont, references: linkReferences, footnotes: footnotes, footnoteNumbers: footnoteNumbers))
+                    output.append(NSAttributedString(string: "\n", attributes: listAttrs))
+                }
             }
-            output.append(NSAttributedString(string: "\n", attributes: base))
             index += 1
+        }
+
+        // Handle unclosed fenced code block metadata so language/copy still work.
+        if fence != nil, let codeStart = fenceDisplayStart, output.length > codeStart {
+            let codeRange = NSRange(location: codeStart, length: output.length - codeStart)
+            if let kind = fenceKind, kind != .plain && kind != .markdown {
+                highlightAttributedCodeBlock(output, range: codeRange, kind: kind, palette: palette, font: codeFont)
+            }
+            output.addAttributes([
+                codeBlockIDAttribute: nextCodeBlockID,
+                codeLanguageAttribute: fenceLanguageLabel,
+                codeSourceAttribute: fenceSourceLines.joined(separator: "\n")
+            ], range: codeRange)
+        }
+
+        // Append collected footnotes section at the end of the rendered document.
+        if !footnoteOrder.isEmpty {
+            let fnStart = output.length
+            let ruleBlock = NSTextBlock()
+            ruleBlock.setContentWidth(100, type: .percentageValueType)
+            ruleBlock.setWidth(0.75, type: .absoluteValueType, for: .border, edge: .minY)
+            ruleBlock.setBorderColor(palette.muted.withAlphaComponent(0.32), for: .minY)
+            let ruleStyle = paragraph.mutableCopy() as! NSMutableParagraphStyle
+            ruleStyle.textBlocks = [ruleBlock]; ruleStyle.paragraphSpacingBefore = round(fontSize * 1.2); ruleStyle.paragraphSpacing = round(fontSize * 0.5)
+            var ruleAttrs = base; ruleAttrs[.font] = NSFont.systemFont(ofSize: 4); ruleAttrs[.paragraphStyle] = ruleStyle
+            output.append(NSAttributedString(string: "\u{200B}\n", attributes: ruleAttrs))
+
+            let fnFont = NSFont.systemFont(ofSize: max(11, fontSize - 2))
+            for fnID in footnoteOrder {
+                guard let body = footnotes[fnID], let num = footnoteNumbers[fnID] else { continue }
+                let fnStyle = NSMutableParagraphStyle()
+                fnStyle.lineSpacing = 4; fnStyle.paragraphSpacing = 6; fnStyle.firstLineHeadIndent = 0; fnStyle.headIndent = 26
+                var numAttrs = base; numAttrs[.font] = NSFont.systemFont(ofSize: max(11, fontSize - 2), weight: .semibold)
+                numAttrs[.foregroundColor] = palette.accent; numAttrs[.paragraphStyle] = fnStyle; numAttrs[footnoteTargetAttribute] = fnID
+                var bodyAttrs = base; bodyAttrs[.font] = fnFont; bodyAttrs[.foregroundColor] = palette.muted; bodyAttrs[.paragraphStyle] = fnStyle; bodyAttrs[footnoteTargetAttribute] = fnID
+                output.append(NSAttributedString(string: "[\(num)] ", attributes: numAttrs))
+                output.append(inline(body, attributes: bodyAttrs, palette: palette, codeFont: codeFont, references: linkReferences, footnotes: [:], footnoteNumbers: [:]))
+                output.append(NSAttributedString(string: "\n", attributes: bodyAttrs))
+            }
+            let fnRange = NSRange(location: fnStart, length: output.length - fnStart)
+            let lastSource = NSRange(location: max(0, (text as NSString).length), length: 0)
+            output.addAttribute(NSAttributedString.Key("qingyue.blockKind"), value: "footnote", range: fnRange)
+            output.addAttribute(NSAttributedString.Key("qingyue.sourceRange"), value: NSValue(range: lastSource), range: fnRange)
         }
         return output
     }
@@ -1524,13 +1852,13 @@ enum TextFeatures {
         return (min(maxWeight, max(minWeight, weight)), min(maxPreferredColumnUnits, units))
     }
 
-    private static func appendTable(_ rows: [[String]], alignments: [NSTextAlignment], to output: NSMutableAttributedString, base: [NSAttributedString.Key: Any], palette: EditorPalette, codeFont: NSFont, fontSize: CGFloat, references: [String: MarkdownLinkReference]) {
+    private static func appendTable(_ rows: [[String]], alignments: [NSTextAlignment], to output: NSMutableAttributedString, base: [NSAttributedString.Key: Any], palette: EditorPalette, codeFont: NSFont, fontSize: CGFloat, references: [String: MarkdownLinkReference], footnotes: [String: String] = [:], footnoteNumbers: [String: Int] = [:]) {
         let columnCount = alignments.count
         let wideTable = columnCount >= 5
         let minWeight = wideTable ? wideMinTableColumnWeight : minTableColumnWeight
         let maxWeight = wideTable ? wideMaxTableColumnWeight : maxTableColumnWeight
-        let horizontalPadding: CGFloat = wideTable ? 5 : 6
-        let verticalPadding: CGFloat = 6
+        let horizontalPadding: CGFloat = wideTable ? 7 : 10
+        let verticalPadding: CGFloat = 7
         let metricsPadding: CGFloat = wideTable ? 10 : 12
 
         let table = NSTextTable(); table.numberOfColumns = columnCount
@@ -1548,7 +1876,7 @@ enum TextFeatures {
                 let cell = column < row.count ? row[column] : ""
                 var attrs = base
                 if rowIndex == 0 { attrs[.font] = NSFont.systemFont(ofSize: fontSize, weight: .semibold) }
-                let rendered = NSMutableAttributedString(attributedString: inline(cell, attributes: attrs, palette: palette, codeFont: codeFont, references: references))
+                let rendered = NSMutableAttributedString(attributedString: inline(cell, attributes: attrs, palette: palette, codeFont: codeFont, references: references, footnotes: footnotes, footnoteNumbers: footnoteNumbers))
                 let metrics = tableCellMetrics(rendered.string, minWeight: minWeight, maxWeight: maxWeight)
                 weights[column] = max(weights[column], metrics.weight)
                 preferredUnits[column] = max(preferredUnits[column], metrics.preferredUnits)
@@ -1567,12 +1895,17 @@ enum TextFeatures {
                 block.setWidth(horizontalPadding, type: .absoluteValueType, for: .padding, edge: .maxX)
                 block.setWidth(verticalPadding, type: .absoluteValueType, for: .padding, edge: .minY)
                 block.setWidth(verticalPadding, type: .absoluteValueType, for: .padding, edge: .maxY)
-                block.setWidth(0.5, type: .absoluteValueType, for: .border)
-                block.setBorderColor(palette.muted.withAlphaComponent(0.35))
+                // Lightweight horizontal-only rules: remove vertical grid clutter.
+                block.setWidth(0, type: .absoluteValueType, for: .border, edge: .minX)
+                block.setWidth(0, type: .absoluteValueType, for: .border, edge: .maxX)
+                block.setWidth(rowIndex == 0 ? 0.5 : 0, type: .absoluteValueType, for: .border, edge: .minY)
+                block.setWidth(rowIndex == 0 ? 1.0 : 0.5, type: .absoluteValueType, for: .border, edge: .maxY)
+                block.setBorderColor(palette.muted.withAlphaComponent(rowIndex == 0 ? 0.36 : 0.18), for: .maxY)
+                if rowIndex == 0 { block.setBorderColor(palette.muted.withAlphaComponent(0.18), for: .minY) }
                 block.verticalAlignment = .topAlignment
-                if rowIndex == 0 { block.backgroundColor = palette.accent.withAlphaComponent(0.10) }
-                else if rowIndex % 2 == 0 { block.backgroundColor = palette.muted.withAlphaComponent(0.04) }
-                let style = NSMutableParagraphStyle(); style.lineSpacing = 3
+                if rowIndex == 0 { block.backgroundColor = palette.muted.withAlphaComponent(0.08) }
+                else if rowIndex % 2 == 0 { block.backgroundColor = palette.muted.withAlphaComponent(0.03) }
+                let style = NSMutableParagraphStyle(); style.lineSpacing = 3; style.paragraphSpacing = 0
                 style.textBlocks = [block]; style.alignment = alignments[column]
                 var attrs = base; attrs[.paragraphStyle] = style
                 if rowIndex == 0 { attrs[.font] = NSFont.systemFont(ofSize: fontSize, weight: .semibold) }
@@ -1627,26 +1960,55 @@ enum TextFeatures {
     private static let inlinePattern = ##"!\[([^\]]*)\]\([^)]*\)|\[([^\]]+)\]\(([^)\s]+)(?:[ \t]+\"[^\"]*\")?\)|`([^`]+)`|\*\*([^*]+)\*\*|(?<![\p{L}\p{N}])__([^_]+)__(?![\p{L}\p{N}])|~~([^~]+)~~|\*([^*\n]+)\*|(?<![\p{L}\p{N}])_([^_\n]+)_(?![\p{L}\p{N}])|\\([!\"#$%&'()*+,\-./:;<=>?@\[\]\\^_`{|}~])|(?i:(<br[ \t]*/?>))"##
     private static let inlineRegex = try? NSRegularExpression(pattern: inlinePattern)
 
-    private static func inline(_ source: String, attributes: [NSAttributedString.Key: Any], palette: EditorPalette, codeFont: NSFont, references: [String: MarkdownLinkReference], depth: Int = 0, allowLinks: Bool = true) -> NSAttributedString {
+    private static func inline(_ source: String, attributes: [NSAttributedString.Key: Any], palette: EditorPalette, codeFont: NSFont, references: [String: MarkdownLinkReference], footnotes: [String: String] = [:], footnoteNumbers: [String: Int] = [:], depth: Int = 0, allowLinks: Bool = true) -> NSAttributedString {
         let output = NSMutableAttributedString()
         guard let regex = inlineRegex, depth < 8 else { return NSAttributedString(string: source, attributes: attributes) }
         let ns = source as NSString
         let occurrences = allowLinks ? MarkdownLinks.occurrences(in: source, references: references) : []
         let codeRanges = source.contains("`") ? MarkdownLinks.inlineCodeRanges(in: source) : []
-        var tokens: [(range: NSRange, match: NSTextCheckingResult?, link: MarkdownLinkOccurrence?, code: Bool)] = regex.matches(in: source, range: NSRange(location: 0, length: ns.length)).filter { match in
+        var tokens: [(range: NSRange, match: NSTextCheckingResult?, link: MarkdownLinkOccurrence?, code: Bool, footnoteID: String?)] = regex.matches(in: source, range: NSRange(location: 0, length: ns.length)).filter { match in
             // Outer emphasis may contain a complete code span and recurse.
             // Tokens inside, or crossing one boundary of code, cannot recurse.
             !codeRanges.contains { code in
                 NSIntersectionRange(code, match.range).length > 0 && !(match.range.location < code.location && NSMaxRange(match.range) > NSMaxRange(code))
             }
-        }.map { ($0.range, $0, nil, false) }
-        tokens.append(contentsOf: codeRanges.map { ($0, nil, nil, true) })
-        tokens.append(contentsOf: occurrences.map { ($0.range, nil, $0, false) })
-        tokens.sort { $0.range.location == $1.range.location ? ($0.link != nil && $1.link == nil) : $0.range.location < $1.range.location }
+        }.map { ($0.range, $0, nil, false, nil) }
+        tokens.append(contentsOf: codeRanges.map { ($0, nil, nil, true, nil) })
+        tokens.append(contentsOf: occurrences.map { ($0.range, nil, $0, false, nil) })
+        if !footnotes.isEmpty, source.contains("[^"), let fnRegex = footnoteRefPattern {
+            for match in fnRegex.matches(in: source, range: NSRange(location: 0, length: ns.length)) {
+                let fnID = ns.substring(with: match.range(at: 1))
+                guard footnotes[fnID] != nil else { continue }
+                let insideCode = codeRanges.contains { NSIntersectionRange($0, match.range).length > 0 }
+                if !insideCode {
+                    tokens.append((match.range, nil, nil, false, fnID))
+                }
+            }
+        }
+        tokens.sort {
+            if $0.range.location == $1.range.location {
+                if $0.footnoteID != nil && $1.footnoteID == nil { return true }
+                if $0.footnoteID == nil && $1.footnoteID != nil { return false }
+                return $0.link != nil && $1.link == nil
+            }
+            return $0.range.location < $1.range.location
+        }
         var position = 0
         for token in tokens {
             guard token.range.location >= position else { continue }
             if token.range.location > position { output.append(NSAttributedString(string: ns.substring(with: NSRange(location: position, length: token.range.location - position)), attributes: attributes)) }
+            if let fnID = token.footnoteID, let fnBody = footnotes[fnID] {
+                let num = footnoteNumbers[fnID].map(String.init) ?? fnID
+                let basePointSize = (attributes[.font] as? NSFont)?.pointSize ?? 15
+                var fnAttrs = attributes
+                fnAttrs[.font] = NSFont.systemFont(ofSize: max(9.5, round(basePointSize * 0.72)), weight: .semibold)
+                fnAttrs[.foregroundColor] = palette.accent
+                fnAttrs[.baselineOffset] = round(basePointSize * 0.28)
+                fnAttrs[.toolTip] = "脚注 [\(num)]：\(fnBody)"
+                fnAttrs[footnoteIDAttribute] = fnID
+                output.append(NSAttributedString(string: "[\(num)]", attributes: fnAttrs))
+                position = NSMaxRange(token.range); continue
+            }
             if token.code {
                 var content = ns.substring(with: token.range)
                 let delimiters = content.prefix { $0 == "`" }.count
@@ -1669,7 +2031,7 @@ enum TextFeatures {
                     attrs[.foregroundColor] = palette.accent
                     if let url = URL(string: link.destination), let scheme = url.scheme?.lowercased(), MarkdownLinks.allowedSchemes.contains(scheme) { attrs[.link] = url }
                     if let title = link.title { attrs[.toolTip] = title }
-                    output.append(inline(link.label, attributes: attrs, palette: palette, codeFont: codeFont, references: [:], depth: depth + 1, allowLinks: false))
+                    output.append(inline(link.label, attributes: attrs, palette: palette, codeFont: codeFont, references: [:], footnotes: footnotes, footnoteNumbers: footnoteNumbers, depth: depth + 1, allowLinks: false))
                 }
                 position = NSMaxRange(token.range); continue
             }
@@ -1718,7 +2080,7 @@ enum TextFeatures {
                 content = italic; nested = true
                 if let font = attrs[.font] as? NSFont { attrs[.font] = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
             }
-            if nested { output.append(inline(content, attributes: attrs, palette: palette, codeFont: codeFont, references: references, depth: depth + 1, allowLinks: allowLinks)) }
+            if nested { output.append(inline(content, attributes: attrs, palette: palette, codeFont: codeFont, references: references, footnotes: footnotes, footnoteNumbers: footnoteNumbers, depth: depth + 1, allowLinks: allowLinks)) }
             else { output.append(NSAttributedString(string: content, attributes: attrs)) }
             position = NSMaxRange(match.range)
         }

@@ -454,7 +454,16 @@ extension ReaderWindow {
             let source = self.displayedTextView.string
             guard NSMaxRange(selected) <= source.utf16.count else { return }
             let query = (source as NSString).substring(with: selected)
-            guard !query.isEmpty, query.utf16.count <= 256,
+            let hasWordScalar = query.unicodeScalars.contains { scalar in
+                switch scalar.properties.generalCategory {
+                case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
+                     .decimalNumber, .letterNumber, .otherNumber:
+                    return true
+                default:
+                    return false
+                }
+            }
+            guard query.count >= 2, hasWordScalar, query.utf16.count <= 256,
                   !query.contains("\n"), !query.contains("\r"),
                   query.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { return }
             var options = SearchOptions(caseSensitive: true)

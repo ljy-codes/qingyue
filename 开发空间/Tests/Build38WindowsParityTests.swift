@@ -94,7 +94,8 @@ struct Build38WindowsParityTests {
         let quote = "> 规则：`\\` -> `\\\\`、`*` -> `\\*`、`?` -> `\\?`；`%` 与 `_` 无需转义。"
         let quoteDoc = ReadingDocument.build(text: quote, kind: .markdown, palette: lightPalette, fontSize: 16, readingFontName: "PingFang SC", lineSpacing: 5)
         let quoteVisible = quoteDoc.attributedText.string.trimmingCharacters(in: .whitespacesAndNewlines)
-        try expect(quoteVisible == "▎ 规则：\\ -> \\\\、* -> \\*、? -> \\?；% 与 _ 无需转义。", "inline code spans with backslashes close accurately in prose: \(quoteVisible)")
+        try expect(quoteVisible == "规则：\\ -> \\\\、* -> \\*、? -> \\?；% 与 _ 无需转义。", "inline code spans with backslashes close accurately in prose: \(quoteVisible)")
+        try expect((quoteDoc.attributedText.attribute(TextFeatures.quoteDepthAttribute, at: 0, effectiveRange: nil) as? Int) == 1, "blockquote carries native quote depth attribute")
 
         // Syntax highlighter marks both `\` and `%` as code spans and ignores escaped \`
         let hlText = "`\\` 和 `%` 以及 \\`普通文本`"

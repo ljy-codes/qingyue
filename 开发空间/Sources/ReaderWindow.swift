@@ -29,6 +29,7 @@ final class ReaderTab {
     var hasWorkspacePosition = false
     var rendered: ReadingDocument?
     var kind: TextKind
+    var lastTrackedWordCount: Int = 0
     private var statsCacheLength = -1
     private var statsCacheHead: UInt16 = 0
     private var statsCacheTail: UInt16 = 0
@@ -39,6 +40,7 @@ final class ReaderTab {
         openedText = file.text; savedText = file.text
         kind = TextKind.detect(url: file.url, text: file.text)
         isReading = kind == .markdown || kind == .csv || file.isReadOnlyTail
+        lastTrackedWordCount = file.text.utf16.count <= 300_000 ? WritingStatsCalculator.wordCount(of: file.text) : 0
         if file.isReadOnlyTail { recoverDraft = false }
         undo.levelsOfUndo = 100
     }
@@ -233,6 +235,19 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     var readingFontName: String
     var readingLineSpacing: CGFloat
     var readingParagraphSpacing: CGFloat
+    var txtFontName: String
+    var writingWidth: CGFloat
+    var highlightCurrentLine: Bool
+    var focusDimInactiveParagraphs: Bool
+    var typewriterScrolling: Bool
+    var paintedFocusDimRanges: [NSRange] = []
+    var largeVisibleHighlightTask: DispatchWorkItem?
+    let renderQueue = DispatchQueue(label: "qingyue.reading-render", qos: .userInitiated)
+    var userToggledSidebarExplicitly = false
+    var writingStatsStore: WritingStatsStore!
+    var writingStatsController: WritingStatsWindowController?
+    var localHistoryStore: LocalHistoryStore!
+    var localHistoryController: LocalHistoryWindowController?
     let searchField = NSSearchField()
     let replaceField = NSTextField()
     let statusLeft = NSTextField(labelWithString: "就绪")
@@ -328,6 +343,12 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         readingFontName = typography.fontName
         readingLineSpacing = CGFloat(typography.lineSpacing)
         readingParagraphSpacing = CGFloat(typography.paragraphSpacing)
+        txtFontName = preferenceDefaults.string(forKey: "txtFontName") ?? "PingFang SC"
+        let savedWritingWidth = preferenceDefaults.double(forKey: "writingWidth")
+        writingWidth = savedWritingWidth > 0 ? CGFloat(savedWritingWidth) : 720
+        highlightCurrentLine = preferenceDefaults.object(forKey: "highlightCurrentLine") as? Bool ?? true
+        focusDimInactiveParagraphs = preferenceDefaults.object(forKey: "focusDimInactiveParagraphs") as? Bool ?? true
+        typewriterScrolling = preferenceDefaults.object(forKey: "typewriterScrolling") as? Bool ?? false
         recoveryEnabled = preferenceDefaults.object(forKey: "recoveryEnabled") as? Bool ?? true
         restoreSessionEnabled = preferenceDefaults.object(forKey: "restoreSession") as? Bool ?? true
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 762), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
@@ -343,6 +364,8 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         restoreNotices.append(contentsOf: readingListStore.load())
         bookmarkStore = BookmarkStore(root: dataDirectory)
         restoreNotices.append(contentsOf: bookmarkStore.load())
+        writingStatsStore = WritingStatsStore(defaults: preferenceDefaults)
+        localHistoryStore = LocalHistoryStore(supportDirectory: dataDirectory)
         if let path = preferenceDefaults.string(forKey: "workspaceRoot") { workspaceRoot = URL(fileURLWithPath: path) }
         let defaults = preferenceDefaults
         if defaults.string(forKey: "readerThemeID") == nil, defaults.string(forKey: "readerTheme") == "WarmPaper" {
@@ -430,7 +453,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         navigationToggleButton.widthAnchor.constraint(equalToConstant: 30).isActive = true
         add(navigationToggleButton, to: header)
         sidebarToggleButton = button("", symbol: "sidebar.left") { [weak self] in self?.toggleSidebar(nil) }
-        sidebarToggleButton.setAccessibilityLabel("显示或隐藏侧栏"); sidebarToggleButton.toolTip = "显示 / 隐藏侧栏 · ⌘B"
+        sidebarToggleButton.setAccessibilityLabel("显示或隐藏目录与侧栏"); sidebarToggleButton.toolTip = "显示 / 隐藏目录与侧栏 · ⌘B"
         sidebarToggleButton.setAccessibilityIdentifier("QingyueSidebarToggle")
         sidebarToggleButton.widthAnchor.constraint(equalToConstant: 30).isActive = true
         add(sidebarToggleButton, to: header)
@@ -530,7 +553,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         toolbarOptions = WindowsPopupButton(frame: .zero, pullsDown: true); toolbarOptions.font = .systemFont(ofSize: 12); toolbarOptions.setAccessibilityLabel("更多阅读操作"); toolbarOptions.setAccessibilityIdentifier("ReaderMore")
         let options = NSMenu(); options.autoenablesItems = true
         options.addItem(NSMenuItem(title: "更多 ▾", action: nil, keyEquivalent: ""))
-        for (title, action) in [("专注阅读", #selector(toggleFocus(_:))), ("返回跳转前位置", #selector(returnReadingPosition(_:))), ("添加 / 移除书签", #selector(toggleBookmark(_:))), ("查看批注…", #selector(showAnnotations(_:))), ("复制全文（含图片）", #selector(copyReadingFull(_:)))] {
+        for (title, action) in [("专注阅读", #selector(toggleFocus(_:))), ("返回跳转前位置", #selector(returnReadingPosition(_:))), ("添加 / 移除书签", #selector(toggleBookmark(_:))), ("查看批注…", #selector(showAnnotations(_:))), ("写作统计与章节字数…", #selector(showWritingStats(_:))), ("本地历史版本…", #selector(showLocalHistory(_:))), ("复制全文（含图片）", #selector(copyReadingFull(_:)))] {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: ""); item.target = self; options.addItem(item)
         }
         options.addItem(.separator())
@@ -558,15 +581,10 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         markdownStateBadge.font = .systemFont(ofSize: 11); markdownStateBadge.setAccessibilityLabel("当前Markdown块状态")
         markdownStateBadge.isBezeled = false; markdownStateBadge.drawsBackground = true; markdownStateBadge.wantsLayer = true; markdownStateBadge.layer?.cornerRadius = 9
         markdownWritingHint.font = .systemFont(ofSize: 11); markdownWritingHint.setAccessibilityLabel("Markdown编辑提示"); markdownWritingHint.lineBreakMode = .byTruncatingTail
-        let directory = button("目录", symbol: "list.bullet") { [weak self] in
-            guard let self else { return }; self.setSidebarOutline(true)
-            if !self.showingSidebar { self.toggleSidebar(nil) }
-        }
-        directory.setAccessibilityIdentifier("ReaderDirectory")
         let find = button("查找", symbol: "magnifyingglass") { [weak self] in self?.showFind(nil) }
         find.setAccessibilityIdentifier("ReaderFind")
         settingsButton.title = "Aa"; settingsButton.image = nil; settingsButton.setAccessibilityIdentifier("ReaderTypography")
-        [directory, find, settingsButton, toolbarOptions!, formatToolbarGroup!, structureButton!, splitButton!, markdownEditOptions!, markdownStateBadge].forEach { tools.addArrangedSubview($0) }
+        [find, settingsButton, toolbarOptions!, formatToolbarGroup!, structureButton!, splitButton!, markdownEditOptions!, markdownStateBadge].forEach { tools.addArrangedSubview($0) }
         keepExternalButton = button("保留当前编辑") { [weak self] in self?.keepExternalEdits(nil) }
         acceptExternalButton = button("接纳磁盘版本") { [weak self] in self?.acceptExternalVersion(nil) }
         recheckExternalButton = button("重新检查") { [weak self] in self?.recheckExternalVersion(nil) }
@@ -633,6 +651,11 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         documentSplit.isVertical = true; documentSplit.dividerStyle = .thin; documentSplit.delegate = self; documentSplit.addSubview(editorScroll); documentSplit.addSubview(previewScroll); editorScroll.translatesAutoresizingMaskIntoConstraints = true; previewScroll.translatesAutoresizingMaskIntoConstraints = true; add(documentSplit, to: canvas)
         previewScroll.hasVerticalScroller = true; previewScroll.hasHorizontalScroller = true; previewScroll.autohidesScrollers = true; previewScroll.documentView = preview; previewScroll.contentView.postsBoundsChangedNotifications = true
         preview.copyReading = { [weak self] in self?.copyReadingRange($0) }; preview.menuBuilder = { [weak self] in self?.readingContextMenu(offset: $0) ?? NSMenu() }; preview.openAttachment = { [weak self] in self?.showAttachment($0) }
+        preview.copyCodeSource = { [weak self] code in
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(code, forType: .string)
+            self?.updateStatus("已复制代码块源码")
+        }
         preview.isEditable = false; preview.isSelectable = true; preview.isRichText = true; preview.textContainerInset = NSSize(width: 32, height: 26); preview.autoresizingMask = [.width]; preview.isVerticallyResizable = true; preview.setAccessibilityLabel("阅读区"); preview.delegate = self; preview.textContainer?.widthTracksTextView = true
         sidebarWidth = sidebar.widthAnchor.constraint(equalToConstant: min(340, max(180, preferenceDefaults.object(forKey: "documentSidebarWidth") as? Double ?? 196))); rulerWidth = ruler.widthAnchor.constraint(equalToConstant: showLineNumbers ? 48 : 0)
         searchHeight = searchContainer.heightAnchor.constraint(equalToConstant: 0); tabsHeight = tabRow.heightAnchor.constraint(equalToConstant: 34); toolsHeight = toolsContainer.heightAnchor.constraint(equalToConstant: 42); headerHeight = header.heightAnchor.constraint(equalToConstant: 40); menuRowHeight = menuRow.heightAnchor.constraint(equalToConstant: 40)
@@ -681,17 +704,23 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
 
     func editorFont() -> NSFont {
         if reading { return NSFont(name: readingFontName, size: fontSize + 1) ?? .systemFont(ofSize: fontSize + 1) }
+        if active?.kind == .plain { return resolvedTXTFont(size: fontSize) }
         return .monospacedSystemFont(ofSize: fontSize, weight: .regular)
     }
     func applyEditorTabLayout() {
         guard !editor.hasMarkedText() else { return }
         let wasChanging = changing; changing = true
         defer { changing = wasChanging }
-        let font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
-        let style = ReaderTabLayout.paragraphStyle(font: font)
+        let font = editorFont()
+        let style = editorParagraphStyle(for: font)
         editor.defaultParagraphStyle = style
         if let storage = editor.textStorage, storage.length > 0 {
-            storage.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: storage.length))
+            if storage.length <= 200_000 {
+                storage.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: storage.length))
+            } else {
+                let target = NSRange(location: 0, length: min(storage.length, 30_000))
+                storage.addAttribute(.paragraphStyle, value: style, range: target)
+            }
         }
         var attributes = editor.typingAttributes
         attributes[.paragraphStyle] = style
@@ -720,6 +749,14 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         editor.selectedTextAttributes = [.backgroundColor: theme.selection, .foregroundColor: theme.text]
         previewScroll.backgroundColor = theme.editor
         editorScroll.backgroundColor = theme.editor; preview.backgroundColor = theme.editor; preview.textColor = theme.text
+        preview.codeBlockSurfaceColor = theme.muted.withAlphaComponent(dark ? 0.14 : 0.08)
+        preview.codeBlockBadgeColor = theme.panel
+        preview.codeBlockBorderColor = theme.border.withAlphaComponent(0.55)
+        preview.codeBlockMutedTextColor = theme.muted
+        preview.codeBlockAccentColor = theme.accentText
+        preview.diagramCardSurfaceColor = theme.panel
+        applyCurrentLineStyle()
+        applyFocusParagraphDimming()
         ruler.ink = theme.muted; ruler.background = theme.panel; ruler.savedInk = theme.saved; ruler.unsavedInk = theme.unsaved; ruler.needsDisplay = true
         for b in buttons { style(b) }
         themeButton.title = followSystemAppearance ? "随系统" : (dark ? "明亮" : "深色")
@@ -813,6 +850,9 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         if action == #selector(toggleWrap(_:)) { item.state = wrapping ? .on : .off }
         if action == #selector(toggleLineNumbers(_:)) { item.state = showLineNumbers ? .on : .off }
         if action == #selector(toggleInvisibles(_:)) { item.state = showInvisibles ? .on : .off }
+        if action == #selector(toggleCurrentLineHighlight(_:)) { item.state = highlightCurrentLine ? .on : .off }
+        if action == #selector(toggleFocusDimParagraphs(_:)) { item.state = focusDimInactiveParagraphs ? .on : .off }
+        if action == #selector(toggleTypewriterScrolling(_:)) { item.state = typewriterScrolling ? .on : .off }
         if action == #selector(toggleCurrentDraftRecovery(_:)) { item.state = active?.recoverDraft == true ? .on : .off }
         if modalDepth > 0 { return false }
         if action == #selector(toggleNavigation(_:)) { return !focused || isHomePresented?() == true }
@@ -873,7 +913,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         ]
         if markdownEdits.contains(action) { return canEditTable }
         if action == #selector(toggleMarkdownTask(_:)) || action == #selector(insertMarkdownImage(_:)) { return active?.kind == .markdown && !reading }
-        if action == #selector(copyCurrentPath(_:)) || action == #selector(revealCurrentFile(_:)) || action == #selector(reloadDocument(_:)) || action == #selector(reopenEncoding(_:)) { return active?.file.url != nil }
+        if action == #selector(copyCurrentPath(_:)) || action == #selector(revealCurrentFile(_:)) || action == #selector(reloadDocument(_:)) || action == #selector(reopenEncoding(_:)) || action == #selector(showLocalHistory(_:)) { return active?.file.url != nil }
         if action == #selector(selectNumberedTab(_:)) { return !tabs.isEmpty && (item.tag == 8 || item.tag < tabs.count) }
         if action == #selector(moveCurrentTabLeft(_:)) { return current > 0 }
         if action == #selector(moveCurrentTabRight(_:)) { return current + 1 < tabs.count }
@@ -1265,6 +1305,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             if !tab.recoverDraft, let path = tab.file.url?.path { var excluded = excludedDraftPaths; excluded.insert(path); excludedDraftPaths = excluded }
             if let url = tab.file.url { remember(url) }
             tab.savedText = tab.file.text; updateChangeMarks()
+            recordLocalHistorySnapshot(for: tab, trigger: "manual")
             refreshTabs(); updateStatus("已保存"); writeRecoveryAndWait(); return true
         } catch TextFileError.externalChange {
             let result = alert("文件已在外部修改", "为避免覆盖其他程序的修改，请选择处理方式。当前编辑内容仍然保留。", buttons: ["另存为", "取消", "覆盖磁盘文件"])
@@ -1403,11 +1444,20 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         lastFormattingSkips = []
         tab.file.text = editor.string
         tab.invalidateWordStats()
+        if editor.string.utf16.count <= 300_000 {
+            let newCount = tab.wordStats(for: editor.string).words
+            if newCount > tab.lastTrackedWordCount {
+                writingStatsStore.recordWrittenDelta(newCount - tab.lastTrackedWordCount)
+            }
+            tab.lastTrackedWordCount = newCount
+        }
         applyEditorTabLayout()
         tab.releasePresentation()
-        if !tab.splitPreview { installedPresentation = nil; preview.textStorage?.setAttributedString(NSAttributedString(string: "")) }
+        if !tab.splitPreview { installedPresentation = nil; preview.clearCodeBlockOverlays(); preview.textStorage?.setAttributedString(NSAttributedString(string: "")) }
         scheduleSplitRender()
         updateChangeMarks()
+        applyFocusParagraphDimming()
+        applyTypewriterScrollingIfNeeded()
         if !lineIndexUpdated { ruler.updateLines(editor.string) }
         lineIndexUpdated = false; ruler.needsDisplay = true
         refreshTabs(); updateStatus(); scheduleHighlight(delay: isCursorInPipeLine() ? 0.05 : 0.3); scheduleRecovery(); scheduleSearch(); scheduleSelectionHighlight()
@@ -1425,6 +1475,9 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     func textViewDidChangeSelection(_ notification: Notification) {
         guard !changing else { return }
         updateStatus(); scheduleSelectionHighlight()
+        applyFocusParagraphDimming()
+        applyTypewriterScrollingIfNeeded()
+        if writingStatsController?.window?.isVisible == true { refreshWritingStatsPanel() }
         guard !restoringLocation, !restoringWorkspace, notification.object as? NSTextView === displayedTextView,
               let tab = active else { return }
         let offset = min(displayedTextView.selectedRange().location, displayedTextView.string.utf16.count)
@@ -1434,12 +1487,15 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     }
     @objc func scrolled(_ notification: Notification) {
         ruler.needsDisplay = true
+        if reading { preview.updateCodeBlockOverlays() }
+        else { scheduleVisibleHighlightForLargeDocument() }
         guard !changing, !restoringLocation, !restoringWorkspace, liveResizeAnchor == nil else { return }
         if !reading, active?.splitPreview == true, !syncingSplitScroll {
             syncSplitScroll(originClip: notification.object as? NSView)
         }
         active?.sourceAnchor = currentSourceOffset()
         if reading { updateStatus(); highlightOutline() }
+        else if outlineMode { highlightOutline() }
         updateReadingListProgress(); scheduleRecovery()
     }
     private func syncSplitScroll(originClip: NSView?) {
@@ -1509,12 +1565,19 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             let timePart = stats.words > 0 ? " · 约 \(stats.estimatedMinutes) 分钟" : ""
             statusRight.stringValue = "阅读 · \(progress)% · \(wordsLabel)\(timePart)"
         } else {
-            let selPart = selected.length > 0 ? "已选 \(selected.length) · " : ""
-            statusRight.stringValue = "\(selPart)行 \(line)，列 \(column) · \(wordsLabel)"
+            let selPart: String
+            if selected.length > 0 && NSMaxRange(selected) <= text.length {
+                let selWords = WritingStatsCalculator.wordCount(of: text.substring(with: selected))
+                selPart = selWords > 0 ? "已选 \(selWords) 字 · " : "已选 \(selected.length) · "
+            } else {
+                selPart = ""
+            }
+            let todayPart = tab.kind == .plain ? " · 今日 \(writingStatsStore.todayWords())/\(writingStatsStore.dailyGoal)" : ""
+            statusRight.stringValue = "\(selPart)行 \(line)，列 \(column) · \(wordsLabel)\(todayPart)"
         }
         let statePrefix = file.isReadOnlyTail ? "只读尾部" : (file.isDirty ? "未保存" : "已保存")
-        statusLeft.stringValue = message ?? "\(statePrefix) · \(file.url?.path ?? "新建本机文本")"
-        statusLeft.toolTip = file.url?.path
+        statusLeft.stringValue = message ?? "\(statePrefix) · \(formattedStatusPath(for: file.url))"
+        statusLeft.toolTip = file.url?.path ?? "新建本机文本"
         formatButton.isEnabled = active != nil && !restoringWorkspace && !reading
     }
     func isCursorInPipeLine() -> Bool {
@@ -1537,16 +1600,17 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
                 editor.clearTableVisuals()
             }
             if let diagnostic = TextFeatures.diagnostic(tab.file.text, kind: tab.kind) { updateStatus(diagnostic) }
+            editor.typingAttributes = [.font: font, .foregroundColor: theme.text]
+            applyEditorTabLayout()
         } else {
-            storage.removeAttribute(.kern, range: NSRange(location: 0, length: storage.length))
-            storage.addAttributes([.font: editorFont(), .foregroundColor: theme.text], range: NSRange(location: 0, length: storage.length))
             editor.clearTableVisuals()
-            updateStatus("大文本模式 · 已暂停高亮与实时检查")
+            changing = false
+            applyLargeDocumentVisibleHighlight()
+            changing = true
         }
-        editor.typingAttributes = [.font: editorFont(), .foregroundColor: theme.text]
-        applyEditorTabLayout()
         changing = false
         paintSearchMatches()
+        applyFocusParagraphDimming()
         editor.updateTableActionBar()
     }
     func scheduleHighlight(delay: TimeInterval = 0.3, immediate: Bool = false) {
@@ -1574,7 +1638,10 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         applyTheme()
         updateStatus("已切换至主题：\(id.label)")
     }
-    @objc func toggleSidebar(_ sender: Any?) { setSidebarVisible(!showingSidebar) }
+    @objc func toggleSidebar(_ sender: Any?) {
+        userToggledSidebarExplicitly = true
+        setSidebarVisible(!showingSidebar)
+    }
     func setSidebarVisible(_ visible: Bool) {
         let anchor = currentSourceOffset()
         if !visible { returnFocusFromHiddenRegion(sidebar) }
@@ -1604,14 +1671,21 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     func updateNavigationLayout() {
         let visible = !focused && showingNavigation
         navigation.isHidden = !visible
-        navigationWidth.constant = visible ? (root.bounds.width < 1100 ? 60 : 148) : 0
-        navigation.update(currentTitle: active?.file.title, selected: "document", compact: root.bounds.width < 1100)
+        // In the document reader/editor window, keep navigation as a slim icon rail
+        // so reading and writing preserve maximum horizontal canvas width.
+        navigationWidth.constant = visible ? 60 : 0
+        navigation.update(currentTitle: active?.file.title, selected: "document", compact: true)
         navigationToggleButton.isEnabled = !focused
         navigationToggleButton.setAccessibilityLabel(showingNavigation ? "收起页面导航" : "显示页面导航")
         navigationToggleButton.toolTip = focused ? "退出专注后可显示页面导航" : (showingNavigation ? "收起页面导航" : "显示页面导航")
     }
     @objc func toggleFocus(_ sender: Any?) {
-        let anchor = currentSourceOffset(); focused.toggle(); updateModeControls(); updateReadingWidth(); scrollToSource(anchor)
+        let anchor = currentSourceOffset()
+        focused.toggle()
+        updateModeControls()
+        applyFocusParagraphDimming()
+        updateReadingWidth()
+        scrollToSource(anchor)
     }
     func updateModeControls() {
         let hideSidebar = focused || !showingSidebar
@@ -1635,7 +1709,12 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         focusButton.isHidden = !focused; saveButton.isHidden = reading || readOnlyTail
         readButton.isHidden = readOnlyTail; readButton.isEnabled = !readOnlyTail
         duplicateCopyButton.isHidden = !readOnlyTail
-        saveButton.isEmphasized = !reading; readButton.isEmphasized = reading; duplicateCopyButton.isEmphasized = true; formatButton.isEmphasized = false
+        saveButton.isEmphasized = !reading
+        // De-emphasize the "编辑原文" button in Markdown reading mode so the
+        // read-only reading experience stays calm and uncluttered.
+        let isMarkdownReading = reading && active?.kind == .markdown
+        readButton.isEmphasized = reading && !isMarkdownReading
+        duplicateCopyButton.isEmphasized = true; formatButton.isEmphasized = false
         [saveButton!, readButton!, duplicateCopyButton!, formatButton!].forEach { style($0) }
         titleLabel.stringValue = active?.file.title ?? "轻阅"
         titleLabel.lineBreakMode = .byTruncatingMiddle
@@ -1658,7 +1737,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         markdownStateBadge.isHidden = !md || reading; markdownWritingHint.isHidden = true
         updateMarkdownWritingState()
         returnPositionButton.isEnabled = active?.navigation.isEmpty == false
-        navigation.update(currentTitle: active?.file.title, selected: "document", compact: root.bounds.width < 1100)
+        navigation.update(currentTitle: active?.file.title, selected: "document", compact: true)
         formatButton.isHidden = reading
         formatToolbarGroup.isHidden = reading
         formatButton.isEnabled = active != nil && !restoringWorkspace && !reading
@@ -1700,11 +1779,13 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     func setSidebarOutline(_ value: Bool) { outlineMode = value; preferenceDefaults.set(value, forKey: "documentSidebarOutline"); refreshRecent() }
     @objc func toggleWrap(_ sender: Any?) { wrapping.toggle(); preferenceDefaults.set(wrapping, forKey: "wrapping"); wrapButton.title = wrapping ? "自动换行 ✓" : "自动换行"; updateWrap() }
     func updateWrap() {
+        updateEditorWritingLayout()
+        let sideInset = editor.textContainerInset.width * 2
         editorScroll.hasHorizontalScroller = !wrapping && !reading
         editor.isHorizontallyResizable = !wrapping
         editor.autoresizingMask = wrapping ? [.width] : []
         editor.textContainer?.widthTracksTextView = wrapping
-        editor.textContainer?.containerSize = NSSize(width: wrapping ? max(100, editorScroll.contentSize.width - 36) : 1_000_000, height: CGFloat.greatestFiniteMagnitude)
+        editor.textContainer?.containerSize = NSSize(width: wrapping ? max(100, editorScroll.contentSize.width - sideInset) : 1_000_000, height: CGFloat.greatestFiniteMagnitude)
         if wrapping { editor.setFrameSize(NSSize(width: editorScroll.contentSize.width, height: max(editorScroll.contentSize.height, editor.frame.height))) }
         ruler.needsDisplay = true
     }
@@ -1763,7 +1844,11 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
                                readingFontName: base.fontName, readingLineSpacing: base.lineSpacing,
                                readingParagraphSpacing: base.paragraphSpacing, readingWidth: base.width,
                                iconTheme: AppIconTheme.parse(preferenceDefaults.string(forKey: "iconTheme")),
-                               readingRhythm: ReadingRhythm.stored(in: preferenceDefaults))
+                               readingRhythm: ReadingRhythm.stored(in: preferenceDefaults),
+                               txtFontName: txtFontName, writingWidth: writingWidth,
+                               highlightCurrentLine: highlightCurrentLine,
+                               focusDimInactiveParagraphs: focusDimInactiveParagraphs,
+                               typewriterScrolling: typewriterScrolling)
     }
 
     func applyPreferences(_ state: ReaderPreferencesState) {
@@ -1778,6 +1863,11 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         readingLineSpacing = min(40, max(0, state.readingLineSpacing))
         readingParagraphSpacing = min(40, max(0, state.readingParagraphSpacing))
         readingWidth = [520, 680, 840, 1_000_000].contains(where: { abs($0 - state.readingWidth) < 0.5 }) ? state.readingWidth : 680
+        txtFontName = ["PingFang SC", "Songti SC", "LXGW WenKai", "monospaced"].contains(state.txtFontName) ? state.txtFontName : "PingFang SC"
+        writingWidth = [600, 720, 860, 1_000_000].contains(where: { abs($0 - state.writingWidth) < 0.5 }) ? state.writingWidth : 720
+        highlightCurrentLine = state.highlightCurrentLine
+        focusDimInactiveParagraphs = state.focusDimInactiveParagraphs
+        typewriterScrolling = state.typewriterScrolling
         let defaults = preferenceDefaults
         defaults.set(themeID.rawValue, forKey: "readerThemeID")
         defaults.set(themeID == .coffee ? "WarmPaper" : dark ? "Dark" : "Light", forKey: "readerTheme")
@@ -1790,6 +1880,11 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         defaults.set(Double(readingLineSpacing), forKey: "lineSpacing")
         defaults.set(Double(readingParagraphSpacing), forKey: "paragraphSpacing")
         defaults.set(Double(readingWidth), forKey: "readingWidth")
+        defaults.set(txtFontName, forKey: "txtFontName")
+        defaults.set(Double(writingWidth), forKey: "writingWidth")
+        defaults.set(highlightCurrentLine, forKey: "highlightCurrentLine")
+        defaults.set(focusDimInactiveParagraphs, forKey: "focusDimInactiveParagraphs")
+        defaults.set(typewriterScrolling, forKey: "typewriterScrolling")
         state.readingRhythm.persist(in: defaults)
         let typography = ReadingRhythm.stored(in: defaults).typography(in: defaults)
         readingFontName = typography.fontName; readingLineSpacing = typography.lineSpacing
@@ -2051,26 +2146,74 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     func renderReading() {
         guard let tab = active else { return }
         presentationGeneration += 1
+        let gen = presentationGeneration
         let anchor = tab.sourceAnchor
-        let key = "\(tab.kind.rawValue)|\(fontSize)|\(readingFontName)|\(readingLineSpacing)|\(readingParagraphSpacing)|\(themeID.rawValue)|\(dark)|\(tab.file.url?.path ?? "")"
+        let key = "\(tab.kind.rawValue)|\(fontSize)|\(readingFontName)|\(txtFontName)|\(readingLineSpacing)|\(readingParagraphSpacing)|\(themeID.rawValue)|\(dark)|\(tab.file.url?.path ?? "")"
         if tab.renderKey != key || tab.rendered == nil {
             tab.mediaGeneration += 1; tab.mediaTask?.cancel(); tab.mediaTask = nil; tab.mediaNotices = []
-            tab.rendered = ReadingDocument.build(text: tab.file.text, kind: tab.kind, palette: theme.palette, fontSize: tab.kind == .plain ? fontSize : fontSize + 1, readingFontName: readingFontName, lineSpacing: readingLineSpacing, paragraphSpacing: readingParagraphSpacing)
+            // For large Markdown documents (>24k UTF-16 units) with no cached presentation,
+            // build off the main thread with a skeleton placeholder so first open stays responsive.
+            let shouldBuildAsync = tab.kind == .markdown && tab.file.text.utf16.count > 24_000 && !tab.splitPreview
+            if shouldBuildAsync {
+                let skeleton = NSMutableAttributedString(
+                    string: "\(tab.file.title)\n\n正在排版文档与图表…\n",
+                    attributes: [.font: NSFont.systemFont(ofSize: fontSize + 1), .foregroundColor: theme.muted]
+                )
+                let wasChanging = changing; changing = true
+                preview.clearCodeBlockOverlays()
+                preview.textStorage?.setAttributedString(skeleton)
+                installedPresentation = nil
+                updateReadingWidth()
+                changing = wasChanging
+
+                let sourceText = tab.file.text
+                let kind = tab.kind
+                let palette = theme.palette
+                let renderFontSize = fontSize + 1
+                let bodyFont = readingFontName
+                let lineSp = readingLineSpacing
+                let paraSp = readingParagraphSpacing
+                let isDarkMode = dark
+                let baseFontSize = fontSize
+                let mutedColor = theme.muted
+                renderQueue.async { [weak self, weak tab] in
+                    var built = ReadingDocument.build(text: sourceText, kind: kind, palette: palette, fontSize: renderFontSize, readingFontName: bodyFont, lineSpacing: lineSp, paragraphSpacing: paraSp)
+                    let diagrams = ReaderWindow.renderDiagramsInto(built.attributedText, source: sourceText, fontSize: baseFontSize, dark: isDarkMode, lineSpacing: lineSp, paragraphSpacing: paraSp, mutedColor: mutedColor)
+                    built = built.replacingPresentation(diagrams.attributed)
+                    DispatchQueue.main.async {
+                        guard let self, let tab, self.presentationGeneration == gen, self.active === tab else { return }
+                        tab.rendered = built
+                        tab.renderKey = key
+                        tab.mediaNotices.append(contentsOf: diagrams.notices)
+                        self.finishInstallingReadingPresentation(tab: tab, key: key, anchor: anchor)
+                    }
+                }
+                return
+            }
+            let plainPreviewFont: NSFont? = tab.kind == .plain ? resolvedTXTFont(size: fontSize) : nil
+            let plainLineHeight: CGFloat = (tab.kind == .plain && txtFontName != "monospaced") ? 1.75 : 0
+            tab.rendered = ReadingDocument.build(text: tab.file.text, kind: tab.kind, palette: theme.palette, fontSize: tab.kind == .plain ? fontSize : fontSize + 1, readingFontName: readingFontName, lineSpacing: readingLineSpacing, paragraphSpacing: readingParagraphSpacing, plainFont: plainPreviewFont, plainLineHeightMultiple: plainLineHeight)
             tab.renderKey = key
             if tab.kind == .markdown, let document = tab.rendered {
                 let diagrams = addSequenceDiagrams(document.attributedText, source: tab.file.text)
                 tab.rendered = document.replacingPresentation(diagrams)
             }
         }
+        finishInstallingReadingPresentation(tab: tab, key: key, anchor: anchor)
+    }
+
+    private func finishInstallingReadingPresentation(tab: ReaderTab, key: String, anchor: Int) {
         guard let document = tab.rendered else { return }
         let presentationChanged = installedPresentation !== document.attributedText
         if presentationChanged {
             let wasChanging = changing; changing = true
+            preview.clearCodeBlockOverlays()
             preview.textStorage?.setAttributedString(document.attributedText); installedPresentation = document.attributedText
             updateReadingWidth()
             if reading { scrollToSource(anchor) }
             changing = wasChanging
         } else { updateReadingWidth() }
+        preview.updateCodeBlockOverlays()
         paintSearchMatches()
         if tab.kind == .markdown, tab.mediaTask == nil {
             tab.mediaGeneration += 1; let mediaGeneration = tab.mediaGeneration
@@ -2090,13 +2233,22 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
                 if self.active === tab, tab.renderKey == key {
                     let position = self.currentSourceOffset()
                     let wasChanging = self.changing; self.changing = true
+                    self.preview.clearCodeBlockOverlays()
                     self.preview.textStorage?.setAttributedString(text); self.updateReadingWidth()
                     self.installedPresentation = tab.rendered?.attributedText
                     if self.reading { self.scrollToSource(position) }
+                    self.preview.updateCodeBlockOverlays()
                     self.changing = wasChanging; self.scheduleSearch()
                     if !tab.mediaNotices.isEmpty { self.updateStatus(tab.mediaNotices.joined(separator: "；")) }
                 }
             }
+        }
+        // Smart outline visibility: auto-hide outline sidebar when Markdown has fewer than 3 headings
+        // (unless the user explicitly toggled the sidebar in this session).
+        if tab.kind == .markdown && reading && outlineMode && showingSidebar && !userToggledSidebarExplicitly && document.headings.count < 3 {
+            showingSidebar = false
+            updateModeControls()
+            updateReadingWidth()
         }
         if outlineMode { refreshRecent() }
         if presentationChanged { scheduleSearch() }
@@ -2188,8 +2340,12 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         let source = reading ? tab.file.text : editor.string
         let ns = source as NSString
         guard ns.length > 0 else { return [] }
-        let scanLen = min(ns.length, 120_000)
+        // Remove the 120k cap for TXT and Markdown so long novels and specs get a complete outline.
+        let scanLen = (tab.kind == .plain || tab.kind == .markdown) ? ns.length : min(ns.length, 240_000)
         var results: [ReadingHeading] = []
+        let plainChapterRegex: NSRegularExpression? = tab.kind == .plain
+            ? (try? NSRegularExpression(pattern: #"^\s*(?:第[〇零一二三四五六七八九十百千万两0-9]+[章节回卷部篇](?:\s*.*)?|(?:Chapter|Part)\s+[0-9IVXLCDM]+(?:\b.*)?)\s*$"#, options: [.caseInsensitive]))
+            : nil
         var loc = 0
         while loc < scanLen && results.count < 500 {
             let lineRange = ns.lineRange(for: NSRange(location: loc, length: 0))
@@ -2197,11 +2353,23 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             loc = NSMaxRange(lineRange)
             guard !rawLine.isEmpty else { continue }
             var title: String?
+            var level = 1
             switch tab.kind {
             case .markdown:
                 if rawLine.hasPrefix("#") {
-                    let stripped = rawLine.drop(while: { $0 == "#" }).trimmingCharacters(in: .whitespaces)
-                    if !stripped.isEmpty { title = stripped }
+                    let hashes = rawLine.prefix(while: { $0 == "#" }).count
+                    let stripped = rawLine.dropFirst(hashes).trimmingCharacters(in: .whitespaces)
+                    if !stripped.isEmpty { title = stripped; level = min(6, max(1, hashes)) }
+                }
+            case .plain:
+                if rawLine.utf16.count <= 160 {
+                    if let parsed = PlainHeading.parse(rawLine) {
+                        title = parsed.formatted(width: 2); level = min(6, max(1, parsed.level))
+                    } else if let re = plainChapterRegex,
+                              re.firstMatch(in: rawLine, range: NSRange(location: 0, length: (rawLine as NSString).length)) != nil {
+                        title = String(rawLine.prefix(160))
+                        level = (rawLine.contains("卷") || rawLine.contains("部") || rawLine.contains("篇") || rawLine.lowercased().hasPrefix("part")) ? 1 : (rawLine.contains("节") ? 3 : 2)
+                    }
                 }
             case .ini, .toml:
                 if rawLine.hasPrefix("[") && rawLine.hasSuffix("]") && rawLine.count > 2 { title = rawLine }
@@ -2218,7 +2386,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             }
             if let title {
                 let r = NSRange(location: lineRange.location, length: min(lineRange.length, 1))
-                results.append(ReadingHeading(title: title, sourceRange: r, displayRange: r))
+                results.append(ReadingHeading(title: title, sourceRange: r, displayRange: r, level: level))
             }
         }
         return results
@@ -2227,12 +2395,20 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         updateSidebarTabs()
         let headings = activeOutlineHeadings()
         if headings.isEmpty { recentStack.addArrangedSubview(label("暂无可识别的章节")); return }
+        let minLevel = headings.map(\.level).min() ?? 1
         for heading in headings.prefix(500) {
+            let depth = max(0, min(4, heading.level - minLevel))
             let button = ActionButton(heading.title) { [weak self] in
                 self?.pushNavigation(); self?.scrollToSource(heading.sourceRange.location); self?.highlightOutline()
             }
-            button.toolTip = heading.title; button.font = .systemFont(ofSize: 11)
-            button.fill = theme.panel; button.ink = theme.text
+            button.contentAlignment = .left
+            button.leadingIndent = CGFloat(depth) * 12
+            button.horizontalPadding = 8
+            button.controlHeight = 26
+            button.toolTip = heading.title
+            button.font = .systemFont(ofSize: depth == 0 ? 12 : 11, weight: depth == 0 ? .semibold : .regular)
+            button.fill = theme.panel; button.hoverFill = theme.hover; button.ink = depth == 0 ? theme.text : theme.muted
+            button.borderColor = .clear
             recentStack.addArrangedSubview(button); button.widthAnchor.constraint(equalTo: recentStack.widthAnchor).isActive = true
             outlineButtons.append((heading.sourceRange.location, button))
         }
@@ -2242,7 +2418,13 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         guard outlineMode else { return }
         let offset = currentSourceOffset()
         let index = outlineButtons.lastIndex(where: { $0.0 <= offset }) ?? 0
-        for (i, item) in outlineButtons.enumerated() { let color = i == index ? theme.selection : theme.panel; if item.1.fill != color { item.1.fill = color } }
+        for (i, item) in outlineButtons.enumerated() {
+            let activeItem = i == index
+            let color = activeItem ? theme.selection : theme.panel
+            if item.1.fill != color { item.1.fill = color }
+            item.1.leftAccentBar = activeItem ? theme.accent : .clear
+            item.1.ink = activeItem ? theme.accentText : (item.1.leadingIndent == 0 ? theme.text : theme.muted)
+        }
     }
     @objc func tabBlankDoubleClick(_ gesture: NSClickGestureRecognizer) {
         let point = gesture.location(in: tabsStack)

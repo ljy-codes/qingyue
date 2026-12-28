@@ -63,7 +63,8 @@ struct SidebarNavigationWorkflowTests {
                 window.setContentSize(size); window.contentView?.layoutSubtreeIfNeeded()
                 let root = window.contentView!
                 let navigation = try rail(root), close = try button("Navigation-close", root)
-                try expect(abs(navigation.bounds.width - (size.width < 1100 ? 60 : 148)) < 1, "each page uses the correct compact or wide navigation width")
+                let expectedWidth: CGFloat = (window === readerWindow || size.width < 1100) ? 60 : 148
+                try expect(abs(navigation.bounds.width - expectedWidth) < 1, "each page uses the correct compact or wide navigation width")
                 let rect = navigation.convert(close.bounds, from: close)
                 try expect(rect.minX >= 0 && rect.maxX <= navigation.bounds.maxX + 1 && rect.height >= 28, "navigation close fits wide and compact rails")
             }

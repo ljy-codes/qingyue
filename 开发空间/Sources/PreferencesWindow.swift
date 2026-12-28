@@ -13,12 +13,20 @@ struct ReaderPreferencesState: Equatable {
     var readingWidth: CGFloat
     var iconTheme: AppIconTheme
     var readingRhythm: ReadingRhythm = .still
+    var txtFontName: String = "PingFang SC"
+    var writingWidth: CGFloat = 720
+    var highlightCurrentLine: Bool = true
+    var focusDimInactiveParagraphs: Bool = true
+    var typewriterScrolling: Bool = false
 
     static func defaults(dark: Bool) -> ReaderPreferencesState {
         ReaderPreferencesState(themeID: .classic, dark: dark, followSystem: true,
                                showLineNumbers: true, wrapping: true, fontSize: 14,
                                readingFontName: "PingFang SC", readingLineSpacing: 6,
-                               readingParagraphSpacing: 13, readingWidth: 680, iconTheme: .sky)
+                               readingParagraphSpacing: 13, readingWidth: 680, iconTheme: .sky,
+                               readingRhythm: .still, txtFontName: "PingFang SC", writingWidth: 720,
+                               highlightCurrentLine: true, focusDimInactiveParagraphs: true,
+                               typewriterScrolling: false)
     }
 }
 
@@ -164,7 +172,7 @@ private final class PreferencesIconButton: NSButton {
 /// One read-only document viewport, shared by the Reading / JSON selector.
 /// Its content uses the same Markdown renderer and JSON highlighter as files.
 final class ThemePreviewPanel: NSView {
-    let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 320, height: 300))
+    let textView = ReadingTextView(frame: NSRect(x: 0, y: 0, width: 320, height: 300))
     let scrollView = NSScrollView()
     let imageCard: NSImageView? = NSImageView()
     private var theme = ReaderTheme(id: .classic, dark: false)
@@ -210,6 +218,10 @@ final class ThemePreviewPanel: NSView {
         textView.textStorage?.setAttributedString(attributed)
         // Setting textColor after attributed content would erase JSON colors.
         textView.backgroundColor = theme.editor
+        textView.codeBlockSurfaceColor = theme.muted.withAlphaComponent(theme.dark ? 0.14 : 0.08)
+        textView.codeBlockBorderColor = theme.border.withAlphaComponent(0.55)
+        textView.codeBlockMutedTextColor = theme.muted
+        textView.codeBlockAccentColor = theme.accentText
         textView.selectedTextAttributes = [.backgroundColor: theme.selection, .foregroundColor: theme.text]
         textView.linkTextAttributes = [.foregroundColor: theme.accentText]
         scrollView.backgroundColor = theme.editor
@@ -298,12 +310,17 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
     private var themedLabels: [NSTextField] = []
     private let lineNumbersCheck = NSButton(checkboxWithTitle: "显示行号", target: nil, action: nil)
     private let wrappingCheck = NSButton(checkboxWithTitle: "自动换行", target: nil, action: nil)
+    private let currentLineCheck = NSButton(checkboxWithTitle: "当前行高亮提示", target: nil, action: nil)
+    private let focusDimCheck = NSButton(checkboxWithTitle: "专注时淡化非当前段落", target: nil, action: nil)
+    private let typewriterCheck = NSButton(checkboxWithTitle: "打字机滚动（光标行居中）", target: nil, action: nil)
     private let followSystemCheck = NSButton(checkboxWithTitle: "跟随系统外观", target: nil, action: nil)
     private let darkCheck = NSButton(checkboxWithTitle: "深色外观", target: nil, action: nil)
     private let themePopup = NSPopUpButton()
     private let iconPopup = NSPopUpButton()
     private let fontSizePopup = NSPopUpButton()
     private let fontPopup = NSPopUpButton()
+    private let txtFontPopup = NSPopUpButton()
+    private let writingWidthPopup = NSPopUpButton()
     private let spacingPopup = NSPopUpButton()
     private let paragraphPopup = NSPopUpButton()
     private let widthPopup = NSPopUpButton()
@@ -385,6 +402,8 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         configurePopup(spacingPopup, titles: ["紧凑 · 2", "舒适 · 6", "宽松 · 11"], label: "阅读行距", key: "line-spacing")
         configurePopup(paragraphPopup, titles: ["无段距", "紧凑 · 6", "标准 · 13", "宽松 · 24"], label: "段间距", key: "paragraph-spacing")
         configurePopup(widthPopup, titles: ["紧凑 · 520", "标准 · 680", "宽 · 840", "全宽"], label: "阅读版心", key: "width")
+        configurePopup(txtFontPopup, titles: ["苹方（正文）", "宋体（书卷）", "霞鹜文楷 / 楷体", "等宽字体"], label: "TXT 正文字体", key: "txt-font")
+        configurePopup(writingWidthPopup, titles: ["紧凑 · 600", "标准 · 720", "宽 · 860", "全宽"], label: "TXT 写作版心", key: "writing-width")
         configurePopup(rhythmPopup, titles: ["静读", "编织", "纸感"], label: "阅读节奏", key: "rhythm")
         configurePopup(themePopup, titles: ReaderThemeID.allCases.map(\.label), label: "外观主题", key: "theme")
         configurePopup(iconPopup, titles: AppIconTheme.allCases.map(\.label), label: "应用图标", key: "icon")
@@ -396,17 +415,24 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         addRow("行距", control: spacingPopup, to: readingGroup)
         addRow("段间距", control: paragraphPopup, to: readingGroup)
         addRow("阅读版心", control: widthPopup, to: readingGroup)
-        let editingLabel = preferencesLabel("编辑显示", size: 13)
+        let editingLabel = preferencesLabel("TXT 写作与编辑显示", size: 13)
         editingLabel.font = .systemFont(ofSize: 13, weight: .semibold)
         themedLabels.append(editingLabel); readingGroup.addArrangedSubview(editingLabel)
-        for check in [lineNumbersCheck, wrappingCheck, followSystemCheck, darkCheck] {
+        addRow("TXT 字体", control: txtFontPopup, to: readingGroup)
+        addRow("写作版心", control: writingWidthPopup, to: readingGroup)
+        for check in [lineNumbersCheck, wrappingCheck, currentLineCheck, focusDimCheck, typewriterCheck, followSystemCheck, darkCheck] {
             check.font = .systemFont(ofSize: 12); check.target = self; check.action = #selector(settingsChanged(_:))
         }
         lineNumbersCheck.setAccessibilityIdentifier("preferences-line-numbers")
         wrappingCheck.setAccessibilityIdentifier("preferences-wrapping")
+        currentLineCheck.setAccessibilityIdentifier("preferences-current-line")
+        focusDimCheck.setAccessibilityIdentifier("preferences-focus-dim")
+        typewriterCheck.setAccessibilityIdentifier("preferences-typewriter")
         followSystemCheck.setAccessibilityIdentifier("preferences-follow-system")
         darkCheck.setAccessibilityIdentifier("preferences-dark")
         readingGroup.addArrangedSubview(lineNumbersCheck); readingGroup.addArrangedSubview(wrappingCheck)
+        readingGroup.addArrangedSubview(currentLineCheck); readingGroup.addArrangedSubview(focusDimCheck)
+        readingGroup.addArrangedSubview(typewriterCheck)
         themeGroup.addArrangedSubview(followSystemCheck); themeGroup.addArrangedSubview(darkCheck)
         addRow("当前主题", control: themePopup, to: themeGroup)
         themeGrid.translatesAutoresizingMaskIntoConstraints = false
@@ -532,12 +558,18 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         for button in iconButtons { button.theme = theme; button.selected = button.iconTheme == state.iconTheme }
         lineNumbersCheck.state = state.showLineNumbers ? .on : .off
         wrappingCheck.state = state.wrapping ? .on : .off
+        currentLineCheck.state = state.highlightCurrentLine ? .on : .off
+        focusDimCheck.state = state.focusDimInactiveParagraphs ? .on : .off
+        typewriterCheck.state = state.typewriterScrolling ? .on : .off
         followSystemCheck.state = state.followSystem ? .on : .off
         darkCheck.state = effectiveDark ? .on : .off; darkCheck.isEnabled = !state.followSystem
         themePopup.selectItem(at: ReaderThemeID.allCases.firstIndex(of: state.themeID) ?? 0)
         iconPopup.selectItem(at: AppIconTheme.allCases.firstIndex(of: state.iconTheme) ?? 0)
         fontSizePopup.selectItem(withTitle: String(Int(state.fontSize)))
         fontPopup.selectItem(at: state.readingFontName == "Songti SC" ? 1 : state.readingFontName == "system" ? 2 : 0)
+        let txtFonts = ["PingFang SC", "Songti SC", "LXGW WenKai", "monospaced"]
+        txtFontPopup.selectItem(at: txtFonts.firstIndex(of: state.txtFontName) ?? 0)
+        selectPreservingCustom(writingWidthPopup, value: state.writingWidth, options: [600, 720, 860, 1_000_000])
         selectPreservingCustom(spacingPopup, value: state.readingLineSpacing, options: [2, 6, 11])
         selectPreservingCustom(paragraphPopup, value: state.readingParagraphSpacing, options: [0, 6, 13, 24])
         selectPreservingCustom(widthPopup, value: state.readingWidth, options: [520, 680, 840, 1_000_000])
@@ -581,12 +613,17 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         guard !applyingState else { return }
         if sender === lineNumbersCheck { state.showLineNumbers = lineNumbersCheck.state == .on }
         else if sender === wrappingCheck { state.wrapping = wrappingCheck.state == .on }
+        else if sender === currentLineCheck { state.highlightCurrentLine = currentLineCheck.state == .on }
+        else if sender === focusDimCheck { state.focusDimInactiveParagraphs = focusDimCheck.state == .on }
+        else if sender === typewriterCheck { state.typewriterScrolling = typewriterCheck.state == .on }
         else if sender === followSystemCheck { state.followSystem = followSystemCheck.state == .on }
         else if sender === darkCheck { state.dark = darkCheck.state == .on }
         else if sender === themePopup { state.themeID = ReaderThemeID.allCases[max(0, themePopup.indexOfSelectedItem)] }
         else if sender === iconPopup { state.iconTheme = AppIconTheme.allCases[max(0, iconPopup.indexOfSelectedItem)] }
         else if sender === fontSizePopup { state.fontSize = CGFloat(Int(fontSizePopup.titleOfSelectedItem ?? "14") ?? 14) }
         else if sender === fontPopup { state.readingFontName = ["PingFang SC", "Songti SC", "system"][max(0, fontPopup.indexOfSelectedItem)] }
+        else if sender === txtFontPopup { state.txtFontName = ["PingFang SC", "Songti SC", "LXGW WenKai", "monospaced"][max(0, txtFontPopup.indexOfSelectedItem)] }
+        else if sender === writingWidthPopup, writingWidthPopup.indexOfSelectedItem < 4 { state.writingWidth = [600, 720, 860, 1_000_000][max(0, writingWidthPopup.indexOfSelectedItem)] }
         else if sender === spacingPopup, spacingPopup.indexOfSelectedItem < 3 { state.readingLineSpacing = [2, 6, 11][max(0, spacingPopup.indexOfSelectedItem)] }
         else if sender === paragraphPopup, paragraphPopup.indexOfSelectedItem < 4 { state.readingParagraphSpacing = [0, 6, 13, 24][max(0, paragraphPopup.indexOfSelectedItem)] }
         else if sender === widthPopup, widthPopup.indexOfSelectedItem < 4 { state.readingWidth = [520, 680, 840, 1_000_000][max(0, widthPopup.indexOfSelectedItem)] }

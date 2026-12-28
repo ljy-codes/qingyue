@@ -368,13 +368,17 @@ enum MermaidFlowchart {
     static func render(_ source: String, fontSize: CGFloat = 14, dark: Bool = false) throws -> NSImage {
         let diagram = try parse(source), layout = try layout(diagram, fontSize: fontSize)
         let image = NSImage(size: layout.size, flipped: true) { _ in
-            let background = NSColor(srgbRed: dark ? 44.0 / 255 : 1, green: dark ? 46.0 / 255 : 1, blue: dark ? 51.0 / 255 : 1, alpha: 1)
+            let background = NSColor(srgbRed: dark ? 44.0 / 255 : 249.0 / 255, green: dark ? 47.0 / 255 : 250.0 / 255, blue: dark ? 52.0 / 255 : 252.0 / 255, alpha: 1)
+            let cardBorder = NSColor(srgbRed: dark ? 74.0 / 255 : 220.0 / 255, green: dark ? 78.0 / 255 : 225.0 / 255, blue: dark ? 86.0 / 255 : 233.0 / 255, alpha: 1)
             let foreground = NSColor(srgbRed: dark ? 228.0 / 255 : 23.0 / 255, green: dark ? 230.0 / 255 : 37.0 / 255, blue: dark ? 234.0 / 255 : 59.0 / 255, alpha: 1)
             let panel = NSColor(srgbRed: dark ? 56.0 / 255 : 237.0 / 255, green: dark ? 60.0 / 255 : 241.0 / 255, blue: dark ? 67.0 / 255 : 247.0 / 255, alpha: 1)
-            let subgraphFill = NSColor(srgbRed: dark ? 50.0 / 255 : 246.0 / 255, green: dark ? 54.0 / 255 : 248.0 / 255, blue: dark ? 61.0 / 255 : 252.0 / 255, alpha: 1)
+            let subgraphFill = NSColor(srgbRed: dark ? 50.0 / 255 : 243.0 / 255, green: dark ? 54.0 / 255 : 246.0 / 255, blue: dark ? 61.0 / 255 : 251.0 / 255, alpha: 1)
             let accent = NSColor(srgbRed: dark ? 136.0 / 255 : 31.0 / 255, green: dark ? 200.0 / 255 : 96.0 / 255, blue: dark ? 1 : 189.0 / 255, alpha: 1)
             let mutedBorder = accent.withAlphaComponent(dark ? 0.55 : 0.45)
-            background.setFill(); NSRect(origin: .zero, size: layout.size).fill()
+            let cardPath = NSBezierPath(roundedRect: NSRect(origin: .zero, size: layout.size).insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
+            background.setFill(); cardPath.fill()
+            cardBorder.setStroke(); cardPath.lineWidth = 1; cardPath.stroke()
+            cardPath.addClip()
             for box in layout.subgraphs {
                 let sgPath = NSBezierPath(roundedRect: box.rect, xRadius: 10, yRadius: 10)
                 subgraphFill.setFill(); sgPath.fill()

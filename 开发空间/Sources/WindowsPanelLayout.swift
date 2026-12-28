@@ -92,18 +92,73 @@ final class RecentFileRow: NSControl {
 
 final class WindowsPopupButton: NSPopUpButton {
     private var themeBackground = NSColor.controlBackgroundColor
+    private var themeHover = NSColor.selectedControlColor
     private var themeForeground = NSColor.labelColor
     private var themeBorder = NSColor.separatorColor
+    private var tracking: NSTrackingArea?
+    private var hovered = false
+
     override var intrinsicContentSize: NSSize {
         var size = super.intrinsicContentSize
-        if pullsDown { size.width += 20 }
+        if pullsDown {
+            let label = title.isEmpty ? (itemTitles.first ?? "") : title
+            let measured = (label as NSString).size(withAttributes: [.font: font ?? NSFont.systemFont(ofSize: 12)])
+            size.width = max(size.width, ceil(measured.width) + 28)
+            size.height = max(26, size.height)
+        }
         return size
     }
-    func applyTheme(_ theme: ReaderTheme) {
-        themeBackground = theme.editor; themeForeground = theme.text; themeBorder = theme.border
-        contentTintColor = themeForeground; font = .systemFont(ofSize: 12); bezelStyle = .rounded; isBordered = true
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let old = tracking { removeTrackingArea(old) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area); tracking = area
     }
+    override func mouseEntered(with event: NSEvent) { hovered = true; needsDisplay = true }
+    override func mouseExited(with event: NSEvent) { hovered = false; needsDisplay = true }
+
+    func applyTheme(_ theme: ReaderTheme) {
+        themeBackground = pullsDown ? theme.button : theme.editor
+        themeHover = theme.hover
+        themeForeground = theme.text
+        themeBorder = theme.border
+        contentTintColor = themeForeground
+        font = .systemFont(ofSize: 12)
+        if pullsDown {
+            isBordered = false
+        } else {
+            bezelStyle = .rounded
+            isBordered = true
+        }
+        needsDisplay = true
+    }
+
     override func draw(_ dirtyRect: NSRect) {
+        if pullsDown {
+            NSGraphicsContext.saveGraphicsState()
+            defer { NSGraphicsContext.restoreGraphicsState() }
+            if !isEnabled { NSGraphicsContext.current?.cgContext.setAlpha(0.42) }
+            let fill = isEnabled && hovered ? themeHover : themeBackground
+            fill.setFill()
+            let frame = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6)
+            frame.fill()
+            themeBorder.setStroke(); frame.lineWidth = 1; frame.stroke()
+            let label = title.isEmpty ? (itemTitles.first ?? "") : title
+            let style = NSMutableParagraphStyle()
+            style.alignment = .center
+            style.lineBreakMode = .byTruncatingTail
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: font ?? NSFont.systemFont(ofSize: 12),
+                .foregroundColor: themeForeground,
+                .paragraphStyle: style
+            ]
+            let measured = (label as NSString).size(withAttributes: attrs)
+            let textRect = NSRect(x: 6, y: (bounds.height - measured.height) / 2,
+                                  width: max(0, bounds.width - 12), height: measured.height)
+            (label as NSString).draw(in: textRect, withAttributes: attrs)
+            return
+        }
         themeBackground.setFill(); dirtyRect.fill()
         themeBorder.setStroke(); NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4).stroke()
         super.draw(dirtyRect)

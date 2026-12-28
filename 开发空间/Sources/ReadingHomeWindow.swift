@@ -14,6 +14,58 @@ struct ReadingHomeSnapshot {
 }
 
 enum HomeExcerpt {
+    private static let tableDelimiterRegex = try? NSRegularExpression(pattern: #"^\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?$"#)
+    private static let imageRegex = try? NSRegularExpression(pattern: #"!\[([^\]]*)\]\([^)]*\)"#)
+    private static let linkRegex = try? NSRegularExpression(pattern: #"\[([^\]]+)\]\([^)]*\)"#)
+    private static let footnoteRefRegex = try? NSRegularExpression(pattern: #"\[\^[^\s\]]+\]"#)
+    private static let emphasisRegex = try? NSRegularExpression(pattern: #"\*\*([^*]+)\*\*|__([^_]+)__|~~([^~]+)~~|\*([^*\n]+)\*|`([^`]+)`"#)
+
+    static func stripMarkdownLine(_ raw: String) -> String {
+        var line = raw.trimmingCharacters(in: .whitespaces)
+        if line.isEmpty { return "" }
+        if line.hasPrefix("```") || line.hasPrefix("~~~") { return "" }
+        if line == "---" || line == "***" || line == "___" { return "" }
+        if let re = tableDelimiterRegex,
+           re.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) != nil {
+            return ""
+        }
+        // Strip heading hashes, blockquote markers, and list bullets/checkboxes.
+        line = line.replacingOccurrences(of: #"^#{1,6}[ \t]+"#, with: "", options: .regularExpression)
+        line = line.replacingOccurrences(of: #"^(?:>[ \t]*)+"#, with: "", options: .regularExpression)
+        line = line.replacingOccurrences(of: #"^(?:[-+*]|[0-9]+\.)[ \t]+(?:\[[ xX]\][ \t]+)?"#, with: "", options: .regularExpression)
+        // Strip Markdown table pipes into natural spacing.
+        if line.contains("|") {
+            let cells = line.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            line = cells.joined(separator: " · ")
+        }
+        if let re = imageRegex {
+            line = re.stringByReplacingMatches(in: line, range: NSRange(location: 0, length: (line as NSString).length), withTemplate: "$1")
+        }
+        if let re = linkRegex {
+            line = re.stringByReplacingMatches(in: line, range: NSRange(location: 0, length: (line as NSString).length), withTemplate: "$1")
+        }
+        if let re = footnoteRefRegex {
+            line = re.stringByReplacingMatches(in: line, range: NSRange(location: 0, length: (line as NSString).length), withTemplate: "")
+        }
+        if let re = emphasisRegex {
+            let ns = line as NSString
+            let matches = re.matches(in: line, range: NSRange(location: 0, length: ns.length))
+            if !matches.isEmpty {
+                let mutable = NSMutableString(string: line)
+                for match in matches.reversed() {
+                    var inner = ""
+                    for g in 1..<match.numberOfRanges {
+                        let r = match.range(at: g)
+                        if r.location != NSNotFound { inner = ns.substring(with: r); break }
+                    }
+                    mutable.replaceCharacters(in: match.range, with: inner)
+                }
+                line = mutable as String
+            }
+        }
+        return line.trimmingCharacters(in: .whitespaces)
+    }
+
     static func make(_ source: String, anchor: Int) -> String {
         let text = source as NSString
         guard text.length > 0 else { return "" }
@@ -21,11 +73,24 @@ enum HomeExcerpt {
         let start = max(0, point - 110)
         let previous = text.rangeOfCharacter(from: .newlines, options: .backwards, range: NSRange(location: start, length: point - start))
         let offset = previous.location == NSNotFound ? start : NSMaxRange(previous)
-        let range = text.rangeOfComposedCharacterSequences(for: NSRange(location: offset, length: min(460, text.length - offset)))
+        let range = text.rangeOfComposedCharacterSequences(for: NSRange(location: offset, length: min(560, text.length - offset)))
         let lines = text.substring(with: range).split(whereSeparator: { $0.isNewline }).map {
-            $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "^#{1,6} +", with: "", options: .regularExpression)
+            stripMarkdownLine(String($0))
         }
         return String(lines.filter { !$0.isEmpty }.joined(separator: "  ").prefix(190))
+    }
+
+    static func friendlyDate(_ date: Date, now: Date = Date()) -> String {
+        let calendar = Calendar.current
+        if calendar.isDate(date, inSameDayAs: now) { return "今天" }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+           calendar.isDate(date, inSameDayAs: yesterday) { return "昨天" }
+        if let dayBefore = calendar.date(byAdding: .day, value: -2, to: now),
+           calendar.isDate(date, inSameDayAs: dayBefore) { return "前天" }
+        let f = DateFormatter()
+        let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
+        f.dateFormat = sameYear ? "M月d日" : "yyyy/M/d"
+        return f.string(from: date)
     }
 }
 
@@ -318,21 +383,24 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
                 self.selectedPath = item.path; self.selectionIsUserInitiated = true; self.refreshContent()
                 if self.isReadableFile(item.path) { self.onOpenItem?(item) }
             }
+            name.contentAlignment = .left
             name.controlHeight = 42; name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             name.setContentHuggingPriority(.defaultLow, for: .horizontal); name.toolTip = item.path
-            name.setAccessibilityLabel(name.title + (exists ? "，整本进度 \(Int((item.progress * 100).rounded()))%" : "，文件不存在或无法读取"))
+            let pct = Int((item.progress * 100).rounded())
+            let progressLabel = !exists ? "文件不可用" : (item.completed ? "已读完" : (pct == 0 ? "未开始" : "\(pct)%"))
+            name.setAccessibilityLabel(name.title + (exists ? "，整本进度 \(progressLabel)" : "，文件不存在或无法读取"))
             row.addArrangedSubview(name)
             name.widthAnchor.constraint(equalTo: row.widthAnchor, multiplier: 0.40).isActive = true
-            let date = label(DateFormatter.localizedString(from: item.lastOpenedAt ?? item.updatedAt, dateStyle: .short, timeStyle: .none), size: 11, muted: true)
+            let date = label(HomeExcerpt.friendlyDate(item.lastOpenedAt ?? item.updatedAt), size: 11, muted: true)
             date.widthAnchor.constraint(equalToConstant: 84).isActive = true
             row.addArrangedSubview(date)
             let ext = URL(fileURLWithPath: item.path).pathExtension.uppercased()
             let badge = label(ext.isEmpty ? "文档" : String(ext.prefix(6)), size: 10, muted: true)
             badge.alignment = .center; badge.widthAnchor.constraint(equalToConstant: 48).isActive = true; row.addArrangedSubview(badge)
-            let progressTrack = HomeProgressView(); progressTrack.progress = exists ? item.progress : 0; progressTrack.alphaValue = exists ? 1 : 0; progressTrack.setAccessibilityLabel(name.title); progressTrack.setAccessibilityValue("\(Int((item.progress * 100).rounded()))%"); identify(progressTrack, "HomeRecentProgress-" + item.id.uuidString)
+            let progressTrack = HomeProgressView(); progressTrack.progress = exists ? item.progress : 0; progressTrack.alphaValue = exists && (pct > 0 || item.completed) ? 1 : 0.35; progressTrack.setAccessibilityLabel(name.title); progressTrack.setAccessibilityValue(progressLabel); identify(progressTrack, "HomeRecentProgress-" + item.id.uuidString)
             progressTrack.heightAnchor.constraint(equalToConstant: 4).isActive = true; progressTrack.widthAnchor.constraint(greaterThanOrEqualToConstant: 80).isActive = true
             progressTrack.setContentHuggingPriority(.defaultLow, for: .horizontal); row.addArrangedSubview(progressTrack)
-            let position = label(exists ? "\(Int((item.progress * 100).rounded()))%" : "文件不可用", size: 11, muted: true)
+            let position = label(progressLabel, size: 11, muted: true)
             position.widthAnchor.constraint(equalToConstant: 84).isActive = true; position.alignment = .right; row.addArrangedSubview(position)
             addRow(row)
         }

@@ -176,7 +176,8 @@ struct TextFeatureTests {
         expect(sqlStorage.attribute(.foregroundColor, at: (sqlStorage.string as NSString).range(of: "SELECT").location, effectiveRange: nil) as? NSColor == palette.accent, "SQL keyword color")
 
         let nestedQuoteAndList = TextFeatures.markdownPreview(">> 二级引用\n\n- 悬挂列表项\n\n```python\ndef run():\n    return 1\n```\n", palette: palette, fontSize: 16)
-        expect(nestedQuoteAndList.string.contains("▎ ▎ 二级引用"), "Nested blockquote renders multi-bar depth")
+        let quoteLoc = (nestedQuoteAndList.string as NSString).range(of: "二级引用").location
+        expect(quoteLoc != NSNotFound && !nestedQuoteAndList.string.contains("▎") && (nestedQuoteAndList.attribute(TextFeatures.quoteDepthAttribute, at: quoteLoc, effectiveRange: nil) as? Int) == 2, "Nested blockquote uses drawn vertical bars instead of block characters")
         let listLoc = (nestedQuoteAndList.string as NSString).range(of: "• 悬挂列表项").location
         let listStyle = nestedQuoteAndList.attribute(.paragraphStyle, at: listLoc, effectiveRange: nil) as? NSParagraphStyle
         expect((listStyle?.headIndent ?? 0) > (listStyle?.firstLineHeadIndent ?? 0), "List paragraph uses hanging indent")

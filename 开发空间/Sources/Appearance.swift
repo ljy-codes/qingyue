@@ -247,6 +247,9 @@ class ActionButton: NSButton {
     var hoverFill: NSColor? { didSet { needsDisplay = true } }
     var borderColor: NSColor = .clear { didSet { needsDisplay = true } }
     var bottomAccent: NSColor? { didSet { needsDisplay = true } }
+    var leftAccentBar: NSColor? { didSet { needsDisplay = true } }
+    var contentAlignment: NSTextAlignment = .center { didSet { needsDisplay = true } }
+    var leadingIndent: CGFloat = 0 { didSet { invalidateIntrinsicContentSize(); needsDisplay = true } }
     var cornerRadius: CGFloat = 6 { didSet { needsDisplay = true } }
     var horizontalPadding: CGFloat = 14 { didSet { invalidateIntrinsicContentSize(); needsDisplay = true } }
     var controlHeight: CGFloat = 32 {
@@ -299,22 +302,27 @@ class ActionButton: NSButton {
         if let accent = bottomAccent {
             accent.setFill(); NSRect(x: 0, y: 0, width: bounds.width, height: 2).fill()
         }
+        if let leftBar = leftAccentBar, leftBar != .clear {
+            leftBar.setFill()
+            NSBezierPath(roundedRect: NSRect(x: 2, y: 4, width: 2.5, height: max(6, bounds.height - 8)), xRadius: 1.25, yRadius: 1.25).fill()
+        }
         let drawInk = ink
         let attrs: [NSAttributedString.Key: Any] = [.font: font ?? NSFont.systemFont(ofSize: 13), .foregroundColor: drawInk]
         let style = NSMutableParagraphStyle()
-        style.alignment = .center; style.lineBreakMode = .byTruncatingTail
+        style.alignment = contentAlignment
+        style.lineBreakMode = title.contains("\n") ? .byWordWrapping : .byTruncatingTail
         var textAttributes = attrs; textAttributes[.paragraphStyle] = style
         let str = NSAttributedString(string: title, attributes: textAttributes)
         let size = str.size()
         let textRect: NSRect
         if let image = image {
-            let padding = max(4, horizontalPadding)
+            let padding = max(4, horizontalPadding) + leadingIndent
             let imageSize: CGFloat = 14
             let gap: CGFloat = title.isEmpty ? 0 : 7
-            let available = max(0, bounds.width - padding * 2)
+            let available = max(0, bounds.width - padding - max(4, horizontalPadding))
             let textWidth = title.isEmpty ? 0 : min(size.width, max(0, available - imageSize - gap))
             let groupWidth = imageSize + gap + textWidth
-            let groupLeading = max(padding, (bounds.width - groupWidth) / 2)
+            let groupLeading = contentAlignment == .left ? padding : max(padding, (bounds.width - groupWidth) / 2)
             let rect = NSRect(x: title.isEmpty ? (bounds.width - imageSize) / 2 : groupLeading,
                               y: (bounds.height - imageSize) / 2, width: imageSize, height: imageSize)
             let img = image.copy() as! NSImage
@@ -326,13 +334,14 @@ class ActionButton: NSButton {
             img.draw(in: rect)
             textRect = NSRect(x: groupLeading + imageSize + gap,
                               y: (bounds.height - size.height) / 2,
-                              width: textWidth, height: size.height)
-        } else {
-            // Keep text-only controls' centered, truncating drawing unchanged.
-            let leading = max(4, horizontalPadding)
-            textRect = NSRect(x: leading, y: (bounds.height - size.height) / 2,
-                              width: max(0, bounds.width - leading - max(4, horizontalPadding)),
+                              width: contentAlignment == .left ? max(0, bounds.width - (groupLeading + imageSize + gap) - max(4, horizontalPadding)) : textWidth,
                               height: size.height)
+        } else {
+            let leading = max(4, horizontalPadding) + leadingIndent
+            let drawHeight = min(bounds.height - 4, size.height)
+            textRect = NSRect(x: leading, y: (bounds.height - drawHeight) / 2,
+                              width: max(0, bounds.width - leading - max(4, horizontalPadding)),
+                              height: drawHeight)
         }
         str.draw(in: textRect)
         if window?.firstResponder === self {
@@ -453,6 +462,9 @@ final class EditorTextView: NSTextView {
     var selectionFormatMenu: (() -> NSMenu?)?
     var pasteTable: (() -> Bool)?
     var openTableGrid: (() -> Void)?
+    var highlightsCurrentLine = true { didSet { if oldValue != highlightsCurrentLine { needsDisplay = true } } }
+    var currentLineColor: NSColor = NSColor.white.withAlphaComponent(0.04) { didSet { needsDisplay = true } }
+    var currentLineBarColor: NSColor = NSColor.controlAccentColor.withAlphaComponent(0.45) { didSet { needsDisplay = true } }
     var showsInvisibleCharacters = false {
         didSet {
             if oldValue != showsInvisibleCharacters { needsDisplay = true }
@@ -564,7 +576,7 @@ final class EditorTextView: NSTextView {
         super.setSelectedRange(charRange, affinity: affinity, stillSelecting: stillSelectingFlag)
         if !stillSelectingFlag {
             updateTableActionBar()
-            if !editorTables.isEmpty { needsDisplay = true }
+            if highlightsCurrentLine || !editorTables.isEmpty { needsDisplay = true }
         }
     }
 
@@ -690,6 +702,33 @@ final class EditorTextView: NSTextView {
 
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
+        if highlightsCurrentLine && isEditable && !isHidden && selectedRange().length == 0,
+           let lm = layoutManager, let tc = textContainer {
+            let origin = textContainerOrigin
+            let length = string.utf16.count
+            let loc = min(max(0, selectedRange().location), length)
+            var lineRect = NSRect.zero
+            if length == 0 || (loc == length && !lm.extraLineFragmentRect.isEmpty) {
+                lineRect = lm.extraLineFragmentRect
+            } else {
+                let targetChar = loc == length ? max(0, length - 1) : loc
+                let glyph = lm.glyphIndexForCharacter(at: targetChar)
+                if glyph < lm.numberOfGlyphs {
+                    lineRect = lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+                }
+            }
+            if !lineRect.isEmpty {
+                let containerW = tc.containerSize.width
+                let drawW = containerW.isFinite && containerW < 100_000 ? containerW : max(bounds.width - origin.x * 2, lineRect.width)
+                let highlightRect = NSRect(x: max(0, origin.x - 6), y: origin.y + lineRect.minY, width: drawW + 12, height: lineRect.height)
+                if highlightRect.intersects(rect) {
+                    currentLineColor.setFill()
+                    NSBezierPath(roundedRect: highlightRect, xRadius: 4, yRadius: 4).fill()
+                    currentLineBarColor.setFill()
+                    NSBezierPath(roundedRect: NSRect(x: highlightRect.minX, y: highlightRect.minY + 2, width: 2, height: max(8, highlightRect.height - 4)), xRadius: 1, yRadius: 1).fill()
+                }
+            }
+        }
         guard !editorTables.isEmpty, let theme = tableTheme,
               let lm = layoutManager, let tc = textContainer, let storage = textStorage, storage.length > 0 else { return }
         let origin = textContainerOrigin

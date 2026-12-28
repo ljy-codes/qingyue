@@ -32,9 +32,8 @@ struct ReadingTypography: Equatable {
     var paragraphSpacing: CGFloat
     var width: CGFloat
 
-    // Preserve the reader's existing full-width default on startup and when
-    // leaving paper rhythm, including when no width has ever been saved.
-    static let defaultWidth: CGFloat = 1_000_000
+    // Default comfortable line length (~32-40 CJK characters at 16-18pt).
+    static let defaultWidth: CGFloat = 680
 
     static func base(in defaults: UserDefaults) -> ReadingTypography {
         ReadingTypography(fontName: defaults.string(forKey: "readingFont") ?? "PingFang SC",

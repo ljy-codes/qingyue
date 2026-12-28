@@ -233,8 +233,9 @@ struct ReadingDocumentTests {
         let codeStyle = rendered.attribute(.paragraphStyle, at: code.location, effectiveRange: nil) as! NSParagraphStyle
         expect(near(geometry.points[codeTab]!.x, geometry.points[codeSpaces]!.x) && codeStyle.tabStops.isEmpty,
                "Markdown literal code-block tabs share the same two-space geometry")
-        expect(codeStyle.lineSpacing == 6 && codeStyle.paragraphSpacing == 13,
-               "Code-block tab configuration preserves existing Markdown reading spacing")
+        let lastCodeStyle = rendered.attribute(.paragraphStyle, at: NSMaxRange(code) - 1, effectiveRange: nil) as! NSParagraphStyle
+        expect(codeStyle.lineSpacing == 6 && codeStyle.paragraphSpacing == 0 && lastCodeStyle.paragraphSpacing == 13,
+               "Code-block tab configuration preserves line spacing inside the block and paragraph spacing after it")
         let ordinary = (rendered.string as NSString).range(of: "普通").location
         let ordinaryStyle = rendered.attribute(.paragraphStyle, at: ordinary, effectiveRange: nil) as! NSParagraphStyle
         expect(!ordinaryStyle.tabStops.isEmpty, "Inline-code paragraphs keep ordinary Markdown tab/list semantics")

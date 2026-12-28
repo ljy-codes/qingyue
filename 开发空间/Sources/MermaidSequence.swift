@@ -81,8 +81,14 @@ enum MermaidSequence {
         let image = NSImage(size: plan.size, flipped: true) { _ in
             NSGraphicsContext.saveGraphicsState()
             defer { NSGraphicsContext.restoreGraphicsState() }
+            let cardRect = NSRect(origin: .zero, size: plan.size).insetBy(dx: 0.5, dy: 0.5)
+            let cardPath = NSBezierPath(roundedRect: cardRect, xRadius: 8, yRadius: 8)
             palette.background.setFill()
-            NSRect(origin: .zero, size: plan.size).fill()
+            cardPath.fill()
+            palette.cardBorder.setStroke()
+            cardPath.lineWidth = 1
+            cardPath.stroke()
+            cardPath.addClip()
             let transform = NSAffineTransform()
             transform.translateX(by: plan.translation.x, yBy: plan.translation.y)
             transform.concat()
@@ -100,16 +106,17 @@ enum MermaidSequence {
         let bounds: NSRect
     }
 
-    enum Tone { case text, muted, accent, panel, note, frameFill }
+    enum Tone { case text, muted, accent, panel, note, frameFill, labelPill }
     enum Shape {
         case text(String, NSRect, CGFloat, Bool, NSTextAlignment, Tone)
         case box(NSRect, CGFloat, Tone, Tone)
+        case pill(NSRect, CGFloat, Tone)
         case line([NSPoint], CGFloat, Bool, Tone)
         case solidArrow([NSPoint])
 
         var bounds: NSRect {
             switch self {
-            case .text(_, let r, _, _, _, _), .box(let r, _, _, _): return r
+            case .text(_, let r, _, _, _, _), .box(let r, _, _, _), .pill(let r, _, _): return r
             case .line(let points, let thickness, _, _):
                 return MermaidSequence.pointBounds(points).insetBy(dx: -thickness / 2, dy: -thickness / 2)
             case .solidArrow(let points): return MermaidSequence.pointBounds(points)
@@ -124,6 +131,9 @@ enum MermaidSequence {
                 let p = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
                 palette.color(fill).setFill(); p.fill()
                 palette.color(border).setStroke(); p.lineWidth = 1; p.stroke()
+            case .pill(let rect, let radius, let fill):
+                let p = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
+                palette.color(fill).setFill(); p.fill()
             case .line(let points, let width, let dashed, let tone):
                 guard let first = points.first else { return }
                 let p = NSBezierPath(); p.move(to: first)
@@ -256,7 +266,9 @@ enum MermaidSequence {
             guard y <= 20_000 else { throw MermaidSequenceError.drawingLimit("时序图排版高度超过限制，请拆分为较小的图；源码仍可查看。") }
         }
 
-        var frameShapes: [Shape] = []
+        var frameBackgroundShapes: [Shape] = []
+        var frameLabelShapes: [Shape] = []
+        var lifelineOccluders: [NSRect] = []
         if !diagram.blocks.isEmpty {
             let minLaneX = -headerWidth / 2 - 18
             let maxLaneX = CGFloat(max(0, diagram.participants.count - 1)) * lane + headerWidth / 2 + 18
@@ -265,21 +277,46 @@ enum MermaidSequence {
                 let bottomY = blockEndYs[blockIdx] ?? max(topY + 36, y - 8)
                 let inset = CGFloat(blockIdx % 3) * 6
                 let rect = NSRect(x: minLaneX + inset, y: topY, width: max(120, maxLaneX - minLaneX - inset * 2), height: max(28, bottomY - topY))
-                frameShapes.append(.box(rect, 6, .frameFill, .muted))
+                frameBackgroundShapes.append(.box(rect, 6, .frameFill, .muted))
                 let tag = block.kind.rawValue.uppercased()
                 let tagWidth = max(46, CGFloat(tag.count) * (fontSize * 0.7) + 16)
                 let tagRect = NSRect(x: rect.minX, y: rect.minY, width: tagWidth, height: 22)
-                frameShapes.append(.box(tagRect, 4, .panel, .muted))
-                frameShapes.append(.text(tag, NSRect(x: tagRect.minX + 4, y: tagRect.minY + 2, width: tagRect.width - 8, height: 18), max(10, fontSize - 2), true, .center, .accent))
+                frameLabelShapes.append(.box(tagRect, 4, .panel, .muted))
+                frameLabelShapes.append(.text(tag, NSRect(x: tagRect.minX + 4, y: tagRect.minY + 2, width: tagRect.width - 8, height: 18), max(10, fontSize - 2), true, .center, .accent))
+                lifelineOccluders.append(tagRect)
                 if !block.label.isEmpty {
-                    let condRect = NSRect(x: tagRect.maxX + 8, y: rect.minY + 2, width: max(40, rect.width - tagWidth - 16), height: 20)
-                    frameShapes.append(.text("[\(block.label)]", condRect, max(10, fontSize - 1), false, .left, .text))
+                    let condText = "[\(block.label)]"
+                    let condSize = max(10, fontSize - 1)
+                    let maxW = max(40, rect.width - tagWidth - 20)
+                    let measuredW = min(maxW, ceil((condText as NSString).size(withAttributes: textAttributes(size: condSize, bold: false, alignment: .left, color: .black)).width) + 12)
+                    let pillRect = NSRect(x: tagRect.maxX + 6, y: rect.minY + 1, width: measuredW, height: 20)
+                    let condRect = NSRect(x: pillRect.minX + 6, y: pillRect.minY + 1, width: max(20, pillRect.width - 12), height: 18)
+                    frameLabelShapes.append(.pill(pillRect, 4, .labelPill))
+                    frameLabelShapes.append(.text(condText, condRect, condSize, false, .left, .text))
+                    lifelineOccluders.append(pillRect)
                 }
                 for (branchLabel, branchY) in branchYs[blockIdx] ?? [] {
-                    frameShapes.append(.line([NSPoint(x: rect.minX, y: branchY), NSPoint(x: rect.maxX, y: branchY)], 1, true, .muted))
+                    frameBackgroundShapes.append(.line([NSPoint(x: rect.minX, y: branchY), NSPoint(x: rect.maxX, y: branchY)], 1, true, .muted))
                     let text = branchLabel.isEmpty ? "[else]" : "[else \(branchLabel)]"
-                    frameShapes.append(.text(text, NSRect(x: rect.minX + 10, y: branchY + 4, width: max(40, rect.width - 20), height: 18), max(10, fontSize - 1), false, .left, .muted))
+                    let branchSize = max(10, fontSize - 1)
+                    let maxW = max(40, rect.width - 24)
+                    let measuredW = min(maxW, ceil((text as NSString).size(withAttributes: textAttributes(size: branchSize, bold: false, alignment: .left, color: .black)).width) + 12)
+                    let pillRect = NSRect(x: rect.minX + 8, y: branchY + 3, width: measuredW, height: 20)
+                    let textRect = NSRect(x: pillRect.minX + 6, y: pillRect.minY + 1, width: max(20, pillRect.width - 12), height: 18)
+                    frameLabelShapes.append(.pill(pillRect, 4, .labelPill))
+                    frameLabelShapes.append(.text(text, textRect, branchSize, false, .left, .muted))
+                    lifelineOccluders.append(pillRect)
                 }
+            }
+        }
+
+        // Also keep lifelines clear behind message labels and notes.
+        for shape in eventShapes {
+            switch shape {
+            case .text(_, let rect, _, _, _, _), .box(let rect, _, _, _):
+                lifelineOccluders.append(rect)
+            default:
+                break
             }
         }
 
@@ -298,11 +335,16 @@ enum MermaidSequence {
             activationShapes.append(.box(bar, 2, .panel, .accent))
         }
 
-        shapes += frameShapes
+        shapes += frameBackgroundShapes
         for i in diagram.participants.indices {
-            shapes.append(.line([NSPoint(x: CGFloat(i) * lane, y: lifetimeStart), NSPoint(x: CGFloat(i) * lane, y: y)], 1, true, .muted))
+            let x = CGFloat(i) * lane
+            let segments = lifelineSegments(x: x, startY: lifetimeStart, endY: y, occluders: lifelineOccluders)
+            for seg in segments {
+                shapes.append(.line([NSPoint(x: x, y: seg.0), NSPoint(x: x, y: seg.1)], 1, true, .muted))
+            }
         }
         shapes += activationShapes
+        shapes += frameLabelShapes
         shapes += eventShapes
         let bounds = shapes.reduce(NSRect.null) { $0.union($1.bounds) }
         let size = NSSize(width: ceil(bounds.width + 48), height: ceil(bounds.height + 48))
@@ -311,6 +353,36 @@ enum MermaidSequence {
             throw MermaidSequenceError.drawingLimit("时序图绘制尺寸超过限制，请减少参与者或拆分图形；源码仍可查看。")
         }
         return Layout(size: size, translation: NSPoint(x: 24 - bounds.minX, y: 24 - bounds.minY), shapes: shapes, bounds: bounds)
+    }
+
+    private static func lifelineSegments(x: CGFloat, startY: CGFloat, endY: CGFloat, occluders: [NSRect]) -> [(CGFloat, CGFloat)] {
+        guard endY > startY else { return [] }
+        var gaps: [(CGFloat, CGFloat)] = []
+        for rect in occluders {
+            if x >= rect.minX - 4 && x <= rect.maxX + 4 {
+                let lo = max(startY, rect.minY - 3)
+                let hi = min(endY, rect.maxY + 3)
+                if hi > lo { gaps.append((lo, hi)) }
+            }
+        }
+        guard !gaps.isEmpty else { return [(startY, endY)] }
+        gaps.sort { $0.0 < $1.0 }
+        var merged: [(CGFloat, CGFloat)] = []
+        for gap in gaps {
+            if let last = merged.last, gap.0 <= last.1 {
+                merged[merged.count - 1].1 = max(last.1, gap.1)
+            } else {
+                merged.append(gap)
+            }
+        }
+        var segments: [(CGFloat, CGFloat)] = []
+        var cursor = startY
+        for gap in merged {
+            if gap.0 > cursor + 1 { segments.append((cursor, gap.0)) }
+            cursor = max(cursor, gap.1)
+        }
+        if endY > cursor + 1 { segments.append((cursor, endY)) }
+        return segments
     }
 
     private static func pointBounds(_ points: [NSPoint]) -> NSRect {
@@ -331,16 +403,18 @@ enum MermaidSequence {
 
     fileprivate struct Palette {
         let dark: Bool
-        var background: NSColor { dark ? NSColor(calibratedWhite: 0.15, alpha: 1) : .white }
+        var background: NSColor { dark ? NSColor(calibratedRed: 0.17, green: 0.18, blue: 0.20, alpha: 1) : NSColor(calibratedRed: 0.976, green: 0.980, blue: 0.988, alpha: 1) }
+        var cardBorder: NSColor { dark ? NSColor(calibratedWhite: 0.30, alpha: 1) : NSColor(calibratedRed: 0.86, green: 0.88, blue: 0.91, alpha: 1) }
         var accent: NSColor { dark ? NSColor(calibratedRed: 0.48, green: 0.72, blue: 1, alpha: 1) : NSColor(calibratedRed: 0.16, green: 0.36, blue: 0.7, alpha: 1) }
         func color(_ tone: Tone) -> NSColor {
             switch tone {
             case .text: return dark ? NSColor(calibratedWhite: 0.91, alpha: 1) : NSColor(calibratedWhite: 0.13, alpha: 1)
-            case .muted: return dark ? NSColor(calibratedWhite: 0.52, alpha: 1) : NSColor(calibratedWhite: 0.65, alpha: 1)
+            case .muted: return dark ? NSColor(calibratedWhite: 0.56, alpha: 1) : NSColor(calibratedWhite: 0.54, alpha: 1)
             case .accent: return accent
-            case .panel: return dark ? NSColor(calibratedWhite: 0.21, alpha: 1) : NSColor(calibratedWhite: 0.96, alpha: 1)
+            case .panel: return dark ? NSColor(calibratedWhite: 0.23, alpha: 1) : NSColor(calibratedWhite: 0.95, alpha: 1)
             case .note: return dark ? NSColor(calibratedRed: 0.25, green: 0.23, blue: 0.15, alpha: 1) : NSColor(calibratedRed: 1, green: 0.97, blue: 0.83, alpha: 1)
-            case .frameFill: return dark ? NSColor(calibratedWhite: 0.18, alpha: 0.55) : NSColor(calibratedRed: 0.95, green: 0.97, blue: 1.0, alpha: 0.6)
+            case .frameFill: return dark ? NSColor(calibratedWhite: 0.20, alpha: 0.55) : NSColor(calibratedRed: 0.94, green: 0.96, blue: 0.99, alpha: 0.65)
+            case .labelPill: return dark ? NSColor(calibratedRed: 0.20, green: 0.21, blue: 0.24, alpha: 0.98) : NSColor(calibratedRed: 0.96, green: 0.97, blue: 0.99, alpha: 0.98)
             }
         }
     }

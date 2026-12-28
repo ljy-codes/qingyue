@@ -10,6 +10,7 @@ struct ReadingHeading {
     let title: String
     let sourceRange: NSRange
     let displayRange: NSRange
+    var level: Int = 1
 }
 
 /// A reading view is a presentation of the source, never a second editable file.
@@ -59,7 +60,8 @@ struct ReadingDocument {
     }
 
     static func build(text: String, kind: TextKind, palette: EditorPalette, fontSize: CGFloat,
-                      readingFontName: String, lineSpacing: CGFloat, paragraphSpacing: CGFloat = 13) -> ReadingDocument {
+                      readingFontName: String, lineSpacing: CGFloat, paragraphSpacing: CGFloat = 13,
+                      plainFont: NSFont? = nil, plainLineHeightMultiple: CGFloat = 0) -> ReadingDocument {
         let source = text as NSString
         let size = fontSize.isFinite ? min(48, max(10, fontSize)) : 16
         let spacing = lineSpacing.isFinite ? min(40, max(0, lineSpacing)) : 6
@@ -97,10 +99,10 @@ struct ReadingDocument {
             }
             let first = ReadingDocument(attributedText: rendered.copy() as! NSAttributedString, segments: mapped,
                                         headings: [], sourceText: source, identityMapping: false)
-            let headings = TextFeatures.headings(text).prefix(headingLimit).map {
+            let headings = TextFeatures.headingEntries(text).prefix(headingLimit).map {
                 let display = first.displayRange(forSourceOffset: $0.range.location)
                 let visibleTitle = (rendered.string as NSString).substring(with: display).trimmingCharacters(in: .whitespacesAndNewlines)
-                return ReadingHeading(title: visibleTitle.isEmpty ? $0.title : String(visibleTitle.prefix(160)), sourceRange: $0.range, displayRange: display)
+                return ReadingHeading(title: visibleTitle.isEmpty ? $0.title : String(visibleTitle.prefix(160)), sourceRange: $0.range, displayRange: display, level: $0.level)
             }
             return ReadingDocument(attributedText: first.attributedText, segments: mapped, headings: headings,
                                    sourceText: source, identityMapping: false)
@@ -108,13 +110,16 @@ struct ReadingDocument {
 
         let structured = kind != .plain && kind != .markdown
         let plain = kind == .plain
-        let font = plain || structured ? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        let font = plain ? (plainFont ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular))
+            : structured ? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
             : bodyFont(readingFontName, size: size)
         let paragraph = plain || structured ? ReaderTabLayout.paragraphStyle(font: font) : NSMutableParagraphStyle()
-        // TXT is a literal page like the source editor: spaces, tabs, and empty
-        // lines already express its layout. A reading paragraph gap after every
-        // LF would multiply those intentional blank lines. Keep the native
-        // editor's two-column tab stops and zero additional line/paragraph spacing.
+        // TXT is a literal page matching the TXT editor: keep the exact font,
+        // two-column tab stops, and optional prose line-height multiple without
+        // multiplying intentional blank lines via paragraphSpacing.
+        if plain && plainLineHeightMultiple > 0 {
+            paragraph.lineHeightMultiple = plainLineHeightMultiple
+        }
         paragraph.lineSpacing = plain ? 0 : structured ? min(spacing, 4) : spacing
         paragraph.paragraphSpacing = plain || structured ? 0 : min(48, max(0, paragraphSpacing.isFinite ? paragraphSpacing : 13))
         // TXT remains literal. Markdown tables are parsed only in the Markdown
@@ -137,11 +142,11 @@ struct ReadingDocument {
         let first = ReadingDocument(attributedText: NSAttributedString(attributedString: rendered), segments: mapped, headings: [], sourceText: source, identityMapping: literalPresentation)
         let mappedHeadings: [ReadingHeading] = nodes.map { node in
             if literalPresentation {
-                return ReadingHeading(title: node.title, sourceRange: node.range, displayRange: node.range)
+                return ReadingHeading(title: node.title, sourceRange: node.range, displayRange: node.range, level: node.level)
             }
             let start = first.displayRange(forSourceOffset: node.range.location).location
             let end = first.displayRange(forSourceOffset: NSMaxRange(node.range)).location
-            return ReadingHeading(title: node.title, sourceRange: node.range, displayRange: NSRange(location: start, length: max(0, end - start)))
+            return ReadingHeading(title: node.title, sourceRange: node.range, displayRange: NSRange(location: start, length: max(0, end - start)), level: node.level)
         }
         return ReadingDocument(attributedText: NSAttributedString(attributedString: rendered), segments: mapped,
                                headings: mappedHeadings,
@@ -163,7 +168,7 @@ struct ReadingDocument {
         }
         let base = ReadingDocument(attributedText: attributed, segments: mapped, headings: [], sourceText: sourceText, identityMapping: false)
         let nodes = headings.map { ReadingHeading(title: $0.title, sourceRange: $0.sourceRange,
-                                                 displayRange: base.displayRange(forSourceOffset: $0.sourceRange.location)) }
+                                                 displayRange: base.displayRange(forSourceOffset: $0.sourceRange.location), level: $0.level) }
         return ReadingDocument(attributedText: attributed, segments: mapped, headings: nodes, sourceText: sourceText, identityMapping: false)
     }
 
@@ -190,13 +195,37 @@ struct ReadingDocument {
                 text.addAttribute(.font, value: NSFontManager.shared.convert(font, toHaveTrait: traits), range: range)
             }
         }
-        text.enumerateAttribute(.paragraphStyle, in: all) { value, range, _ in
-            if let style = value as? NSParagraphStyle,
-               let changed = style.mutableCopy() as? NSMutableParagraphStyle {
+        let clampedParagraph = min(48, max(0, paragraphSpacing.isFinite ? paragraphSpacing : 13))
+        var updatedStyles: [(NSRange, NSParagraphStyle)] = []
+        text.enumerateAttributes(in: all) { attributes, range, _ in
+            guard let style = attributes[.paragraphStyle] as? NSParagraphStyle,
+                  let changed = style.mutableCopy() as? NSMutableParagraphStyle else { return }
+            let blockKind = attributes[NSAttributedString.Key("qingyue.blockKind")] as? String ?? "paragraph"
+            let inTableCell = style.textBlocks.contains { $0 is NSTextTableBlock }
+            if inTableCell {
+                changed.lineSpacing = min(lineSpacing, 4)
+                changed.paragraphSpacing = 0
+            } else if blockKind == "heading" {
+                changed.lineSpacing = min(lineSpacing, 5)
+            } else if blockKind == "code" {
                 changed.lineSpacing = lineSpacing
-                changed.paragraphSpacing = min(48, max(0, paragraphSpacing.isFinite ? paragraphSpacing : 13))
-                text.addAttribute(.paragraphStyle, value: changed, range: range)
+                if changed.paragraphSpacing > 0 { changed.paragraphSpacing = clampedParagraph }
+            } else if blockKind == "rule" || blockKind == "svg" || blockKind == "diagram" || blockKind == "footnote" {
+                // Keep semantic spacing on rules, diagrams and footnotes.
+            } else if blockKind == "list" {
+                changed.lineSpacing = lineSpacing
+                changed.paragraphSpacing = min(clampedParagraph, max(4, round(clampedParagraph * 0.4)))
+            } else if blockKind == "quote" {
+                changed.lineSpacing = lineSpacing
+                if changed.paragraphSpacing > 6 { changed.paragraphSpacing = clampedParagraph }
+            } else {
+                changed.lineSpacing = lineSpacing
+                changed.paragraphSpacing = clampedParagraph
             }
+            updatedStyles.append((range, changed))
+        }
+        for (range, style) in updatedStyles {
+            text.addAttribute(.paragraphStyle, value: style, range: range)
         }
         // Only literal Markdown code blocks use editor tab geometry. Ordinary
         // paragraphs, list indentation and native table column stops retain
@@ -211,8 +240,8 @@ struct ReadingDocument {
         for (range, paragraph) in codeStyles { text.addAttribute(.paragraphStyle, value: paragraph, range: range) }
     }
 
-    private static func literalHeadings(_ text: String, kind: TextKind) -> [(title: String, range: NSRange)] {
-        if kind == .json || kind == .jsonc { return jsonKeys(text, comments: kind == .jsonc) }
+    private static func literalHeadings(_ text: String, kind: TextKind) -> [(title: String, range: NSRange, level: Int)] {
+        if kind == .json || kind == .jsonc { return jsonKeys(text, comments: kind == .jsonc).map { ($0.title, $0.range, 1) } }
         let pattern: String
         switch kind {
         case .plain:
@@ -222,17 +251,19 @@ struct ReadingDocument {
         default: return []
         }
         guard let expression = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return [] }
-        var output: [(String, NSRange)] = []
+        var output: [(String, NSRange, Int)] = []
         let outline = kind == .plain ? PlainHeading.scan(text.components(separatedBy: "\n")) : [:]
         var index = 0
         text.enumerateSubstrings(in: text.startIndex..<text.endIndex, options: .byLines) { substring, range, _, stop in
             defer { index += 1 }
             let line = substring ?? "", ns = line as NSString
             if let h = outline[index] {
-                output.append((h.formatted(width: 2), NSRange(range, in: text)))
+                output.append((h.formatted(width: 2), NSRange(range, in: text), min(6, max(1, h.level))))
                 if output.count >= headingLimit { stop = true }
             } else if expression.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) != nil {
-                output.append((String(line.trimmingCharacters(in: .whitespaces).prefix(160)), NSRange(range, in: text)))
+                let title = String(line.trimmingCharacters(in: .whitespaces).prefix(160))
+                let level = (title.contains("卷") || title.contains("部") || title.contains("篇") || title.lowercased().hasPrefix("part")) ? 1 : (title.contains("节") ? 3 : 2)
+                output.append((title, NSRange(range, in: text), kind == .plain ? level : 1))
                 if output.count >= headingLimit { stop = true }
             }
         }
