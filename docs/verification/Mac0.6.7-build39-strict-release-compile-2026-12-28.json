@@ -1,0 +1,335 @@
+{
+  "started": "2026-12-28T23:02:41.860350+08:00",
+  "sdk": "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
+  "sources": 56,
+  "buildFlags": [
+    "-O",
+    "-whole-module-optimization"
+  ],
+  "macOSTarget": "13.0",
+  "architectures": {
+    "x86_64": {
+      "command": [
+        "/usr/bin/xcrun",
+        "swiftc",
+        "-O",
+        "-whole-module-optimization",
+        "-target",
+        "x86_64-apple-macosx13.0",
+        "-sdk",
+        "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
+        "-module-cache-path",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/ModuleCache-x86_64",
+        "-framework",
+        "AppKit",
+        "-framework",
+        "CoreFoundation",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/AnnotationAnchorResolver.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/AnnotationPanelWindow.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/AnnotationStore.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/AppIconTheme.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/Appearance.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/BookmarkStore.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/FormattingControls.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/GlobalSearchEngine.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/GlobalSearchWindow.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/JSONStructureController.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/LineChanges.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/LocalHistoryStore.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/LocalHistoryWindow.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/MarkdownAssetWriter.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/MarkdownLinks.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/MarkdownListEditing.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/MarkdownTableEditing.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/MermaidFlowchart.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/MermaidSequence.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/PreferencesWindow.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/QuickOpenController.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReaderDefaults.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReaderMenus.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReaderNavigationRail.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReaderPresentation.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReaderWindow+DiagramsAndExport.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReaderWindow+FormattingAndMarkdown.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReaderWindow+SearchAndAnnotations.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReaderWindow+WorkspaceAndHome.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReaderWindow+WritingAndHistory.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReaderWindow.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReadingBriefExporter.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReadingDocument.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReadingHomeCoordinator.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReadingHomeWindow.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReadingLibraryWindow.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReadingListStore.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReadingListWindow.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReadingMedia.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReadingMediaCache.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReadingRhythm.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReadingShare.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/TextAnchorMapper.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/TextEditing.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/TextFeatures.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/TextFile.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/TextFormatting.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/TextSearch.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/UpdateService.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/WindowMenuBar.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/WindowsPanelLayout.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/WorkspaceBrowserWindow.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/WorkspaceScanner.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/WorkspaceStore.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/WritingStats.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/main.swift",
+        "-o",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.x86_64"
+      ],
+      "exit": 0,
+      "seconds": 205.004,
+      "warnings": 0,
+      "errors": 0,
+      "log": "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/docs/verification/Mac0.6.7-build39-strict-release-compile-x86_64-2026-12-28.txt",
+      "binary": "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.x86_64",
+      "sha256": "408b7aeaa5d898129b624c0943a64331d37eb0b6da20a53b0dfdb91fac33041c"
+    },
+    "arm64": {
+      "command": [
+        "/usr/bin/xcrun",
+        "swiftc",
+        "-O",
+        "-whole-module-optimization",
+        "-target",
+        "arm64-apple-macosx13.0",
+        "-sdk",
+        "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
+        "-module-cache-path",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/ModuleCache-arm64",
+        "-framework",
+        "AppKit",
+        "-framework",
+        "CoreFoundation",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/AnnotationAnchorResolver.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/AnnotationPanelWindow.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/AnnotationStore.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/AppIconTheme.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/Appearance.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/BookmarkStore.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/FormattingControls.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/GlobalSearchEngine.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/GlobalSearchWindow.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/JSONStructureController.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/LineChanges.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/LocalHistoryStore.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/LocalHistoryWindow.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/MarkdownAssetWriter.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/MarkdownLinks.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/MarkdownListEditing.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/MarkdownTableEditing.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/MermaidFlowchart.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/MermaidSequence.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/PreferencesWindow.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/QuickOpenController.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReaderDefaults.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReaderMenus.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReaderNavigationRail.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReaderPresentation.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReaderWindow+DiagramsAndExport.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReaderWindow+FormattingAndMarkdown.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReaderWindow+SearchAndAnnotations.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReaderWindow+WorkspaceAndHome.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReaderWindow+WritingAndHistory.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReaderWindow.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReadingBriefExporter.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReadingDocument.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReadingHomeCoordinator.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReadingHomeWindow.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReadingLibraryWindow.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReadingListStore.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReadingListWindow.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReadingMedia.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReadingMediaCache.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReadingRhythm.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/ReadingShare.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/TextAnchorMapper.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/TextEditing.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/TextFeatures.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/TextFile.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/TextFormatting.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/TextSearch.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/UpdateService.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/WindowMenuBar.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/WindowsPanelLayout.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/WorkspaceBrowserWindow.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/WorkspaceScanner.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/WorkspaceStore.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/WritingStats.swift",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/Sources/main.swift",
+        "-o",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.arm64"
+      ],
+      "exit": 0,
+      "seconds": 179.261,
+      "warnings": 0,
+      "errors": 0,
+      "log": "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/docs/verification/Mac0.6.7-build39-strict-release-compile-arm64-2026-12-28.txt",
+      "binary": "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.arm64",
+      "sha256": "379f4a98852ccf751465d09e7b434de93025ef4ad82eb0bfa42b46878966b552"
+    }
+  },
+  "checks": [
+    {
+      "label": "commit",
+      "command": [
+        "/usr/bin/git",
+        "rev-parse",
+        "HEAD"
+      ],
+      "exit": 0,
+      "output": "7142a2759683a033408c0b28822d76196844ce6a\n"
+    },
+    {
+      "label": "compiler",
+      "command": [
+        "/usr/bin/xcrun",
+        "swiftc",
+        "--version"
+      ],
+      "exit": 0,
+      "output": "Apple Swift version 5.8.1 (swiftlang-5.8.0.124.5 clang-1403.0.22.11.100)\nTarget: x86_64-apple-darwin22.6.0\n"
+    },
+    {
+      "label": "SDK version",
+      "command": [
+        "/usr/bin/xcrun",
+        "--show-sdk-version"
+      ],
+      "exit": 0,
+      "output": "13.3\n"
+    },
+    {
+      "label": "OS",
+      "command": [
+        "/usr/bin/sw_vers"
+      ],
+      "exit": 0,
+      "output": "ProductName:\t\tmacOS\nProductVersion:\t\t13.7.8\nBuildVersion:\t\t22H730\n"
+    },
+    {
+      "label": "lipo create",
+      "command": [
+        "/usr/bin/lipo",
+        "-create",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.x86_64",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.arm64",
+        "-output",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.universal"
+      ],
+      "exit": 0,
+      "output": ""
+    },
+    {
+      "label": "universal architecture listing",
+      "command": [
+        "/usr/bin/lipo",
+        "-info",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.universal"
+      ],
+      "exit": 0,
+      "output": "Architectures in the fat file: /Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.universal are: x86_64 arm64 \n"
+    },
+    {
+      "label": "universal verify_arch",
+      "command": [
+        "/usr/bin/lipo",
+        "-verify_arch",
+        "x86_64",
+        "arm64",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.universal"
+      ],
+      "exit": 1,
+      "output": "error: /Library/Developer/CommandLineTools/usr/bin/lipo: unknown architecture specification flag: /Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.universal in specifying -verify_arch operation\n/Library/Developer/CommandLineTools/usr/bin/lipo: known architecture flags are: any little big ppc64 x86_64 x86_64h arm64 ppc970-64 arm64_32 arm64e ppc i386 m68k hppa sparc m88k i860 veo arm ppc601 ppc603 ppc603e ppc603ev ppc604 ppc604e ppc750 ppc7400 ppc7450 ppc970 i486 i486SX pentium i586 pentpro i686 pentIIm3 pentIIm5 pentium4 m68030 m68040 hppa7100LC veo1 veo2 veo3 veo4 armv4t armv5 xscale armv6 armv6m armv7 armv7f armv7s armv7k armv7m armv7em arm64v8\nusage: lipo <input_file> <command> [<options> ...]\n  command is one of:\n    -archs\n    -create\n    -detailed_info\n    -extract <arch_type> [-extract <arch_type> ...]\n    -extract_family <arch_type> [-extract_family <arch_type> ...]\n    -info\n    -remove <arch_type> [-remove <arch_type> ...]\n    -replace <arch_type> <file_name> [-replace <arch_type> <file_name> ...]\n    -thin <arch_type>\n    -verify_arch <arch_type> ...\n  options are one or more of:\n    -arch <arch_type> <input_file>\n    -hideARM64\n    -output <output_file>\n    -segalign <arch_type> <alignment>\n"
+    },
+    {
+      "label": "Mach-O file types",
+      "command": [
+        "/usr/bin/file",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.x86_64",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.arm64",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.universal"
+      ],
+      "exit": 0,
+      "output": "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.x86_64:    Mach-O 64-bit executable x86_64\n/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.arm64:     Mach-O 64-bit executable arm64\n/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.universal: Mach-O universal binary with 2 architectures: [x86_64:Mach-O 64-bit executable x86_64] [arm64]\n/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.universal (for architecture x86_64):\tMach-O 64-bit executable x86_64\n/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.universal (for architecture arm64):\tMach-O 64-bit executable arm64\n"
+    },
+    {
+      "label": "LC_BUILD_VERSION x86_64",
+      "command": [
+        "/usr/bin/otool",
+        "-arch",
+        "x86_64",
+        "-l",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.universal"
+      ],
+      "exit": 0,
+      "output": "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.universal:\nLoad command 0\n      cmd LC_SEGMENT_64\n  cmdsize 72\n  segname __PAGEZERO\n   vmaddr 0x0000000000000000\n   vmsize 0x0000000100000000\n  fileoff 0\n filesize 0\n  maxprot 0x00000000\n initprot 0x00000000\n   nsects 0\n    flags 0x0\nLoad command 1\n      cmd LC_SEGMENT_64\n  cmdsize 1352\n  segname __TEXT\n   vmaddr 0x0000000100000000\n   vmsize 0x00000000002a0000\n  fileoff 0\n filesize 2752512\n  maxprot 0x00000005\n initprot 0x00000005\n   nsects 16\n    flags 0x0\nSection\n  sectname __text\n   segname __TEXT\n      addr 0x0000000100004840\n      size 0x0000000000265c55\n    offset 18496\n     align 2^4 (16)\n    reloff 0\n    nreloc 0\n     flags 0x80000400\n reserved1 0\n reserved2 0\nSection\n  sectname __stubs\n   segname __TEXT\n      addr 0x000000010026a496\n      size 0x0000000000000c8a\n    offset 2532502\n     align 2^1 (2)\n    reloff 0\n    nreloc 0\n     flags 0x80000408\n reserved1 0 (index into indirect symbol table)\n reserved2 6 (size of stubs)\nSection\n  sectname __const\n   segname __TEXT\n      addr 0x000000010026b120\n      size 0x0000000000009ad0\n    offset 2535712\n     align 2^4 (16)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __objc_methname\n   segname __TEXT\n      addr 0x0000000100274bf0\n      size 0x00000000000071af\n    offset 2575344\n     align 2^0 (1)\n    reloff 0\n    nreloc 0\n     flags 0x00000002\n reserved1 0\n reserved2 0\nSection\n  sectname __cstring\n   segname __TEXT\n      addr 0x000000010027bda0\n      size 0x0000000000013ce3\n    offset 2604448\n     align 2^4 (16)\n    reloff 0\n    nreloc 0\n     flags 0x00000002\n reserved1 0\n reserved2 0\nSection\n  sectname __swift5_entry\n   segname __TEXT\n      addr 0x000000010028fa84\n      size 0x0000000000000008\n    offset 2685572\n     align 2^2 (4)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __swift5_typeref\n   segname __TEXT\n      addr 0x000000010028fa8c\n      size 0x0000000000002e97\n    offset 2685580\n     align 2^1 (2)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __swift5_reflstr\n   segname __TEXT\n      addr 0x0000000100292930\n      size 0x000000000000332b\n    offset 2697520\n     align 2^4 (16)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __swift5_fieldmd\n   segname __TEXT\n      addr 0x0000000100295c5c\n      size 0x00000000000051e0\n    offset 2710620\n     align 2^2 (4)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __swift5_builtin\n   segname __TEXT\n      addr 0x000000010029ae3c\n      size 0x00000000000001e0\n    offset 2731580\n     align 2^2 (4)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __swift5_mpenum\n   segname __TEXT\n      addr 0x000000010029b01c\n      size 0x000000000000004c\n    offset 2732060\n     align 2^2 (4)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __swift5_assocty\n   segname __TEXT\n      addr 0x000000010029b068\n      size 0x00000000000004e0\n    offset 2732136\n     align 2^2 (4)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __swift5_capture\n   segname __TEXT\n      addr 0x000000010029b548\n      size 0x0000000000002008\n    offset 2733384\n     align 2^2 (4)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __swift5_proto\n   segname __TEXT\n      addr 0x000000010029d550\n      size 0x000000000000046c\n    offset 2741584\n     align 2^2 (4)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __swift5_types\n   segname __TEXT\n      addr 0x000000010029d9bc\n      size 0x0000000000000398\n    offset 2742716\n     align 2^2 (4)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __unwind_info\n   segname __TEXT\n      addr 0x000000010029dd54\n      size 0x00000000000022a4\n    offset 2743636\n     align 2^2 (4)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nLoad command 2\n      cmd LC_SEGMENT_64\n  cmdsize 552\n  segname __DATA_CONST\n   vmaddr 0x00000001002a0000\n   vmsize 0x000000000000c000\n  fileoff 2752512\n filesize 49152\n  maxprot 0x00000003\n initprot 0x00000003\n   nsects 6\n    flags 0x10\nSection\n  sectname __got\n   segname __DATA_CONST\n      addr 0x00000001002a0000\n      size 0x0000000000001a08\n    offset 2752512\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x00000006\n reserved1 535 (index into indirect symbol table)\n reserved2 0\nSection\n  sectname __const\n   segname __DATA_CONST\n      addr 0x00000001002a1a08\n      size 0x0000000000006c78\n    offset 2759176\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __objc_classlist\n   segname __DATA_CONST\n      addr 0x00000001002a8680\n      size 0x0000000000000270\n    offset 2786944\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x10000000\n reserved1 0\n reserved2 0\nSection\n  sectname __objc_catlist\n   segname __DATA_CONST\n      addr 0x00000001002a88f0\n      size 0x0000000000000028\n    offset 2787568\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x10000000\n reserved1 0\n reserved2 0\nSection\n  sectname __objc_protolist\n   segname __DATA_CONST\n      addr 0x00000001002a8918\n      size 0x0000000000000090\n    offset 2787608\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __objc_imageinfo\n   segname __DATA_CONST\n      addr 0x00000001002a89a8\n      size 0x0000000000000008\n    offset 2787752\n     align 2^2 (4)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nLoad command 3\n      cmd LC_SEGMENT_64\n  cmdsize 712\n  segname __DATA\n   vmaddr 0x00000001002ac000\n   vmsize 0x0000000000028000\n  fileoff 2801664\n filesize 131072\n  maxprot 0x00000003\n initprot 0x00000003\n   nsects 8\n    flags 0x0\nSection\n  sectname __objc_const\n   segname __DATA\n      addr 0x00000001002ac000\n      size 0x0000000000009a90\n    offset 2801664\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __objc_selrefs\n   segname __DATA\n      addr 0x00000001002b5a90\n      size 0x0000000000001c10\n    offset 2841232\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x10000005\n reserved1 0\n reserved2 0\nSection\n  sectname __objc_protorefs\n   segname __DATA\n      addr 0x00000001002b76a0\n      size 0x0000000000000090\n    offset 2848416\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __objc_classrefs\n   segname __DATA\n      addr 0x00000001002b7730\n      size 0x00000000000002d8\n    offset 2848560\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x10000000\n reserved1 0\n reserved2 0\nSection\n  sectname __objc_data\n   segname __DATA\n      addr 0x00000001002b7a08\n      size 0x0000000000009e60\n    offset 2849288\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __data\n   segname __DATA\n      addr 0x00000001002c1868\n      size 0x00000000000088e0\n    offset 2889832\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __common\n   segname __DATA\n      addr 0x00000001002ca148\n      size 0x00000000000004f0\n    offset 0\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x00000001\n reserved1 0\n reserved2 0\nSection\n  sectname __bss\n   segname __DATA\n      addr 0x00000001002ca640\n      size 0x0000000000009840\n    offset 0\n     align 2^4 (16)\n    reloff 0\n    nreloc 0\n     flags 0x00000001\n reserved1 0\n reserved2 0\nLoad command 4\n      cmd LC_SEGMENT_64\n  cmdsize 72\n  segname __LINKEDIT\n   vmaddr 0x00000001002d4000\n   vmsize 0x0000000000100000\n  fileoff 2932736\n filesize 1047264\n  maxprot 0x00000001\n initprot 0x00000001\n   nsects 0\n    flags 0x0\nLoad command 5\n      cmd LC_DYLD_CHAINED_FIXUPS\n  cmdsize 16\n  dataoff 2932736\n datasize 39800\nLoad command 6\n      cmd LC_DYLD_EXPORTS_TRIE\n  cmdsize 16\n  dataoff 2972536\n datasize 48\nLoad command 7\n     cmd LC_SYMTAB\n cmdsize 24\n  symoff 2981800\n   nsyms 11514\n  stroff 3171496\n strsize 808504\nLoad command 8\n            cmd LC_DYSYMTAB\n        cmdsize 80\n      ilocalsym 0\n      nlocalsym 10551\n     iextdefsym 10551\n     nextdefsym 2\n      iundefsym 10553\n      nundefsym 961\n         tocoff 0\n           ntoc 0\n      modtaboff 0\n        nmodtab 0\n   extrefsymoff 0\n    nextrefsyms 0\n indirectsymoff 3166024\n  nindirectsyms 1368\n      extreloff 0\n        nextrel 0\n      locreloff 0\n        nlocrel 0\nLoad command 9\n          cmd LC_LOAD_DYLINKER\n      cmdsize 32\n         name /usr/lib/dyld (offset 12)\nLoad command 10\n     cmd LC_UUID\n cmdsize 24\n    uuid D41E1E69-E276-3904-866F-E4AF3CE87654\nLoad command 11\n      cmd LC_BUILD_VERSION\n  cmdsize 32\n platform 1\n    minos 13.0\n      sdk 13.3\n   ntools 1\n     tool 3\n  version 857.1\nLoad command 12\n      cmd LC_SOURCE_VERSION\n  cmdsize 16\n  version 0.0\nLoad command 13\n       cmd LC_MAIN\n   cmdsize 24\n  entryoff 18496\n stacksize 0\nLoad command 14\n          cmd LC_LOAD_DYLIB\n      cmdsize 56\n         name /usr/lib/libobjc.A.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 228.0.0\ncompatibility version 1.0.0\nLoad command 15\n          cmd LC_LOAD_DYLIB\n      cmdsize 56\n         name /usr/lib/libSystem.B.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 1319.100.3\ncompatibility version 1.0.0\nLoad command 16\n          cmd LC_LOAD_DYLIB\n      cmdsize 88\n         name /System/Library/Frameworks/AppKit.framework/Versions/C/AppKit (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 2299.50.120\ncompatibility version 45.0.0\nLoad command 17\n          cmd LC_LOAD_DYLIB\n      cmdsize 104\n         name /System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 1971.0.0\ncompatibility version 150.0.0\nLoad command 18\n          cmd LC_LOAD_DYLIB\n      cmdsize 96\n         name /System/Library/Frameworks/CFNetwork.framework/Versions/A/CFNetwork (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 1406.0.4\ncompatibility version 1.0.0\nLoad command 19\n          cmd LC_LOAD_DYLIB\n      cmdsize 104\n         name /System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 1690.5.4\ncompatibility version 64.0.0\nLoad command 20\n          cmd LC_LOAD_DYLIB\n      cmdsize 96\n         name /System/Library/Frameworks/CoreText.framework/Versions/A/CoreText (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 1.0.0\ncompatibility version 1.0.0\nLoad command 21\n          cmd LC_LOAD_DYLIB\n      cmdsize 96\n         name /System/Library/Frameworks/CryptoKit.framework/Versions/A/CryptoKit (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 1.0.0\ncompatibility version 1.0.0\nLoad command 22\n          cmd LC_LOAD_DYLIB\n      cmdsize 96\n         name /System/Library/Frameworks/Foundation.framework/Versions/C/Foundation (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 1971.0.0\ncompatibility version 300.0.0\nLoad command 23\n          cmd LC_LOAD_DYLIB\n      cmdsize 88\n         name /System/Library/Frameworks/ImageIO.framework/Versions/A/ImageIO (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 1.0.0\ncompatibility version 1.0.0\nLoad command 24\n          cmd LC_LOAD_DYLIB\n      cmdsize 64\n         name /usr/lib/swift/libswiftAppKit.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 113.0.0\ncompatibility version 1.0.0\nLoad command 25\n          cmd LC_LOAD_DYLIB\n      cmdsize 64\n         name /usr/lib/swift/libswiftCore.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 5.8.0\ncompatibility version 1.0.0\nLoad command 26\n          cmd LC_LOAD_DYLIB\n      cmdsize 72\n         name /usr/lib/swift/libswiftCoreFoundation.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 120.100.0\ncompatibility version 1.0.0\nLoad command 27\n          cmd LC_LOAD_WEAK_DYLIB\n      cmdsize 64\n         name /usr/lib/swift/libswiftCoreImage.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 2.0.0\ncompatibility version 1.0.0\nLoad command 28\n          cmd LC_LOAD_DYLIB\n      cmdsize 64\n         name /usr/lib/swift/libswiftDarwin.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 0.0.0\ncompatibility version 1.0.0\nLoad command 29\n          cmd LC_LOAD_DYLIB\n      cmdsize 64\n         name /usr/lib/swift/libswiftDispatch.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 20.0.0\ncompatibility version 1.0.0\nLoad command 30\n          cmd LC_LOAD_WEAK_DYLIB\n      cmdsize 64\n         name /usr/lib/swift/libswiftIOKit.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 1.0.0\ncompatibility version 1.0.0\nLoad command 31\n          cmd LC_LOAD_WEAK_DYLIB\n      cmdsize 64\n         name /usr/lib/swift/libswiftMetal.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 306.5.16\ncompatibility version 1.0.0\nLoad command 32\n          cmd LC_LOAD_DYLIB\n      cmdsize 64\n         name /usr/lib/swift/libswiftObjectiveC.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 6.0.0\ncompatibility version 1.0.0\nLoad command 33\n          cmd LC_LOAD_WEAK_DYLIB\n      cmdsize 64\n         name /usr/lib/swift/libswiftQuartzCore.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 3.0.0\ncompatibility version 1.0.0\nLoad command 34\n          cmd LC_LOAD_DYLIB\n      cmdsize 80\n         name /usr/lib/swift/libswiftUniformTypeIdentifiers.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 761.4.6\ncompatibility version 1.0.0\nLoad command 35\n          cmd LC_LOAD_WEAK_DYLIB\n      cmdsize 64\n         name /usr/lib/swift/libswiftXPC.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 6.0.0\ncompatibility version 1.0.0\nLoad command 36\n          cmd LC_LOAD_DYLIB\n      cmdsize 72\n         name /usr/lib/swift/libswift_Concurrency.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 5.8.0\ncompatibility version 1.0.0\nLoad command 37\n      cmd LC_FUNCTION_STARTS\n  cmdsize 16\n  dataoff 2972584\n datasize 7880\nLoad command 38\n      cmd LC_DATA_IN_CODE\n  cmdsize 16\n  dataoff 2980464\n datasize 1336\n"
+    },
+    {
+      "label": "LC_BUILD_VERSION arm64",
+      "command": [
+        "/usr/bin/otool",
+        "-arch",
+        "arm64",
+        "-l",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.universal"
+      ],
+      "exit": 0,
+      "output": "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.universal:\nLoad command 0\n      cmd LC_SEGMENT_64\n  cmdsize 72\n  segname __PAGEZERO\n   vmaddr 0x0000000000000000\n   vmsize 0x0000000100000000\n  fileoff 0\n filesize 0\n  maxprot 0x00000000\n initprot 0x00000000\n   nsects 0\n    flags 0x0\nLoad command 1\n      cmd LC_SEGMENT_64\n  cmdsize 1512\n  segname __TEXT\n   vmaddr 0x0000000100000000\n   vmsize 0x0000000000270000\n  fileoff 0\n filesize 2555904\n  maxprot 0x00000005\n initprot 0x00000005\n   nsects 18\n    flags 0x0\nSection\n  sectname __text\n   segname __TEXT\n      addr 0x0000000100001bac\n      size 0x000000000023075c\n    offset 7084\n     align 2^2 (4)\n    reloff 0\n    nreloc 0\n     flags 0x80000400\n reserved1 0\n reserved2 0\nSection\n  sectname __stubs\n   segname __TEXT\n      addr 0x0000000100232308\n      size 0x0000000000001920\n    offset 2302728\n     align 2^2 (4)\n    reloff 0\n    nreloc 0\n     flags 0x80000408\n reserved1 0 (index into indirect symbol table)\n reserved2 12 (size of stubs)\nSection\n  sectname __objc_methlist\n   segname __TEXT\n      addr 0x0000000100233c28\n      size 0x0000000000001a88\n    offset 2309160\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __const\n   segname __TEXT\n      addr 0x00000001002356b0\n      size 0x0000000000008d98\n    offset 2315952\n     align 2^4 (16)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __objc_methname\n   segname __TEXT\n      addr 0x000000010023e448\n      size 0x00000000000071af\n    offset 2352200\n     align 2^0 (1)\n    reloff 0\n    nreloc 0\n     flags 0x00000002\n reserved1 0\n reserved2 0\nSection\n  sectname __cstring\n   segname __TEXT\n      addr 0x0000000100245600\n      size 0x0000000000013ce3\n    offset 2381312\n     align 2^4 (16)\n    reloff 0\n    nreloc 0\n     flags 0x00000002\n reserved1 0\n reserved2 0\nSection\n  sectname __swift5_entry\n   segname __TEXT\n      addr 0x00000001002592e4\n      size 0x0000000000000008\n    offset 2462436\n     align 2^2 (4)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __swift5_typeref\n   segname __TEXT\n      addr 0x00000001002592ec\n      size 0x0000000000002e97\n    offset 2462444\n     align 2^1 (2)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __swift5_reflstr\n   segname __TEXT\n      addr 0x000000010025c190\n      size 0x000000000000332b\n    offset 2474384\n     align 2^4 (16)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __swift5_fieldmd\n   segname __TEXT\n      addr 0x000000010025f4bc\n      size 0x00000000000051e0\n    offset 2487484\n     align 2^2 (4)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __swift5_builtin\n   segname __TEXT\n      addr 0x000000010026469c\n      size 0x00000000000001e0\n    offset 2508444\n     align 2^2 (4)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __swift5_mpenum\n   segname __TEXT\n      addr 0x000000010026487c\n      size 0x000000000000004c\n    offset 2508924\n     align 2^2 (4)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __swift5_assocty\n   segname __TEXT\n      addr 0x00000001002648c8\n      size 0x00000000000004e0\n    offset 2509000\n     align 2^2 (4)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __swift5_capture\n   segname __TEXT\n      addr 0x0000000100264da8\n      size 0x0000000000002008\n    offset 2510248\n     align 2^2 (4)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __swift5_proto\n   segname __TEXT\n      addr 0x0000000100266db0\n      size 0x000000000000046c\n    offset 2518448\n     align 2^2 (4)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __swift5_types\n   segname __TEXT\n      addr 0x000000010026721c\n      size 0x0000000000000398\n    offset 2519580\n     align 2^2 (4)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __unwind_info\n   segname __TEXT\n      addr 0x00000001002675b4\n      size 0x000000000000373c\n    offset 2520500\n     align 2^2 (4)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __eh_frame\n   segname __TEXT\n      addr 0x000000010026acf0\n      size 0x0000000000005308\n    offset 2534640\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nLoad command 2\n      cmd LC_SEGMENT_64\n  cmdsize 552\n  segname __DATA_CONST\n   vmaddr 0x0000000100270000\n   vmsize 0x000000000000c000\n  fileoff 2555904\n filesize 49152\n  maxprot 0x00000003\n initprot 0x00000003\n   nsects 6\n    flags 0x10\nSection\n  sectname __got\n   segname __DATA_CONST\n      addr 0x0000000100270000\n      size 0x0000000000001738\n    offset 2555904\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x00000006\n reserved1 536 (index into indirect symbol table)\n reserved2 0\nSection\n  sectname __const\n   segname __DATA_CONST\n      addr 0x0000000100271738\n      size 0x0000000000006f48\n    offset 2561848\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __objc_classlist\n   segname __DATA_CONST\n      addr 0x0000000100278680\n      size 0x0000000000000270\n    offset 2590336\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x10000000\n reserved1 0\n reserved2 0\nSection\n  sectname __objc_catlist\n   segname __DATA_CONST\n      addr 0x00000001002788f0\n      size 0x0000000000000008\n    offset 2590960\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x10000000\n reserved1 0\n reserved2 0\nSection\n  sectname __objc_protolist\n   segname __DATA_CONST\n      addr 0x00000001002788f8\n      size 0x0000000000000090\n    offset 2590968\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __objc_imageinfo\n   segname __DATA_CONST\n      addr 0x0000000100278988\n      size 0x0000000000000008\n    offset 2591112\n     align 2^2 (4)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nLoad command 3\n      cmd LC_SEGMENT_64\n  cmdsize 712\n  segname __DATA\n   vmaddr 0x000000010027c000\n   vmsize 0x0000000000028000\n  fileoff 2605056\n filesize 114688\n  maxprot 0x00000003\n initprot 0x00000003\n   nsects 8\n    flags 0x0\nSection\n  sectname __objc_const\n   segname __DATA\n      addr 0x000000010027c000\n      size 0x0000000000009990\n    offset 2605056\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __objc_selrefs\n   segname __DATA\n      addr 0x0000000100285990\n      size 0x0000000000001db8\n    offset 2644368\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x10000005\n reserved1 0\n reserved2 0\nSection\n  sectname __objc_protorefs\n   segname __DATA\n      addr 0x0000000100287748\n      size 0x0000000000000090\n    offset 2651976\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __objc_classrefs\n   segname __DATA\n      addr 0x00000001002877d8\n      size 0x00000000000002d8\n    offset 2652120\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x10000000\n reserved1 0\n reserved2 0\nSection\n  sectname __objc_data\n   segname __DATA\n      addr 0x0000000100287ab0\n      size 0x0000000000006c08\n    offset 2652848\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __data\n   segname __DATA\n      addr 0x000000010028e6b8\n      size 0x00000000000088e0\n    offset 2680504\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x00000000\n reserved1 0\n reserved2 0\nSection\n  sectname __common\n   segname __DATA\n      addr 0x0000000100296f98\n      size 0x00000000000004f0\n    offset 0\n     align 2^3 (8)\n    reloff 0\n    nreloc 0\n     flags 0x00000001\n reserved1 0\n reserved2 0\nSection\n  sectname __bss\n   segname __DATA\n      addr 0x0000000100297490\n      size 0x0000000000009840\n    offset 0\n     align 2^4 (16)\n    reloff 0\n    nreloc 0\n     flags 0x00000001\n reserved1 0\n reserved2 0\nLoad command 4\n      cmd LC_SEGMENT_64\n  cmdsize 72\n  segname __LINKEDIT\n   vmaddr 0x00000001002a4000\n   vmsize 0x0000000000108000\n  fileoff 2719744\n filesize 1074462\n  maxprot 0x00000001\n initprot 0x00000001\n   nsects 0\n    flags 0x0\nLoad command 5\n      cmd LC_DYLD_CHAINED_FIXUPS\n  cmdsize 16\n  dataoff 2719744\n datasize 39704\nLoad command 6\n      cmd LC_DYLD_EXPORTS_TRIE\n  cmdsize 16\n  dataoff 2759448\n datasize 48\nLoad command 7\n     cmd LC_SYMTAB\n cmdsize 24\n  symoff 2767488\n   nsyms 11498\n  stroff 2956576\n strsize 808064\nLoad command 8\n            cmd LC_DYSYMTAB\n        cmdsize 80\n      ilocalsym 0\n      nlocalsym 10536\n     iextdefsym 10536\n     nextdefsym 2\n      iundefsym 10538\n      nundefsym 960\n         tocoff 0\n           ntoc 0\n      modtaboff 0\n        nmodtab 0\n   extrefsymoff 0\n    nextrefsyms 0\n indirectsymoff 2951456\n  nindirectsyms 1279\n      extreloff 0\n        nextrel 0\n      locreloff 0\n        nlocrel 0\nLoad command 9\n          cmd LC_LOAD_DYLINKER\n      cmdsize 32\n         name /usr/lib/dyld (offset 12)\nLoad command 10\n     cmd LC_UUID\n cmdsize 24\n    uuid 8DC469D2-DC7B-38D6-B41B-3A88338FE46D\nLoad command 11\n      cmd LC_BUILD_VERSION\n  cmdsize 32\n platform 1\n    minos 13.0\n      sdk 13.3\n   ntools 1\n     tool 3\n  version 857.1\nLoad command 12\n      cmd LC_SOURCE_VERSION\n  cmdsize 16\n  version 0.0\nLoad command 13\n       cmd LC_MAIN\n   cmdsize 24\n  entryoff 7084\n stacksize 0\nLoad command 14\n          cmd LC_LOAD_DYLIB\n      cmdsize 56\n         name /usr/lib/libobjc.A.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 228.0.0\ncompatibility version 1.0.0\nLoad command 15\n          cmd LC_LOAD_DYLIB\n      cmdsize 56\n         name /usr/lib/libSystem.B.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 1319.100.3\ncompatibility version 1.0.0\nLoad command 16\n          cmd LC_LOAD_DYLIB\n      cmdsize 88\n         name /System/Library/Frameworks/AppKit.framework/Versions/C/AppKit (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 2299.50.120\ncompatibility version 45.0.0\nLoad command 17\n          cmd LC_LOAD_DYLIB\n      cmdsize 104\n         name /System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 1971.0.0\ncompatibility version 150.0.0\nLoad command 18\n          cmd LC_LOAD_DYLIB\n      cmdsize 96\n         name /System/Library/Frameworks/CFNetwork.framework/Versions/A/CFNetwork (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 1406.0.4\ncompatibility version 1.0.0\nLoad command 19\n          cmd LC_LOAD_DYLIB\n      cmdsize 104\n         name /System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 1690.5.4\ncompatibility version 64.0.0\nLoad command 20\n          cmd LC_LOAD_DYLIB\n      cmdsize 96\n         name /System/Library/Frameworks/CoreText.framework/Versions/A/CoreText (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 1.0.0\ncompatibility version 1.0.0\nLoad command 21\n          cmd LC_LOAD_DYLIB\n      cmdsize 96\n         name /System/Library/Frameworks/CryptoKit.framework/Versions/A/CryptoKit (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 1.0.0\ncompatibility version 1.0.0\nLoad command 22\n          cmd LC_LOAD_DYLIB\n      cmdsize 96\n         name /System/Library/Frameworks/Foundation.framework/Versions/C/Foundation (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 1971.0.0\ncompatibility version 300.0.0\nLoad command 23\n          cmd LC_LOAD_DYLIB\n      cmdsize 88\n         name /System/Library/Frameworks/ImageIO.framework/Versions/A/ImageIO (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 1.0.0\ncompatibility version 1.0.0\nLoad command 24\n          cmd LC_LOAD_DYLIB\n      cmdsize 64\n         name /usr/lib/swift/libswiftAppKit.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 113.0.0\ncompatibility version 1.0.0\nLoad command 25\n          cmd LC_LOAD_DYLIB\n      cmdsize 64\n         name /usr/lib/swift/libswiftCore.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 5.8.0\ncompatibility version 1.0.0\nLoad command 26\n          cmd LC_LOAD_DYLIB\n      cmdsize 72\n         name /usr/lib/swift/libswiftCoreFoundation.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 120.100.0\ncompatibility version 1.0.0\nLoad command 27\n          cmd LC_LOAD_WEAK_DYLIB\n      cmdsize 64\n         name /usr/lib/swift/libswiftCoreImage.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 2.0.0\ncompatibility version 1.0.0\nLoad command 28\n          cmd LC_LOAD_DYLIB\n      cmdsize 64\n         name /usr/lib/swift/libswiftDarwin.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 0.0.0\ncompatibility version 1.0.0\nLoad command 29\n          cmd LC_LOAD_DYLIB\n      cmdsize 64\n         name /usr/lib/swift/libswiftDispatch.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 20.0.0\ncompatibility version 1.0.0\nLoad command 30\n          cmd LC_LOAD_WEAK_DYLIB\n      cmdsize 64\n         name /usr/lib/swift/libswiftIOKit.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 1.0.0\ncompatibility version 1.0.0\nLoad command 31\n          cmd LC_LOAD_WEAK_DYLIB\n      cmdsize 64\n         name /usr/lib/swift/libswiftMetal.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 306.5.16\ncompatibility version 1.0.0\nLoad command 32\n          cmd LC_LOAD_DYLIB\n      cmdsize 64\n         name /usr/lib/swift/libswiftObjectiveC.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 6.0.0\ncompatibility version 1.0.0\nLoad command 33\n          cmd LC_LOAD_WEAK_DYLIB\n      cmdsize 64\n         name /usr/lib/swift/libswiftQuartzCore.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 3.0.0\ncompatibility version 1.0.0\nLoad command 34\n          cmd LC_LOAD_DYLIB\n      cmdsize 80\n         name /usr/lib/swift/libswiftUniformTypeIdentifiers.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 761.4.6\ncompatibility version 1.0.0\nLoad command 35\n          cmd LC_LOAD_WEAK_DYLIB\n      cmdsize 64\n         name /usr/lib/swift/libswiftXPC.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 6.0.0\ncompatibility version 1.0.0\nLoad command 36\n          cmd LC_LOAD_DYLIB\n      cmdsize 72\n         name /usr/lib/swift/libswift_Concurrency.dylib (offset 24)\n   time stamp 2 Thu Jan  1 08:00:02 1970\n      current version 5.8.0\ncompatibility version 1.0.0\nLoad command 37\n      cmd LC_FUNCTION_STARTS\n  cmdsize 16\n  dataoff 2759496\n datasize 7992\nLoad command 38\n      cmd LC_DATA_IN_CODE\n  cmdsize 16\n  dataoff 2767488\n datasize 0\nLoad command 39\n      cmd LC_CODE_SIGNATURE\n  cmdsize 16\n  dataoff 3764640\n datasize 29566\n"
+    }
+  ],
+  "universal": {
+    "binary": "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.universal",
+    "sha256": "54a55eede764cdadbe3dd5a633b0dede98f8a54a2475701ebccf6e31e24cb258",
+    "size": 7791902
+  },
+  "protectedBefore": {
+    "开发空间/build/LightReader": "54a55eede764cdadbe3dd5a633b0dede98f8a54a2475701ebccf6e31e24cb258",
+    "开发空间/build/LightReader.x86_64": "408b7aeaa5d898129b624c0943a64331d37eb0b6da20a53b0dfdb91fac33041c",
+    "开发空间/build/LightReader.arm64": "379f4a98852ccf751465d09e7b434de93025ef4ad82eb0bfa42b46878966b552",
+    "交付产品/轻阅-macOS-0.6.7/轻阅.app/Contents/MacOS/LightReader": "ffea9ed2c086e0d56f010482efff24f0745aafa9896368f6e9da33cc1de79f5d"
+  },
+  "protectedAfter": {
+    "开发空间/build/LightReader": "54a55eede764cdadbe3dd5a633b0dede98f8a54a2475701ebccf6e31e24cb258",
+    "开发空间/build/LightReader.x86_64": "408b7aeaa5d898129b624c0943a64331d37eb0b6da20a53b0dfdb91fac33041c",
+    "开发空间/build/LightReader.arm64": "379f4a98852ccf751465d09e7b434de93025ef4ad82eb0bfa42b46878966b552",
+    "交付产品/轻阅-macOS-0.6.7/轻阅.app/Contents/MacOS/LightReader": "ffea9ed2c086e0d56f010482efff24f0745aafa9896368f6e9da33cc1de79f5d"
+  },
+  "protectedUnchanged": true,
+  "sourceUnchanged": true,
+  "finished": "2026-12-28T23:09:06.472669+08:00",
+  "followupChecks": [
+    {
+      "label": "universal verify_arch corrected input ordering",
+      "command": [
+        "/usr/bin/lipo",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/release-compile/LightReader.universal",
+        "-verify_arch",
+        "x86_64",
+        "arm64"
+      ],
+      "exit": 0,
+      "output": "",
+      "time": "2026-12-28T23:09:27.469449+08:00"
+    }
+  ],
+  "loadCommands": {
+    "x86_64": {
+      "platform": 1,
+      "minos": "13.0",
+      "sdk": "13.3"
+    },
+    "arm64": {
+      "platform": 1,
+      "minos": "13.0",
+      "sdk": "13.3"
+    }
+  },
+  "finalReleaseCompilePassed": true
+}

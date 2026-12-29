@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "Script execution failed. Details: execution error: Error: Error: 无效的索引。 (-1719)\n\n--- Script Attempted (Content) ---\nconst se=Application('System Events'),p=se.applicationProcesses.whose({unixId:8485})[0];p.frontmost=true;let w=p.windows[0];if(!w.name().startsWith('本地历史版本'))throw Error('unexpected window '+w.name());w.buttons.whose({subrole:'AXCloseButton'})[0].click();delay(0.3);w=p.windows[0];let editor=w.splitterGroups[0].scrollAreas[0].textAreas[0];editor.focused=true;se.keyCode(125,{using:['command down']});se.keystroke('NORMALCONTROL');delay(0.3);p.menuBars[0].menuBarItems.byName('文件').menus[0].menuItems.byName('保存').click();delay(0.5);const before={window:p.windows[0].name(),text:editor.value()};p.menuBars[0].menuBarItems.byName('文件').menus[0].menuItems.byName('本地历史版本…').click();delay(0.5);w=p.windows[0];function t(el,d){let r=el.properties(),o={role:r.role,name:r.name,value:typeof r.value==='string'?r.value.slice(0,500):r.value,description:r.description};if(d){o.children=[];for(let i=0;i<el.uiElements.length;i++)o.children.push(t(el.uiElements[i],d-1));}return o;}const a=Application.currentApplication();a.includeStandardAdditions=true;const pos=w.position(),sz=w.size();a.doShellScript('/usr/sbin/screencapture -x -R'+[pos[0],pos[1],sz[0],sz[1]].join(',')+' /Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/mixed-history-normal-control.png');JSON.stringify({before,history:t(w,3)});\n\n\nMacOS Automator MCP v0.4.7, started at 2026-12-28T15:10:09.545Z"
+    }
+  ],
+  "isError": true
+}

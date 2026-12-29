@@ -308,11 +308,80 @@ final class TextFile {
         }
         let handle = try FileHandle(forReadingFrom: resolved)
         defer { try? handle.close() }
-        let startOffset = UInt64(totalBytes - budget)
+        // Inspect the file header (first 4 bytes) to honor UTF-16 BOM when auto-detecting.
+        try handle.seek(toOffset: 0)
+        let header = try handle.read(upToCount: 4) ?? Data()
+        let bomCodec: TextCodec? = {
+            if header.starts(with: [0xFF, 0xFE, 0x00, 0x00]) || header.starts(with: [0x00, 0x00, 0xFE, 0xFF]) {
+                return nil
+            }
+            if header.starts(with: TextCodec.utf8BOM.bom) { return .utf8BOM }
+            if header.starts(with: TextCodec.utf16LE.bom) { return .utf16LE }
+            if header.starts(with: TextCodec.utf16BE.bom) { return .utf16BE }
+            return nil
+        }()
+        if preferredCodec == nil && (header.starts(with: [0xFF, 0xFE, 0x00, 0x00]) || header.starts(with: [0x00, 0x00, 0xFE, 0xFF])) {
+            throw TextFileError.binaryFile
+        }
+        let assumedUTF16 = preferredCodec == .utf16LE || preferredCodec == .utf16BE
+            || (preferredCodec == nil && (bomCodec == .utf16LE || bomCodec == .utf16BE))
+
+        var startOffset = UInt64(totalBytes - budget)
+        if assumedUTF16 {
+            let bomOffset: UInt64 = (bomCodec == .utf16LE || bomCodec == .utf16BE) ? 2 : 0
+            if startOffset < bomOffset { startOffset = bomOffset }
+            if (startOffset - bomOffset) % 2 != 0 {
+                startOffset = min(UInt64(totalBytes), startOffset + 1)
+            }
+        }
         try handle.seek(toOffset: startOffset)
         var slice = try handle.readToEnd() ?? Data()
-        guard !slice.contains(0) else { throw TextFileError.binaryFile }
         var extraSkipped = 0
+
+        if assumedUTF16 {
+            let utf16Codec = preferredCodec ?? bomCodec ?? .utf16LE
+            // Drop trailing odd byte if the file length itself had an odd tail.
+            if slice.count % 2 != 0 { slice.removeLast() }
+            let bytes = Array(slice)
+            func readUnit(at byteIndex: Int) -> UInt16 {
+                utf16Codec == .utf16LE
+                    ? UInt16(bytes[byteIndex]) | UInt16(bytes[byteIndex + 1]) << 8
+                    : UInt16(bytes[byteIndex]) << 8 | UInt16(bytes[byteIndex + 1])
+            }
+            // Align past a split line (0x000A) or a leading lone low surrogate.
+            let scanLimit = min(8192, bytes.count - 1)
+            var foundNewlineOffset: Int?
+            var pos = 0
+            while pos + 1 < scanLimit {
+                if readUnit(at: pos) == 0x000A {
+                    foundNewlineOffset = pos + 2
+                    break
+                }
+                pos += 2
+            }
+            if let skip = foundNewlineOffset, skip < bytes.count {
+                extraSkipped = skip
+                slice = Data(bytes[skip...])
+            } else if bytes.count >= 2, (0xDC00...0xDFFF).contains(readUnit(at: 0)) {
+                extraSkipped = 2
+                slice = Data(bytes[2...])
+            }
+            let rawText = try utf16Codec.decode(slice)
+            guard !rawText.contains("\0") else { throw TextFileError.binaryFile }
+            let file = TextFile(text: rawText, url: url.standardizedFileURL)
+            file.codec = utf16Codec
+            file.lineEnding = LineEnding.detect(rawText)
+            file.baselineText = file.text
+            file.baselineCodec = utf16Codec
+            file.baselineLineEnding = file.lineEnding
+            file.loadedResolvedURL = resolved
+            file.isReadOnlyTail = true
+            file.skippedPrefixBytes = Int(startOffset) + extraSkipped
+            file.wasSaved = true
+            return file
+        }
+
+        guard !slice.contains(0) else { throw TextFileError.binaryFile }
         // Align past a split line or UTF-8 continuation bytes at the slice boundary.
         if let newline = slice.firstIndex(of: 0x0A), newline < min(4096, slice.count - 1) {
             extraSkipped = newline + 1
@@ -322,7 +391,7 @@ final class TextFile {
                 slice.removeFirst(); extraSkipped += 1
             }
         }
-        let selectedCodec = try preferredCodec ?? TextCodec.detect(slice)
+        let selectedCodec = try preferredCodec ?? bomCodec ?? TextCodec.detect(slice)
         let rawText = try selectedCodec.decode(slice)
         guard !rawText.contains("\0") else { throw TextFileError.binaryFile }
         let file = TextFile(text: rawText, url: url.standardizedFileURL)

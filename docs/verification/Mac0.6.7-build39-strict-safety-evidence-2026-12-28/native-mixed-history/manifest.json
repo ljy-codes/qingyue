@@ -1,0 +1,162 @@
+{
+  "archivedAt": "2026-12-28T23:12:53.172233+08:00",
+  "originalRoot": "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict",
+  "files": [
+    {
+      "original": "ui-open-mixed.js",
+      "archive": "ui-open-mixed.js",
+      "bytes": 670,
+      "sha256": "31b7bd1308b848586dbbebf0f6ac742a6a0318eadb0884bbc62fe10e9952e117"
+    },
+    {
+      "original": "ui-open-mixed-result.json",
+      "archive": "ui-open-mixed-result.json",
+      "bytes": 961,
+      "sha256": "4eba708c3723ad92190f8fefb5142227af919ad3ae9b766a7e964d5d1e165f87"
+    },
+    {
+      "original": "ui-mixed-current.js",
+      "archive": "ui-mixed-current.js",
+      "bytes": 337,
+      "sha256": "7b57a105769d0132056d195d8c0f7c1a9ed52652b2de9fd1a5a7e5a081f8b129"
+    },
+    {
+      "original": "ui-mixed-current-result.json",
+      "archive": "ui-mixed-current-result.json",
+      "bytes": 541,
+      "sha256": "da48a699fffd4155c22c40152f55b6257a6907bb02fa7c9576930d2924a9499a"
+    },
+    {
+      "original": "ui-mixed-confirm.js",
+      "archive": "ui-mixed-confirm.js",
+      "bytes": 551,
+      "sha256": "765d437983742d0ec8d2326355efbb08becf122a9687414ecf70e136df4ed19c"
+    },
+    {
+      "original": "ui-mixed-confirm-result.json",
+      "archive": "ui-mixed-confirm-result.json",
+      "bytes": 451,
+      "sha256": "d49872e5f10944e52a7f3cfcb42bb89992e7b83676d56d628d9093a69bf27980"
+    },
+    {
+      "original": "ui-mixed-edit-save.js",
+      "archive": "ui-mixed-edit-save.js",
+      "bytes": 696,
+      "sha256": "564dbf6b9241cadbc92651787386cf2e21bec37f115644b452452bdad294b6ae"
+    },
+    {
+      "original": "ui-mixed-edit-save-result.json",
+      "archive": "ui-mixed-edit-save-result.json",
+      "bytes": 1020,
+      "sha256": "636a616a38379f5f519c45457a70f8088cb10f29398e460ac14f0f3c8d1088be"
+    },
+    {
+      "original": "ui-mixed-choose-lf.js",
+      "archive": "ui-mixed-choose-lf.js",
+      "bytes": 721,
+      "sha256": "58bac39900967558d68e515f0148a4628b2d11284e0823640a3520047993956e"
+    },
+    {
+      "original": "ui-mixed-choose-lf-result.json",
+      "archive": "ui-mixed-choose-lf-result.json",
+      "bytes": 694,
+      "sha256": "52eb939d7809b41535267bd056929c4a354675233671042f483e5e78089131fa"
+    },
+    {
+      "original": "ui-history-empty.js",
+      "archive": "ui-history-empty.js",
+      "bytes": 733,
+      "sha256": "5988d49d6115046118e15e55af1916b2e267314141c7bfb2af9e3c6b31796343"
+    },
+    {
+      "original": "ui-history-empty-result.json",
+      "archive": "ui-history-empty-result.json",
+      "bytes": 2451,
+      "sha256": "239dda29fac221bb482749c7325d9b5d8025d313cb93ea741452a8683885b4d2"
+    },
+    {
+      "original": "ui-history-normal-control.js",
+      "archive": "ui-history-normal-control.js",
+      "bytes": 1377,
+      "sha256": "a479452e6d49719de86dad2f2a039acadf2d0df17b851bfdecda1e4781939466"
+    },
+    {
+      "original": "ui-history-normal-control-result.json",
+      "archive": "ui-history-normal-control-result.json",
+      "bytes": 1668,
+      "sha256": "7d8dc772da16c8eb75de9dbb1a211fb31624d5efb64c734a3a1e81b1bb2531ce"
+    },
+    {
+      "original": "ui-after-history-close.js",
+      "archive": "ui-after-history-close.js",
+      "bytes": 529,
+      "sha256": "3c257bb360845f255e74d0649077bec150c8827fbaac50fd81bd133de0f88988"
+    },
+    {
+      "original": "ui-after-history-close-result.json",
+      "archive": "ui-after-history-close-result.json",
+      "bytes": 842,
+      "sha256": "074c3ed31bb3cf230b552fab25f79d8ab024b36f5632e767cd3af8c33b134863"
+    },
+    {
+      "original": "ui-normal-save-history.js",
+      "archive": "ui-normal-save-history.js",
+      "bytes": 1092,
+      "sha256": "516f1311a4cef7e6ffb0535a691a4263be740d6fb2d714e781a6cb1b04ae485e"
+    },
+    {
+      "original": "ui-normal-save-history-result.json",
+      "archive": "ui-normal-save-history-result.json",
+      "bytes": 2741,
+      "sha256": "916056b7d3acc5670ce913fe9fc05edc3875c95cb454843554be7a78134fce9e"
+    },
+    {
+      "original": "mixed-history-empty.png",
+      "archive": "mixed-history-empty.png",
+      "bytes": 167874,
+      "sha256": "9b381bf49ddfadd0ce288b5e8f213960b4d8ac28371d57bc4e5e2b9521a21ad8"
+    },
+    {
+      "original": "mixed-saved-lf.png",
+      "archive": "mixed-saved-lf.png",
+      "bytes": 599090,
+      "sha256": "a04c95b9a8d815ecdd4b1613d8c622df492ca6ded8ea175737de05531bca3177"
+    },
+    {
+      "original": "mixed-history-normal-control.png",
+      "archive": "mixed-history-normal-control.png",
+      "bytes": 194495,
+      "sha256": "7ab5c7aa9767cbd99eb9104b6a51c6db6eac8366f7486f982ff8ae6ac44a4ce3"
+    },
+    {
+      "original": "fixtures/mixed-newlines-before.txt",
+      "archive": "mixed-newlines-before.txt",
+      "bytes": 48,
+      "sha256": "08a105369030d012d090c578aa1b0b95f12cb2df3be5baeca15f660819edcd8d"
+    },
+    {
+      "original": "fixtures/mixed-newlines.txt",
+      "archive": "mixed-newlines-after-normal-control.txt",
+      "bytes": 46,
+      "sha256": "35063402c1ad2ed01309ea7fc32e365f125b13604143bae6ec195ed01b957465"
+    },
+    {
+      "original": "support/History/e2e273f3c5d75c99b2248cc94e3a1135d8e0582d8a12a0032831b9d0681638d8/259D1FB9-A5D8-4C24-8BAC-634775FFA8F7.txt",
+      "archive": "History/e2e273f3c5d75c99b2248cc94e3a1135d8e0582d8a12a0032831b9d0681638d8/259D1FB9-A5D8-4C24-8BAC-634775FFA8F7.txt",
+      "bytes": 46,
+      "sha256": "35063402c1ad2ed01309ea7fc32e365f125b13604143bae6ec195ed01b957465"
+    },
+    {
+      "original": "support/History/e2e273f3c5d75c99b2248cc94e3a1135d8e0582d8a12a0032831b9d0681638d8/B7BDEB5F-FDF9-4B1D-9258-DE472C2E2D4D.txt",
+      "archive": "History/e2e273f3c5d75c99b2248cc94e3a1135d8e0582d8a12a0032831b9d0681638d8/B7BDEB5F-FDF9-4B1D-9258-DE472C2E2D4D.txt",
+      "bytes": 81,
+      "sha256": "4e511362222f5655e7014b41c2026ef39f4fbd5662e21e45754bf04d0f0bf81c"
+    },
+    {
+      "original": "support/History/e2e273f3c5d75c99b2248cc94e3a1135d8e0582d8a12a0032831b9d0681638d8/index.json",
+      "archive": "History/e2e273f3c5d75c99b2248cc94e3a1135d8e0582d8a12a0032831b9d0681638d8/index.json",
+      "bytes": 553,
+      "sha256": "4fe462745d20bfcf6d825a110472ed9704e2905bf4676e5c4ac93a68afe64109"
+    }
+  ]
+}

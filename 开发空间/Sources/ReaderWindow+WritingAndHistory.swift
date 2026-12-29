@@ -125,6 +125,21 @@ extension ReaderWindow {
         updateStatus(highlightCurrentLine ? "已开启当前行高亮提示" : "已关闭当前行高亮提示")
     }
 
+    @objc func toggleInsertionCursor(_ sender: Any?) {
+        showInsertionCursor.toggle()
+        preferenceDefaults.set(showInsertionCursor, forKey: "showInsertionCursor")
+        editor.showsInsertionCursor = showInsertionCursor
+        updateStatus(showInsertionCursor ? "已显示输入光标（竖线）" : "已隐藏输入光标（竖线）")
+    }
+
+    @objc func toggleAutoHeadingStyling(_ sender: Any?) {
+        autoHeadingStyling.toggle()
+        preferenceDefaults.set(autoHeadingStyling, forKey: "autoHeadingStyling")
+        scheduleHighlight(immediate: true)
+        if reading || active?.splitPreview == true { renderReading() }
+        updateStatus(autoHeadingStyling ? "已开启 TXT 自动标题化显示" : "已关闭 TXT 自动标题化显示（保留目录）")
+    }
+
     @objc func toggleFocusDimParagraphs(_ sender: Any?) {
         focusDimInactiveParagraphs.toggle()
         preferenceDefaults.set(focusDimInactiveParagraphs, forKey: "focusDimInactiveParagraphs")
@@ -170,9 +185,10 @@ extension ReaderWindow {
         let rawText = reading ? tab.file.text : editor.string
         let total = WritingStatsCalculator.wordCount(of: rawText)
         let sel = displayedTextView.selectedRange()
+        let visibleText = displayedTextView.string as NSString
         let selWords: Int
-        if sel.length > 0 && NSMaxRange(sel) <= (rawText as NSString).length {
-            selWords = WritingStatsCalculator.wordCount(of: (rawText as NSString).substring(with: sel))
+        if sel.length > 0 && NSMaxRange(sel) <= visibleText.length {
+            selWords = WritingStatsCalculator.wordCount(of: visibleText.substring(with: sel))
         } else {
             selWords = 0
         }
@@ -284,7 +300,7 @@ extension ReaderWindow {
             rangeToHighlight = NSRange(location: 0, length: min(total, 16_000))
         }
         let wasChanging = changing; changing = true
-        TextFeatures.highlightRange(storage, range: rangeToHighlight, kind: tab.kind, palette: theme.palette, font: font)
+        TextFeatures.highlightRange(storage, range: rangeToHighlight, kind: tab.kind, palette: theme.palette, font: font, autoHeadingStyling: autoHeadingStyling)
         let style = editorParagraphStyle(for: font)
         if NSMaxRange(rangeToHighlight) <= storage.length {
             storage.addAttribute(.paragraphStyle, value: style, range: rangeToHighlight)

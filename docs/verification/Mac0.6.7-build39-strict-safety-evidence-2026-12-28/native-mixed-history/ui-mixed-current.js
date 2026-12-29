@@ -1,0 +1,1 @@
+const se=Application('System Events'),p=se.applicationProcesses.whose({unixId:8485})[0];let o=[];for(let i=0;i<p.windows.length;i++){const w=p.windows[i];let x={name:w.name(),buttons:w.buttons.name(),sheets:w.sheets.length,fields:w.textFields.length};if(x.sheets)x.sheetFields=w.sheets[0].textFields.length;o.push(x);}JSON.stringify(o);

@@ -125,6 +125,10 @@ enum ReadingShare {
                     css.append("font-size:\(Int(font.pointSize.rounded()))pt")
                 }
                 if let strike = attrs[.strikethroughStyle] as? Int, strike != 0 { rendered = "<del>\(rendered)</del>" }
+                if let explicitHex = attrs[TextFeatures.inlineTextColorHexAttribute] as? String,
+                   TextFeatures.parseSafeInlineHexColor(explicitHex) != nil {
+                    css.append("color:\(explicitHex)")
+                }
                 // Avoid dark-theme near-white text becoming invisible in a light
                 // destination. Semantic emphasis survives without hardcoded ink.
                 if let link = attrs[.link] as? URL, let scheme = link.scheme?.lowercased(), ["https", "http", "mailto"].contains(scheme) {

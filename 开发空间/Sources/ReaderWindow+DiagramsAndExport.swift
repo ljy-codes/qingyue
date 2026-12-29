@@ -23,12 +23,83 @@ enum MermaidDiagramCache {
 }
 
 extension ReaderWindow {
+    private struct MermaidFenceMatch {
+        let range: NSRange
+        let body: String
+    }
+
+    /// Scans fenced Mermaid blocks using the same line-oriented fence rules as the
+    /// primary Markdown parser: outer fences isolate nested literal examples, closing
+    /// fences may be longer than the opening fence, and the language token must be
+    /// exactly `mermaid` (case-insensitive).
+    private static func scanMermaidFences(in source: String) -> [MermaidFenceMatch] {
+        let ns = source as NSString
+        let totalLength = ns.length
+        var results: [MermaidFenceMatch] = []
+        var offset = 0
+
+        var inFence = false
+        var fenceChar: Character = "`"
+        var fenceLen = 0
+        var fenceIsMermaid = false
+        var fenceStartLocation = 0
+        var bodyStartLocation = 0
+
+        while offset < totalLength {
+            var lineStart = 0
+            var lineEnd = 0
+            var contentEnd = 0
+            ns.getLineStart(&lineStart, end: &lineEnd, contentsEnd: &contentEnd, for: NSRange(location: offset, length: 0))
+            let line = ns.substring(with: NSRange(location: lineStart, length: contentEnd - lineStart))
+
+            let leadingSpaces = line.prefix { $0 == " " }.count
+            if leadingSpaces <= 3 {
+                let rest = line.dropFirst(leadingSpaces)
+                if let first = rest.first, first == "`" || first == "~" {
+                    let count = rest.prefix { $0 == first }.count
+                    if count >= 3 {
+                        let afterMarker = rest.dropFirst(count)
+                        if !inFence {
+                            // Backtick info strings cannot contain backticks per CommonMark.
+                            if first == "~" || !afterMarker.contains("`") {
+                                let info = afterMarker.trimmingCharacters(in: .whitespacesAndNewlines)
+                                let firstToken = info.split(whereSeparator: { $0 == " " || $0 == "\t" }).first.map(String.init) ?? ""
+                                inFence = true
+                                fenceChar = first
+                                fenceLen = count
+                                fenceIsMermaid = firstToken.lowercased() == "mermaid"
+                                fenceStartLocation = lineStart
+                                bodyStartLocation = lineEnd
+                                offset = lineEnd
+                                continue
+                            }
+                        } else if first == fenceChar, count >= fenceLen,
+                                  afterMarker.trimmingCharacters(in: .whitespaces).isEmpty {
+                            if fenceIsMermaid {
+                                let bodyLen = max(0, lineStart - bodyStartLocation)
+                                let body = ns.substring(with: NSRange(location: bodyStartLocation, length: bodyLen))
+                                results.append(MermaidFenceMatch(
+                                    range: NSRange(location: fenceStartLocation, length: lineEnd - fenceStartLocation),
+                                    body: body
+                                ))
+                            }
+                            inFence = false
+                            fenceIsMermaid = false
+                            offset = lineEnd
+                            continue
+                        }
+                    }
+                }
+            }
+            offset = lineEnd
+        }
+        return results
+    }
+
     static func renderDiagramsInto(_ text: NSAttributedString, source: String, fontSize: CGFloat, dark: Bool, lineSpacing: CGFloat, paragraphSpacing: CGFloat, mutedColor: NSColor) -> (attributed: NSAttributedString, notices: [String]) {
         guard source.utf16.count <= 500_000 else { return (text, []) }
         let output = NSMutableAttributedString(attributedString: text)
-        guard let regex = try? NSRegularExpression(pattern: #"(?m)^ {0,3}(`{3,}|~{3,})mermaid[^\r\n]*\r?\n([\s\S]*?)^ {0,3}\1[ \t]*(?:\r?\n|$)"#) else { return (text, []) }
-        let ns = source as NSString
-        let matches = regex.matches(in: source, range: NSRange(location: 0, length: ns.length))
+        let matches = scanMermaidFences(in: source)
         struct EditOp {
             let range: NSRange
             let replacement: NSAttributedString
@@ -37,7 +108,7 @@ extension ReaderWindow {
         var notices: [String] = []
         var total = 0, events = 0
         for match in matches.prefix(12) {
-            let body = ns.substring(with: match.range(at: 2)); total += body.utf16.count
+            let body = match.body; total += body.utf16.count
             if total > 64_000 { break }
             let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
             let isFlowchart = trimmedBody.range(of: #"^(?i)(flowchart|graph)\b"#, options: .regularExpression) != nil
@@ -145,6 +216,11 @@ extension ReaderWindow {
             )
             editItem.target = self
             menu.addItem(editItem)
+            menu.addItem(.separator())
+        }
+        let searchItems = webSearchMenuItems(for: preview)
+        if !searchItems.isEmpty {
+            for item in searchItems { menu.addItem(item) }
             menu.addItem(.separator())
         }
         for (title, action) in [
@@ -276,7 +352,7 @@ extension ReaderWindow {
     }
 
     /// Builds a print-ready light-paper attributed string for the active document.
-    private func buildPrintableAttributedString(for tab: ReaderTab, contentWidth: CGFloat) -> NSAttributedString {
+    func buildPrintableAttributedString(for tab: ReaderTab, contentWidth: CGFloat) -> NSAttributedString {
         let printTheme = ReaderTheme(id: .paper, dark: false)
         var doc = ReadingDocument.build(
             text: tab.file.text,
@@ -285,43 +361,42 @@ extension ReaderWindow {
             fontSize: min(16, max(11, fontSize)),
             readingFontName: readingFontName,
             lineSpacing: readingLineSpacing,
-            paragraphSpacing: readingParagraphSpacing
+            paragraphSpacing: readingParagraphSpacing,
+            autoHeadingStyling: autoHeadingStyling
         )
         if tab.kind == .markdown {
             let withDiagrams = addSequenceDiagrams(doc.attributedText, source: tab.file.text, forceLightForPrint: true)
             doc = doc.replacingPresentation(withDiagrams)
-            if let existingRendered = tab.rendered?.attributedText {
-                // Carry over any already-decoded local images into the print copy.
-                let mutable = NSMutableAttributedString(attributedString: doc.attributedText)
-                var loadedByRef: [String: ReadingImageAttachment] = [:]
-                existingRendered.enumerateAttribute(.attachment, in: NSRange(location: 0, length: existingRendered.length)) { val, _, _ in
-                    if let img = val as? ReadingImageAttachment {
-                        loadedByRef[img.reference] = img
+        }
+        let mutable = NSMutableAttributedString(attributedString: doc.attributedText)
+        if tab.kind == .markdown, let existingRendered = tab.rendered?.attributedText {
+            // Carry over any already-decoded local images into the print copy.
+            var loadedByRef: [String: ReadingImageAttachment] = [:]
+            existingRendered.enumerateAttribute(.attachment, in: NSRange(location: 0, length: existingRendered.length)) { val, _, _ in
+                if let img = val as? ReadingImageAttachment {
+                    loadedByRef[img.reference] = img
+                }
+            }
+            if !loadedByRef.isEmpty {
+                var replacements: [(NSRange, ReadingImageAttachment)] = []
+                mutable.enumerateAttribute(ReadingMediaLoader.referenceAttribute, in: NSRange(location: 0, length: mutable.length)) { refVal, range, _ in
+                    if let ref = refVal as? String, let loaded = loadedByRef[ref] {
+                        let clone = ReadingImageAttachment(
+                            pngData: loaded.pngData,
+                            originalData: loaded.originalData,
+                            pixelSize: loaded.pixelSize,
+                            reference: loaded.reference,
+                            alt: loaded.alternativeText,
+                            width: contentWidth - 16
+                        )
+                        replacements.append((range, clone))
                     }
                 }
-                if !loadedByRef.isEmpty {
-                    var replacements: [(NSRange, ReadingImageAttachment)] = []
-                    mutable.enumerateAttribute(ReadingMediaLoader.referenceAttribute, in: NSRange(location: 0, length: mutable.length)) { refVal, range, _ in
-                        if let ref = refVal as? String, let loaded = loadedByRef[ref] {
-                            let clone = ReadingImageAttachment(
-                                pngData: loaded.pngData,
-                                originalData: loaded.originalData,
-                                pixelSize: loaded.pixelSize,
-                                reference: loaded.reference,
-                                alt: loaded.alternativeText,
-                                width: contentWidth - 16
-                            )
-                            replacements.append((range, clone))
-                        }
-                    }
-                    for (range, att) in replacements.reversed() {
-                        mutable.replaceCharacters(in: range, with: NSAttributedString(attachment: att))
-                    }
-                    return mutable
+                for (range, att) in replacements.reversed() {
+                    mutable.replaceCharacters(in: range, with: NSAttributedString(attachment: att))
                 }
             }
         }
-        let mutable = NSMutableAttributedString(attributedString: doc.attributedText)
         mutable.enumerateAttribute(.attachment, in: NSRange(location: 0, length: mutable.length)) { value, _, _ in
             if let att = value as? NSTextAttachment, let image = att.image {
                 let w = min(contentWidth - 16, image.size.width)
@@ -391,17 +466,18 @@ extension ReaderWindow {
 
         for (pageIdx, slice) in pageSlices.enumerated() {
             cgContext.beginPDFPage(nil)
-            let nsContext = NSGraphicsContext(cgContext: cgContext, flipped: false)
+            // Transform to flipped top-left coordinate system AND declare NSGraphicsContext
+            // as flipped=true so AppKit draws glyphs, strings, and image attachments upright.
+            cgContext.saveGState()
+            cgContext.translateBy(x: 0, y: pageSize.height)
+            cgContext.scaleBy(x: 1, y: -1)
+
+            let nsContext = NSGraphicsContext(cgContext: cgContext, flipped: true)
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = nsContext
 
             NSColor.white.setFill()
             NSRect(origin: .zero, size: pageSize).fill()
-
-            // Transform to flipped top-left coordinate system for TextKit glyph drawing
-            cgContext.saveGState()
-            cgContext.translateBy(x: 0, y: pageSize.height)
-            cgContext.scaleBy(x: 1, y: -1)
 
             let headerAttrs: [NSAttributedString.Key: Any] = [.font: headerFont, .foregroundColor: headerColor]
             (docTitle as NSString).draw(at: NSPoint(x: marginX, y: 20), withAttributes: headerAttrs)
@@ -431,8 +507,8 @@ extension ReaderWindow {
                 }
                 layoutManager.drawGlyphs(forGlyphRange: slice.glyphRange, at: drawOrigin)
             }
-            cgContext.restoreGState()
             NSGraphicsContext.restoreGraphicsState()
+            cgContext.restoreGState()
             cgContext.endPDFPage()
         }
         cgContext.closePDF()
@@ -547,7 +623,8 @@ extension ReaderWindow {
             tab.rendered = ReadingDocument.build(text: tab.file.text, kind: tab.kind, palette: theme.palette,
                                                  fontSize: tab.kind == .plain ? fontSize : fontSize + 1,
                                                  readingFontName: readingFontName, lineSpacing: readingLineSpacing,
-                                                 paragraphSpacing: readingParagraphSpacing)
+                                                 paragraphSpacing: readingParagraphSpacing,
+                                                 autoHeadingStyling: autoHeadingStyling)
         }
         let headings = (tab.rendered?.headings.isEmpty == false ? tab.rendered!.headings : activeOutlineHeadings())
         return headings.prefix(400).map { h in

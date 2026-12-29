@@ -1,0 +1,13 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "[{\"name\":\"打开\",\"buttons\":[\"取消\",\"打开\"],\"sheets\":1,\"fields\":1,\"sheetFields\":1},{\"name\":\"strict.md — 轻阅旗舰版\",\"buttons\":[null,null,null,null,null,null,null,null,null,\"打开\",\"编辑原文\",null,\"+\",null,\"清除最近记录\",\"查找\",\"Aa\",null,null,null],\"sheets\":0,\"fields\":0}]"
+    },
+    {
+      "type": "text",
+      "text": "MacOS Automator MCP v0.4.7, started at 2026-12-28T15:05:08.375Z"
+    }
+  ],
+  "isError": false
+}

@@ -1,0 +1,13 @@
+{
+  "HEAD": "7142a2759683a033408c0b28822d76196844ce6a",
+  "sources": {
+    "开发空间/Sources/TextFeatures.swift": "235fdf66d32eeccf17f6daf3c27a6d55cb8d4e33fc321b84429a480e0f14455c",
+    "开发空间/Sources/ReaderWindow.swift": "8e6c805cdeee9304e22789d86731b35642dccb1420043f0fee12d46346c2f5b9",
+    "开发空间/Sources/ReaderPresentation.swift": "cfc8ffd525125e7c12cccf97fbff986df2e4c94746ec1923d607e9d7f0c82d2c",
+    "开发空间/Sources/ReaderWindow+DiagramsAndExport.swift": "5a3a5711e6cc33735fee71da2d52a407c4d8da7f97d8e006cc460f07022cf7b1",
+    "开发空间/Sources/ReadingDocument.swift": "21c9908b1aad591df02a21a8fe98fe622c563d1a9edaa35ac56c1fb7fb78c264",
+    "开发空间/Sources/ReadingMedia.swift": "054ade2037cff98593f622e147ef10a98dfe87cb53a147505e5eaabad469d732",
+    "开发空间/Sources/ReadingShare.swift": "f39c3a1323baefce490eb38c475b8941887558c49938db22a40269f7fa274e1b"
+  },
+  "method": "No NSWindow created. Product core compiled unchanged; target methods extracted unchanged into probe-only wrappers; print wrapper substitutes ReaderTheme palette and a minimal ReaderTab container."
+}

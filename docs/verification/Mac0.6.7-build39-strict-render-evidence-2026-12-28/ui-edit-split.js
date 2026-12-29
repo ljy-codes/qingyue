@@ -1,0 +1,1 @@
+const se=Application('System Events'),p=se.applicationProcesses.whose({unixId:8485})[0];p.frontmost=true;p.windows[0].buttons.byName('编辑原文').click();delay(0.3);const vm=p.menuBars[0].menuBarItems.byName('视图').menus[0];JSON.stringify({window:p.windows[0].name(),buttons:p.windows[0].buttons.name(),documentViews:vm.menuItems.byName('文档视图').menus[0].menuItems.name()});

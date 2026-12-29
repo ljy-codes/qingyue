@@ -1,0 +1,948 @@
+{
+  "timestamp": "2026-12-28T22:58:55.203822+08:00",
+  "zip": {
+    "path": "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.7-交付.zip",
+    "sha256": "bf54d13df75b9c4d3acb931da47df4783b4d41f59b9513773339b0dd57461b25",
+    "size": 4983744,
+    "bad_crc_entry": null,
+    "entries": [
+      {
+        "path": "轻阅-macOS-0.6.7/",
+        "size": 0,
+        "crc": "00000000",
+        "is_directory": true,
+        "utf8_flag": false,
+        "extra_hex": "55580800e729316b3a71326b"
+      },
+      {
+        "path": "轻阅-macOS-0.6.7/轻阅.app/",
+        "size": 0,
+        "crc": "00000000",
+        "is_directory": true,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "轻阅-macOS-0.6.7/轻阅.app/Contents/",
+        "size": 0,
+        "crc": "00000000",
+        "is_directory": true,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "轻阅-macOS-0.6.7/轻阅.app/Contents/_CodeSignature/",
+        "size": 0,
+        "crc": "00000000",
+        "is_directory": true,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "轻阅-macOS-0.6.7/轻阅.app/Contents/_CodeSignature/CodeResources",
+        "size": 5018,
+        "crc": "fbd44bd3",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/",
+        "size": 0,
+        "crc": "00000000",
+        "is_directory": true,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/",
+        "size": 0,
+        "crc": "00000000",
+        "is_directory": true,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/",
+        "size": 0,
+        "crc": "00000000",
+        "is_directory": true,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/Contents/",
+        "size": 0,
+        "crc": "00000000",
+        "is_directory": true,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/Contents/_CodeSignature/",
+        "size": 0,
+        "crc": "00000000",
+        "is_directory": true,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/Contents/_CodeSignature/._CodeResources",
+        "size": 163,
+        "crc": "1a9b7db4",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/Contents/.__CodeSignature",
+        "size": 163,
+        "crc": "1a9b7db4",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "轻阅-macOS-0.6.7/轻阅.app/Contents/MacOS/",
+        "size": 0,
+        "crc": "00000000",
+        "is_directory": true,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "轻阅-macOS-0.6.7/轻阅.app/Contents/MacOS/LightReader",
+        "size": 7859200,
+        "crc": "5fb5618f",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/Contents/MacOS/",
+        "size": 0,
+        "crc": "00000000",
+        "is_directory": true,
+        "utf8_flag": false,
+        "extra_hex": "555808003b71326b3b71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/Contents/MacOS/._LightReader",
+        "size": 163,
+        "crc": "1a9b7db4",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/Contents/._MacOS",
+        "size": 163,
+        "crc": "1a9b7db4",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/",
+        "size": 0,
+        "crc": "00000000",
+        "is_directory": true,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/示例.md",
+        "size": 1048,
+        "crc": "255f949a",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/",
+        "size": 0,
+        "crc": "00000000",
+        "is_directory": true,
+        "utf8_flag": false,
+        "extra_hex": "555808003b71326b3b71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/._示例.md",
+        "size": 163,
+        "crc": "1a9b7db4",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/使用说明.md",
+        "size": 26019,
+        "crc": "346e0450",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/._使用说明.md",
+        "size": 163,
+        "crc": "1a9b7db4",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/AppIcon.icns",
+        "size": 607038,
+        "crc": "9f1f7263",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/._AppIcon.icns",
+        "size": 163,
+        "crc": "1a9b7db4",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/IconThemes/",
+        "size": 0,
+        "crc": "00000000",
+        "is_directory": true,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/IconThemes/Qingyue-peach@2x.png",
+        "size": 284882,
+        "crc": "8259def6",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/IconThemes/",
+        "size": 0,
+        "crc": "00000000",
+        "is_directory": true,
+        "utf8_flag": false,
+        "extra_hex": "555808003b71326b3b71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/IconThemes/._Qingyue-peach@2x.png",
+        "size": 163,
+        "crc": "1a9b7db4",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/IconThemes/Qingyue-sky.png",
+        "size": 55135,
+        "crc": "ca10e2b3",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/IconThemes/._Qingyue-sky.png",
+        "size": 163,
+        "crc": "1a9b7db4",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/IconThemes/Qingyue-sakura.png",
+        "size": 61449,
+        "crc": "c3ccbfde",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/IconThemes/._Qingyue-sakura.png",
+        "size": 163,
+        "crc": "1a9b7db4",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/IconThemes/Qingyue-sakura@2x.png",
+        "size": 294241,
+        "crc": "0372b96b",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/IconThemes/._Qingyue-sakura@2x.png",
+        "size": 163,
+        "crc": "1a9b7db4",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/IconThemes/Qingyue-peach.png",
+        "size": 60865,
+        "crc": "71a6b2cf",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/IconThemes/._Qingyue-peach.png",
+        "size": 163,
+        "crc": "1a9b7db4",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/IconThemes/Qingyue-mint.png",
+        "size": 54070,
+        "crc": "43204012",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/IconThemes/._Qingyue-mint.png",
+        "size": 163,
+        "crc": "1a9b7db4",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/IconThemes/Qingyue-mint@2x.png",
+        "size": 291094,
+        "crc": "c16ff523",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/IconThemes/._Qingyue-mint@2x.png",
+        "size": 163,
+        "crc": "1a9b7db4",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/IconThemes/Qingyue-sky@2x.png",
+        "size": 288800,
+        "crc": "8f958974",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/IconThemes/._Qingyue-sky@2x.png",
+        "size": 163,
+        "crc": "1a9b7db4",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/._IconThemes",
+        "size": 163,
+        "crc": "1a9b7db4",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/Contents/._Resources",
+        "size": 163,
+        "crc": "1a9b7db4",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "轻阅-macOS-0.6.7/轻阅.app/Contents/Info.plist",
+        "size": 4254,
+        "crc": "f64041df",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/Contents/._Info.plist",
+        "size": 163,
+        "crc": "1a9b7db4",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/轻阅.app/._Contents",
+        "size": 163,
+        "crc": "1a9b7db4",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/._轻阅.app",
+        "size": 163,
+        "crc": "1a9b7db4",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003a71326b3a71326b"
+      },
+      {
+        "path": "轻阅-macOS-0.6.7/使用说明.md",
+        "size": 26019,
+        "crc": "346e0450",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003b71326b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/._使用说明.md",
+        "size": 163,
+        "crc": "1a9b7db4",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "555808003b71326b3a71326b"
+      },
+      {
+        "path": "轻阅-macOS-0.6.7/SHA256SUMS.txt",
+        "size": 392,
+        "crc": "01496cf6",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "55580800e729316b3a71326b"
+      },
+      {
+        "path": "__MACOSX/轻阅-macOS-0.6.7/._SHA256SUMS.txt",
+        "size": 163,
+        "crc": "1a9b7db4",
+        "is_directory": false,
+        "utf8_flag": false,
+        "extra_hex": "55580800e729316b3a71326b"
+      }
+    ]
+  },
+  "roots": {
+    "delivered": "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.7",
+    "extracted": "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/zip-audit/extracted/轻阅-macOS-0.6.7",
+    "installed_app": "/Applications/轻阅.app",
+    "delivered_app": "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.7/轻阅.app",
+    "extracted_app": "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/zip-audit/extracted/轻阅-macOS-0.6.7/轻阅.app"
+  },
+  "inventories": {
+    "delivered": {
+      "SHA256SUMS.txt": {
+        "size": 392,
+        "sha256": "2c63015982dcacd99aa7169a5a49cebc71ec817dc3da7f9a345a00eb855502f4",
+        "mode": "0o644"
+      },
+      "使用说明.md": {
+        "size": 26019,
+        "sha256": "2e18b0439b028c8b41e0a61daa3fadedd7ea7f74af52b0c72076d992e7255d8b",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/Info.plist": {
+        "size": 4254,
+        "sha256": "27329e50f5204cc71ddb8a3af8f5805f256dea00bebf82cc378d8af32dfc50a3",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/MacOS/LightReader": {
+        "size": 7859200,
+        "sha256": "ffea9ed2c086e0d56f010482efff24f0745aafa9896368f6e9da33cc1de79f5d",
+        "mode": "0o755"
+      },
+      "轻阅.app/Contents/Resources/AppIcon.icns": {
+        "size": 607038,
+        "sha256": "998884b9da9c6c4e77118dd88656c3669e90a5ce9617ba68b92aa7859697da83",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/Resources/IconThemes/Qingyue-mint.png": {
+        "size": 54070,
+        "sha256": "b3b48ff9b886424ce10287a14e581e8095a26f40fffa19eb649cee048f2c726c",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/Resources/IconThemes/Qingyue-mint@2x.png": {
+        "size": 291094,
+        "sha256": "407f1c6aad8e9547471ef4ed2c784d94a79e3cf29450b5add58bfeed081b3f6c",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/Resources/IconThemes/Qingyue-peach.png": {
+        "size": 60865,
+        "sha256": "69d4abab035b219bcb1bcd4ac055952cfedddb16375e7f62f11fe343b3d6a364",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/Resources/IconThemes/Qingyue-peach@2x.png": {
+        "size": 284882,
+        "sha256": "e2fc73e7fc02a0ca237951ca8d0f7e20b6b84a8b5e17320f0268d46a4d1bdbf0",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/Resources/IconThemes/Qingyue-sakura.png": {
+        "size": 61449,
+        "sha256": "537190bdafb22196d3cc50b73f8c5323d3adf8838ec7b60fb9b37469e680f4a9",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/Resources/IconThemes/Qingyue-sakura@2x.png": {
+        "size": 294241,
+        "sha256": "439fe4cb1d13b941ab1fa66fe903b5dab4186745aa138b0b824d21e9e62f1d0e",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/Resources/IconThemes/Qingyue-sky.png": {
+        "size": 55135,
+        "sha256": "50f5d245c922b032b12feebfda122d01823c3d5a2b5861c2045579ad5bd8493b",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/Resources/IconThemes/Qingyue-sky@2x.png": {
+        "size": 288800,
+        "sha256": "2a29ab6b522702366ea1bc049207827b79b20e3ccc5abe1443a0c47b4a157475",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/Resources/使用说明.md": {
+        "size": 26019,
+        "sha256": "2e18b0439b028c8b41e0a61daa3fadedd7ea7f74af52b0c72076d992e7255d8b",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/Resources/示例.md": {
+        "size": 1048,
+        "sha256": "18ed4358588fb20d9afa96757d5dd67d05b4b91a8689429c5dae74482d48047d",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/_CodeSignature/CodeResources": {
+        "size": 5018,
+        "sha256": "f373b0a12c9e25ce2c349f7cb1b72d2599aa9eb48634fde333e2636c39662ae5",
+        "mode": "0o644"
+      }
+    },
+    "extracted": {
+      "SHA256SUMS.txt": {
+        "size": 392,
+        "sha256": "2c63015982dcacd99aa7169a5a49cebc71ec817dc3da7f9a345a00eb855502f4",
+        "mode": "0o644"
+      },
+      "使用说明.md": {
+        "size": 26019,
+        "sha256": "2e18b0439b028c8b41e0a61daa3fadedd7ea7f74af52b0c72076d992e7255d8b",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/Info.plist": {
+        "size": 4254,
+        "sha256": "27329e50f5204cc71ddb8a3af8f5805f256dea00bebf82cc378d8af32dfc50a3",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/MacOS/LightReader": {
+        "size": 7859200,
+        "sha256": "ffea9ed2c086e0d56f010482efff24f0745aafa9896368f6e9da33cc1de79f5d",
+        "mode": "0o755"
+      },
+      "轻阅.app/Contents/Resources/AppIcon.icns": {
+        "size": 607038,
+        "sha256": "998884b9da9c6c4e77118dd88656c3669e90a5ce9617ba68b92aa7859697da83",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/Resources/IconThemes/Qingyue-mint.png": {
+        "size": 54070,
+        "sha256": "b3b48ff9b886424ce10287a14e581e8095a26f40fffa19eb649cee048f2c726c",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/Resources/IconThemes/Qingyue-mint@2x.png": {
+        "size": 291094,
+        "sha256": "407f1c6aad8e9547471ef4ed2c784d94a79e3cf29450b5add58bfeed081b3f6c",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/Resources/IconThemes/Qingyue-peach.png": {
+        "size": 60865,
+        "sha256": "69d4abab035b219bcb1bcd4ac055952cfedddb16375e7f62f11fe343b3d6a364",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/Resources/IconThemes/Qingyue-peach@2x.png": {
+        "size": 284882,
+        "sha256": "e2fc73e7fc02a0ca237951ca8d0f7e20b6b84a8b5e17320f0268d46a4d1bdbf0",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/Resources/IconThemes/Qingyue-sakura.png": {
+        "size": 61449,
+        "sha256": "537190bdafb22196d3cc50b73f8c5323d3adf8838ec7b60fb9b37469e680f4a9",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/Resources/IconThemes/Qingyue-sakura@2x.png": {
+        "size": 294241,
+        "sha256": "439fe4cb1d13b941ab1fa66fe903b5dab4186745aa138b0b824d21e9e62f1d0e",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/Resources/IconThemes/Qingyue-sky.png": {
+        "size": 55135,
+        "sha256": "50f5d245c922b032b12feebfda122d01823c3d5a2b5861c2045579ad5bd8493b",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/Resources/IconThemes/Qingyue-sky@2x.png": {
+        "size": 288800,
+        "sha256": "2a29ab6b522702366ea1bc049207827b79b20e3ccc5abe1443a0c47b4a157475",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/Resources/使用说明.md": {
+        "size": 26019,
+        "sha256": "2e18b0439b028c8b41e0a61daa3fadedd7ea7f74af52b0c72076d992e7255d8b",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/Resources/示例.md": {
+        "size": 1048,
+        "sha256": "18ed4358588fb20d9afa96757d5dd67d05b4b91a8689429c5dae74482d48047d",
+        "mode": "0o644"
+      },
+      "轻阅.app/Contents/_CodeSignature/CodeResources": {
+        "size": 5018,
+        "sha256": "f373b0a12c9e25ce2c349f7cb1b72d2599aa9eb48634fde333e2636c39662ae5",
+        "mode": "0o644"
+      }
+    },
+    "installed_app": {
+      "Contents/Info.plist": {
+        "size": 4254,
+        "sha256": "27329e50f5204cc71ddb8a3af8f5805f256dea00bebf82cc378d8af32dfc50a3",
+        "mode": "0o644"
+      },
+      "Contents/MacOS/LightReader": {
+        "size": 7859200,
+        "sha256": "ffea9ed2c086e0d56f010482efff24f0745aafa9896368f6e9da33cc1de79f5d",
+        "mode": "0o755"
+      },
+      "Contents/Resources/AppIcon.icns": {
+        "size": 607038,
+        "sha256": "998884b9da9c6c4e77118dd88656c3669e90a5ce9617ba68b92aa7859697da83",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-mint.png": {
+        "size": 54070,
+        "sha256": "b3b48ff9b886424ce10287a14e581e8095a26f40fffa19eb649cee048f2c726c",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-mint@2x.png": {
+        "size": 291094,
+        "sha256": "407f1c6aad8e9547471ef4ed2c784d94a79e3cf29450b5add58bfeed081b3f6c",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-peach.png": {
+        "size": 60865,
+        "sha256": "69d4abab035b219bcb1bcd4ac055952cfedddb16375e7f62f11fe343b3d6a364",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-peach@2x.png": {
+        "size": 284882,
+        "sha256": "e2fc73e7fc02a0ca237951ca8d0f7e20b6b84a8b5e17320f0268d46a4d1bdbf0",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-sakura.png": {
+        "size": 61449,
+        "sha256": "537190bdafb22196d3cc50b73f8c5323d3adf8838ec7b60fb9b37469e680f4a9",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-sakura@2x.png": {
+        "size": 294241,
+        "sha256": "439fe4cb1d13b941ab1fa66fe903b5dab4186745aa138b0b824d21e9e62f1d0e",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-sky.png": {
+        "size": 55135,
+        "sha256": "50f5d245c922b032b12feebfda122d01823c3d5a2b5861c2045579ad5bd8493b",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-sky@2x.png": {
+        "size": 288800,
+        "sha256": "2a29ab6b522702366ea1bc049207827b79b20e3ccc5abe1443a0c47b4a157475",
+        "mode": "0o644"
+      },
+      "Contents/Resources/使用说明.md": {
+        "size": 26019,
+        "sha256": "2e18b0439b028c8b41e0a61daa3fadedd7ea7f74af52b0c72076d992e7255d8b",
+        "mode": "0o644"
+      },
+      "Contents/Resources/示例.md": {
+        "size": 1048,
+        "sha256": "18ed4358588fb20d9afa96757d5dd67d05b4b91a8689429c5dae74482d48047d",
+        "mode": "0o644"
+      },
+      "Contents/_CodeSignature/CodeResources": {
+        "size": 5018,
+        "sha256": "f373b0a12c9e25ce2c349f7cb1b72d2599aa9eb48634fde333e2636c39662ae5",
+        "mode": "0o644"
+      }
+    },
+    "delivered_app": {
+      "Contents/Info.plist": {
+        "size": 4254,
+        "sha256": "27329e50f5204cc71ddb8a3af8f5805f256dea00bebf82cc378d8af32dfc50a3",
+        "mode": "0o644"
+      },
+      "Contents/MacOS/LightReader": {
+        "size": 7859200,
+        "sha256": "ffea9ed2c086e0d56f010482efff24f0745aafa9896368f6e9da33cc1de79f5d",
+        "mode": "0o755"
+      },
+      "Contents/Resources/AppIcon.icns": {
+        "size": 607038,
+        "sha256": "998884b9da9c6c4e77118dd88656c3669e90a5ce9617ba68b92aa7859697da83",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-mint.png": {
+        "size": 54070,
+        "sha256": "b3b48ff9b886424ce10287a14e581e8095a26f40fffa19eb649cee048f2c726c",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-mint@2x.png": {
+        "size": 291094,
+        "sha256": "407f1c6aad8e9547471ef4ed2c784d94a79e3cf29450b5add58bfeed081b3f6c",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-peach.png": {
+        "size": 60865,
+        "sha256": "69d4abab035b219bcb1bcd4ac055952cfedddb16375e7f62f11fe343b3d6a364",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-peach@2x.png": {
+        "size": 284882,
+        "sha256": "e2fc73e7fc02a0ca237951ca8d0f7e20b6b84a8b5e17320f0268d46a4d1bdbf0",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-sakura.png": {
+        "size": 61449,
+        "sha256": "537190bdafb22196d3cc50b73f8c5323d3adf8838ec7b60fb9b37469e680f4a9",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-sakura@2x.png": {
+        "size": 294241,
+        "sha256": "439fe4cb1d13b941ab1fa66fe903b5dab4186745aa138b0b824d21e9e62f1d0e",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-sky.png": {
+        "size": 55135,
+        "sha256": "50f5d245c922b032b12feebfda122d01823c3d5a2b5861c2045579ad5bd8493b",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-sky@2x.png": {
+        "size": 288800,
+        "sha256": "2a29ab6b522702366ea1bc049207827b79b20e3ccc5abe1443a0c47b4a157475",
+        "mode": "0o644"
+      },
+      "Contents/Resources/使用说明.md": {
+        "size": 26019,
+        "sha256": "2e18b0439b028c8b41e0a61daa3fadedd7ea7f74af52b0c72076d992e7255d8b",
+        "mode": "0o644"
+      },
+      "Contents/Resources/示例.md": {
+        "size": 1048,
+        "sha256": "18ed4358588fb20d9afa96757d5dd67d05b4b91a8689429c5dae74482d48047d",
+        "mode": "0o644"
+      },
+      "Contents/_CodeSignature/CodeResources": {
+        "size": 5018,
+        "sha256": "f373b0a12c9e25ce2c349f7cb1b72d2599aa9eb48634fde333e2636c39662ae5",
+        "mode": "0o644"
+      }
+    },
+    "extracted_app": {
+      "Contents/Info.plist": {
+        "size": 4254,
+        "sha256": "27329e50f5204cc71ddb8a3af8f5805f256dea00bebf82cc378d8af32dfc50a3",
+        "mode": "0o644"
+      },
+      "Contents/MacOS/LightReader": {
+        "size": 7859200,
+        "sha256": "ffea9ed2c086e0d56f010482efff24f0745aafa9896368f6e9da33cc1de79f5d",
+        "mode": "0o755"
+      },
+      "Contents/Resources/AppIcon.icns": {
+        "size": 607038,
+        "sha256": "998884b9da9c6c4e77118dd88656c3669e90a5ce9617ba68b92aa7859697da83",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-mint.png": {
+        "size": 54070,
+        "sha256": "b3b48ff9b886424ce10287a14e581e8095a26f40fffa19eb649cee048f2c726c",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-mint@2x.png": {
+        "size": 291094,
+        "sha256": "407f1c6aad8e9547471ef4ed2c784d94a79e3cf29450b5add58bfeed081b3f6c",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-peach.png": {
+        "size": 60865,
+        "sha256": "69d4abab035b219bcb1bcd4ac055952cfedddb16375e7f62f11fe343b3d6a364",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-peach@2x.png": {
+        "size": 284882,
+        "sha256": "e2fc73e7fc02a0ca237951ca8d0f7e20b6b84a8b5e17320f0268d46a4d1bdbf0",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-sakura.png": {
+        "size": 61449,
+        "sha256": "537190bdafb22196d3cc50b73f8c5323d3adf8838ec7b60fb9b37469e680f4a9",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-sakura@2x.png": {
+        "size": 294241,
+        "sha256": "439fe4cb1d13b941ab1fa66fe903b5dab4186745aa138b0b824d21e9e62f1d0e",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-sky.png": {
+        "size": 55135,
+        "sha256": "50f5d245c922b032b12feebfda122d01823c3d5a2b5861c2045579ad5bd8493b",
+        "mode": "0o644"
+      },
+      "Contents/Resources/IconThemes/Qingyue-sky@2x.png": {
+        "size": 288800,
+        "sha256": "2a29ab6b522702366ea1bc049207827b79b20e3ccc5abe1443a0c47b4a157475",
+        "mode": "0o644"
+      },
+      "Contents/Resources/使用说明.md": {
+        "size": 26019,
+        "sha256": "2e18b0439b028c8b41e0a61daa3fadedd7ea7f74af52b0c72076d992e7255d8b",
+        "mode": "0o644"
+      },
+      "Contents/Resources/示例.md": {
+        "size": 1048,
+        "sha256": "18ed4358588fb20d9afa96757d5dd67d05b4b91a8689429c5dae74482d48047d",
+        "mode": "0o644"
+      },
+      "Contents/_CodeSignature/CodeResources": {
+        "size": 5018,
+        "sha256": "f373b0a12c9e25ce2c349f7cb1b72d2599aa9eb48634fde333e2636c39662ae5",
+        "mode": "0o644"
+      }
+    }
+  },
+  "comparisons": {
+    "delivered_vs_extracted_tree": [],
+    "installed_vs_delivered_app": [],
+    "installed_vs_extracted_app": []
+  },
+  "commands": [
+    {
+      "label": "installed_app",
+      "command": [
+        "/usr/bin/codesign",
+        "--verify",
+        "--deep",
+        "--strict",
+        "--verbose=4",
+        "/Applications/轻阅.app"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": "/Applications/轻阅.app: valid on disk\n/Applications/轻阅.app: satisfies its Designated Requirement\n"
+    },
+    {
+      "label": "installed_app",
+      "command": [
+        "/usr/bin/codesign",
+        "-dv",
+        "--verbose=4",
+        "/Applications/轻阅.app"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": "Executable=/Applications/轻阅.app/Contents/MacOS/LightReader\nIdentifier=local.xiaoyu.LightReader\nFormat=app bundle with Mach-O universal (x86_64 arm64)\nCodeDirectory v=20400 size=31313 flags=0x2(adhoc) hashes=972+3 location=embedded\nVersionPlatform=1\nVersionMin=851968\nVersionSDK=852736\nHash type=sha256 size=32\nCandidateCDHash sha256=6cbbc6d3f68c68bc82653125629c5ba8f2df2960\nCandidateCDHashFull sha256=6cbbc6d3f68c68bc82653125629c5ba8f2df2960d7b90ba78b46277155ac204a\nHash choices=sha256\nCMSDigest=6cbbc6d3f68c68bc82653125629c5ba8f2df2960d7b90ba78b46277155ac204a\nCMSDigestType=2\nExecutable Segment base=0\nExecutable Segment limit=2752512\nExecutable Segment flags=0x1\nPage size=4096\nLaunch Constraints:\n\tNone\nCDHash=6cbbc6d3f68c68bc82653125629c5ba8f2df2960\nSignature=adhoc\nInfo.plist entries=17\nTeamIdentifier=not set\nSealed Resources version=2 rules=13 files=11\nInternal requirements count=0 size=12\n"
+    },
+    {
+      "label": "delivered_app",
+      "command": [
+        "/usr/bin/codesign",
+        "--verify",
+        "--deep",
+        "--strict",
+        "--verbose=4",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.7/轻阅.app"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.7/轻阅.app: valid on disk\n/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.7/轻阅.app: satisfies its Designated Requirement\n"
+    },
+    {
+      "label": "delivered_app",
+      "command": [
+        "/usr/bin/codesign",
+        "-dv",
+        "--verbose=4",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.7/轻阅.app"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": "Executable=/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.7/轻阅.app/Contents/MacOS/LightReader\nIdentifier=local.xiaoyu.LightReader\nFormat=app bundle with Mach-O universal (x86_64 arm64)\nCodeDirectory v=20400 size=31313 flags=0x2(adhoc) hashes=972+3 location=embedded\nVersionPlatform=1\nVersionMin=851968\nVersionSDK=852736\nHash type=sha256 size=32\nCandidateCDHash sha256=6cbbc6d3f68c68bc82653125629c5ba8f2df2960\nCandidateCDHashFull sha256=6cbbc6d3f68c68bc82653125629c5ba8f2df2960d7b90ba78b46277155ac204a\nHash choices=sha256\nCMSDigest=6cbbc6d3f68c68bc82653125629c5ba8f2df2960d7b90ba78b46277155ac204a\nCMSDigestType=2\nExecutable Segment base=0\nExecutable Segment limit=2752512\nExecutable Segment flags=0x1\nPage size=4096\nLaunch Constraints:\n\tNone\nCDHash=6cbbc6d3f68c68bc82653125629c5ba8f2df2960\nSignature=adhoc\nInfo.plist entries=17\nTeamIdentifier=not set\nSealed Resources version=2 rules=13 files=11\nInternal requirements count=0 size=12\n"
+    },
+    {
+      "label": "extracted_app",
+      "command": [
+        "/usr/bin/codesign",
+        "--verify",
+        "--deep",
+        "--strict",
+        "--verbose=4",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/zip-audit/extracted/轻阅-macOS-0.6.7/轻阅.app"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/zip-audit/extracted/轻阅-macOS-0.6.7/轻阅.app: valid on disk\n/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/zip-audit/extracted/轻阅-macOS-0.6.7/轻阅.app: satisfies its Designated Requirement\n"
+    },
+    {
+      "label": "extracted_app",
+      "command": [
+        "/usr/bin/codesign",
+        "-dv",
+        "--verbose=4",
+        "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/zip-audit/extracted/轻阅-macOS-0.6.7/轻阅.app"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": "Executable=/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/zip-audit/extracted/轻阅-macOS-0.6.7/轻阅.app/Contents/MacOS/LightReader\nIdentifier=local.xiaoyu.LightReader\nFormat=app bundle with Mach-O universal (x86_64 arm64)\nCodeDirectory v=20400 size=31313 flags=0x2(adhoc) hashes=972+3 location=embedded\nVersionPlatform=1\nVersionMin=851968\nVersionSDK=852736\nHash type=sha256 size=32\nCandidateCDHash sha256=6cbbc6d3f68c68bc82653125629c5ba8f2df2960\nCandidateCDHashFull sha256=6cbbc6d3f68c68bc82653125629c5ba8f2df2960d7b90ba78b46277155ac204a\nHash choices=sha256\nCMSDigest=6cbbc6d3f68c68bc82653125629c5ba8f2df2960d7b90ba78b46277155ac204a\nCMSDigestType=2\nExecutable Segment base=0\nExecutable Segment limit=2752512\nExecutable Segment flags=0x1\nPage size=4096\nLaunch Constraints:\n\tNone\nCDHash=6cbbc6d3f68c68bc82653125629c5ba8f2df2960\nSignature=adhoc\nInfo.plist entries=17\nTeamIdentifier=not set\nSealed Resources version=2 rules=13 files=11\nInternal requirements count=0 size=12\n"
+    }
+  ],
+  "additional_file_checks": {
+    "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/操作指导/使用说明.md": {
+      "size": 26019,
+      "sha256": "2e18b0439b028c8b41e0a61daa3fadedd7ea7f74af52b0c72076d992e7255d8b"
+    },
+    "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.7/使用说明.md": {
+      "size": 26019,
+      "sha256": "2e18b0439b028c8b41e0a61daa3fadedd7ea7f74af52b0c72076d992e7255d8b"
+    },
+    "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/使用说明.md": {
+      "size": 26019,
+      "sha256": "2e18b0439b028c8b41e0a61daa3fadedd7ea7f74af52b0c72076d992e7255d8b"
+    },
+    "/Applications/轻阅.app/Contents/Resources/使用说明.md": {
+      "size": 26019,
+      "sha256": "2e18b0439b028c8b41e0a61daa3fadedd7ea7f74af52b0c72076d992e7255d8b"
+    },
+    "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/zip-audit/extracted/轻阅-macOS-0.6.7/使用说明.md": {
+      "size": 26019,
+      "sha256": "2e18b0439b028c8b41e0a61daa3fadedd7ea7f74af52b0c72076d992e7255d8b"
+    },
+    "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/zip-audit/extracted/轻阅-macOS-0.6.7/轻阅.app/Contents/Resources/使用说明.md": {
+      "size": 26019,
+      "sha256": "2e18b0439b028c8b41e0a61daa3fadedd7ea7f74af52b0c72076d992e7255d8b"
+    },
+    "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/README.md": {
+      "size": 651,
+      "sha256": "2e1716254d33017622309452db732270192b4fe2179a6341c9f5fca9b648b2d6"
+    },
+    "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/交付产品/SHA256SUMS.txt": {
+      "size": 233,
+      "sha256": "03b22c15f906b37201e6347121ca7c3959f0e0c7038aa3e4f1b0fc3c055583cd"
+    }
+  },
+  "notes": [
+    "SHA-256 compares regular file contents; modes captured separately.",
+    "ZIP integrity checked with zipfile.testzip; macOS extraction uses ditto.",
+    "codesign is an integrity/ad-hoc signature check, not notarization or Developer ID trust."
+  ]
+}

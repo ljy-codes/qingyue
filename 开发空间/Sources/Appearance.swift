@@ -460,8 +460,22 @@ final class EditorTextView: NSTextView {
     var tableSoftBreakHandler: ((NSRange) -> TextEditResult?)?
     var tableMenu: ((Int) -> NSMenu?)?
     var selectionFormatMenu: (() -> NSMenu?)?
+    var markdownStyleMenu: (() -> [NSMenuItem])?
+    var webSearchMenu: (() -> [NSMenuItem])?
     var pasteTable: (() -> Bool)?
     var openTableGrid: (() -> Void)?
+    var showsInsertionCursor = true {
+        didSet {
+            if oldValue != showsInsertionCursor { needsDisplay = true }
+        }
+    }
+    override var shouldDrawInsertionPoint: Bool {
+        showsInsertionCursor && super.shouldDrawInsertionPoint
+    }
+    override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
+        guard showsInsertionCursor else { return }
+        super.drawInsertionPoint(in: rect, color: color, turnedOn: flag)
+    }
     var highlightsCurrentLine = true { didSet { if oldValue != highlightsCurrentLine { needsDisplay = true } } }
     var currentLineColor: NSColor = NSColor.white.withAlphaComponent(0.04) { didSet { needsDisplay = true } }
     var currentLineBarColor: NSColor = NSColor.controlAccentColor.withAlphaComponent(0.45) { didSet { needsDisplay = true } }
@@ -828,11 +842,93 @@ final class EditorTextView: NSTextView {
         }
     }
 
+    private static func isUnsupportedRichTextMenuItem(_ item: NSMenuItem) -> Bool {
+        let blockedSelectors: Set<Selector> = [
+            NSSelectorFromString("_searchWithGoogleFromMenu:"),
+            #selector(NSFontManager.orderFrontFontPanel(_:)),
+            #selector(NSApplication.orderFrontColorPanel(_:)),
+            #selector(NSFontManager.addFontTrait(_:)),
+            #selector(NSFontManager.modifyFont(_:)),
+            #selector(NSText.underline(_:)),
+            #selector(NSText.showGuessPanel(_:)),
+            NSSelectorFromString("toggleBoldface:"),
+            NSSelectorFromString("toggleItalics:"),
+            NSSelectorFromString("orderFrontStylesPanel:"),
+            NSSelectorFromString("copyFont:"),
+            NSSelectorFromString("pasteFont:")
+        ]
+        if let action = item.action, blockedSelectors.contains(action) {
+            return true
+        }
+        if let submenu = item.submenu {
+            let fontPanelSelectors: Set<Selector> = [
+                #selector(NSFontManager.orderFrontFontPanel(_:)),
+                #selector(NSApplication.orderFrontColorPanel(_:)),
+                #selector(NSFontManager.addFontTrait(_:)),
+                NSSelectorFromString("orderFrontStylesPanel:"),
+                NSSelectorFromString("copyFont:")
+            ]
+            let hasFontPanelItem = submenu.items.contains { sub in
+                guard let action = sub.action else { return false }
+                return fontPanelSelectors.contains(action)
+            }
+            if hasFontPanelItem { return true }
+        }
+        return false
+    }
+
+    static func stripSystemWebSearchItems(from menu: NSMenu) {
+        stripUnsupportedSystemMenuItems(from: menu)
+    }
+
+    static func stripUnsupportedSystemMenuItems(from menu: NSMenu) {
+        for item in menu.items.reversed() {
+            if isUnsupportedRichTextMenuItem(item) {
+                menu.removeItem(item)
+            }
+        }
+        // Clean up leading, trailing, or consecutive separators left behind after removal.
+        while let first = menu.items.first, first.isSeparatorItem {
+            menu.removeItem(first)
+        }
+        while let last = menu.items.last, last.isSeparatorItem {
+            menu.removeItem(last)
+        }
+        var index = menu.items.count - 1
+        while index > 0 {
+            if menu.items[index].isSeparatorItem && menu.items[index - 1].isSeparatorItem {
+                menu.removeItem(at: index)
+            }
+            index -= 1
+        }
+    }
+
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = super.menu(for: event)
+        if let menu { Self.stripUnsupportedSystemMenuItems(from: menu) }
         let point = convert(event.locationInWindow, from: nil)
         let offset = characterIndexForInsertion(at: point)
         var result = menu
+        if let searchItems = webSearchMenu?(), !searchItems.isEmpty {
+            let target = result ?? NSMenu()
+            var insertAt = 0
+            for item in searchItems {
+                target.insertItem(item, at: insertAt)
+                insertAt += 1
+            }
+            target.insertItem(.separator(), at: insertAt)
+            result = target
+        }
+        if let styleItems = markdownStyleMenu?(), !styleItems.isEmpty {
+            let target = result ?? NSMenu()
+            var insertAt = 0
+            for item in styleItems {
+                target.insertItem(item, at: insertAt)
+                insertAt += 1
+            }
+            target.insertItem(.separator(), at: insertAt)
+            result = target
+        }
         if let txtMenu = selectionFormatMenu?() {
             let target = result ?? NSMenu()
             target.insertItem(withTitle: "整理所选 TXT", action: nil, keyEquivalent: "", at: 0).submenu = txtMenu
@@ -840,7 +936,13 @@ final class EditorTextView: NSTextView {
             result = target
         }
         guard let submenu = tableMenu?(offset) else { return result }
-        setSelectedRange(NSRange(location: offset, length: 0))
+        let currentSelection = selectedRange()
+        let clickedInsideSelection = currentSelection.length > 0
+            && offset >= currentSelection.location
+            && offset <= NSMaxRange(currentSelection)
+        if !clickedInsideSelection {
+            setSelectedRange(NSRange(location: offset, length: 0))
+        }
         let target = result ?? NSMenu()
         target.insertItem(withTitle: "表格", action: nil, keyEquivalent: "", at: 0).submenu = submenu
         return target

@@ -1,0 +1,10 @@
+{
+  "attachments" : 1,
+  "case" : "unknown-language",
+  "diagramPreview" : "before\n￼\nafter\n",
+  "notices" : [
+
+  ],
+  "plainPreview" : "before\nflowchart LR\nA --> B\nafter\n",
+  "source" : "before\n\n```mermaid-example\nflowchart LR\nA --> B\n```\n\nafter\n"
+}

@@ -699,4 +699,79 @@ extension ReaderWindow {
         guard let location = item.representedObject as? Int else { return }
         pushNavigation(); scrollToSource(location); window?.makeFirstResponder(displayedTextView); updateStatus()
     }
+
+    func selectedTextForWebSearch(in view: NSTextView? = nil) -> String? {
+        let target = view ?? displayedTextView
+        let sel = target.selectedRange()
+        let ns = target.string as NSString
+        guard sel.length > 0, sel.location >= 0, NSMaxRange(sel) <= ns.length else { return nil }
+        let raw = ns.substring(with: sel)
+        return raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : raw
+    }
+
+    func webSearchMenuItems(for view: NSTextView? = nil) -> [NSMenuItem] {
+        guard let rawQuery = selectedTextForWebSearch(in: view) else { return [] }
+        let config = webSearchConfig
+        let primary = config.defaultEngine
+        let primaryItem = NSMenuItem(
+            title: "使用“\(primary.name)”搜索",
+            action: #selector(performWebSearch(_:)),
+            keyEquivalent: ""
+        )
+        primaryItem.target = self
+        primaryItem.representedObject = WebSearchMenuPayload(engineID: primary.id, rawQuery: rawQuery)
+
+        let moreItem = NSMenuItem(title: "使用其他搜索", action: nil, keyEquivalent: "")
+        let submenu = NSMenu(title: "使用其他搜索")
+        for engine in config.enabledEngines {
+            let title = engine.id == primary.id ? "\(engine.name)（默认）" : engine.name
+            let entry = NSMenuItem(title: title, action: #selector(performWebSearch(_:)), keyEquivalent: "")
+            entry.target = self
+            entry.representedObject = WebSearchMenuPayload(engineID: engine.id, rawQuery: rawQuery)
+            submenu.addItem(entry)
+        }
+        submenu.addItem(.separator())
+        let manage = NSMenuItem(title: "管理搜索引擎…", action: #selector(openWebSearchPreferences(_:)), keyEquivalent: "")
+        manage.target = self
+        submenu.addItem(manage)
+        moreItem.submenu = submenu
+        return [primaryItem, moreItem]
+    }
+
+    @objc func performWebSearch(_ sender: NSMenuItem) {
+        let payload = sender.representedObject as? WebSearchMenuPayload
+        guard let query = payload?.rawQuery ?? selectedTextForWebSearch() else {
+            updateStatus("请先选中要搜索的文本")
+            return
+        }
+        let config = webSearchConfig
+        let engineID = payload?.engineID ?? (sender.representedObject as? String) ?? config.defaultEngine.id
+        let engine = config.enabledEngines.first(where: { $0.id == engineID }) ?? config.defaultEngine
+        guard let built = engine.buildSearchURL(for: query) else {
+            updateStatus("搜索链接配置无效，请在设置中检查“\(engine.name)”")
+            return
+        }
+        if let clipboardText = built.copiedQueryForClipboard {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(clipboardText, forType: .string)
+            NSWorkspace.shared.open(built.url)
+            updateStatus("已复制选区并打开 \(engine.name)")
+        } else {
+            NSWorkspace.shared.open(built.url)
+            updateStatus("正在使用 \(engine.name) 搜索")
+        }
+    }
+
+    @objc func openWebSearchPreferences(_ sender: Any?) {
+        showPreferences(section: 3)
+    }
+}
+
+final class WebSearchMenuPayload: NSObject {
+    let engineID: String
+    let rawQuery: String
+    init(engineID: String, rawQuery: String) {
+        self.engineID = engineID
+        self.rawQuery = rawQuery
+    }
 }

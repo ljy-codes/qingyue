@@ -61,7 +61,8 @@ struct ReadingDocument {
 
     static func build(text: String, kind: TextKind, palette: EditorPalette, fontSize: CGFloat,
                       readingFontName: String, lineSpacing: CGFloat, paragraphSpacing: CGFloat = 13,
-                      plainFont: NSFont? = nil, plainLineHeightMultiple: CGFloat = 0) -> ReadingDocument {
+                      plainFont: NSFont? = nil, plainLineHeightMultiple: CGFloat = 0,
+                      autoHeadingStyling: Bool = true) -> ReadingDocument {
         let source = text as NSString
         let size = fontSize.isFinite ? min(48, max(10, fontSize)) : 16
         let spacing = lineSpacing.isFinite ? min(40, max(0, lineSpacing)) : 6
@@ -125,8 +126,8 @@ struct ReadingDocument {
         // TXT remains literal. Markdown tables are parsed only in the Markdown
         // branch above; pipe text in a TXT document must keep its source layout.
         let rendered = NSTextStorage(string: text, attributes: [.font: font, .foregroundColor: palette.foreground, .paragraphStyle: paragraph])
-        if rich && structured { TextFeatures.highlight(rendered, kind: kind, palette: palette, font: font) }
-        if rich && plain { TextFeatures.highlight(rendered, kind: kind, palette: palette, font: font) }
+        if rich && structured { TextFeatures.highlight(rendered, kind: kind, palette: palette, font: font, autoHeadingStyling: autoHeadingStyling) }
+        if rich && plain { TextFeatures.highlight(rendered, kind: kind, palette: palette, font: font, autoHeadingStyling: autoHeadingStyling) }
         let all = NSRange(location: 0, length: source.length)
         var mapped: [ReadingSegment] = []
         rendered.enumerateAttribute(Self.sourceRangeAttribute, in: NSRange(location: 0, length: rendered.length)) { value, display, _ in

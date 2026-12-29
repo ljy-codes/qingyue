@@ -1,0 +1,10 @@
+Isolated support directory: /Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/build/strict-probes/safety/isolated-869C8B77-C642-42BF-AF78-89475EB5A7EE
+SELECTION display="甲\n乙丙丁戊\n", selected={2, 4}, visibleSelected=乙丙丁戊, expectedWords=4
+SELECTION rawSliceAtDisplayRange="](ht", panel=全文 14 字  ·  选区 1 字  ·  预计阅读 1 分钟
+DAILY initialLength=300001, initialLastTracked=0, todayBefore=0
+DAILY afterDeleteLength=300000, todayAfter=300000, delta=300000, expectedDelta=0
+RACE queuedLength=28712, reading=true, generation=2, skeleton=true
+RACE afterEdit reading=false, generation=2, sourceHasModified=true, cacheEmpty=true
+RACE lateCompletion cacheHasOriginal=true, cacheHasModified=false, reading=false
+RACE reopenReading previewHasOriginal=true, previewHasModified=false, sourceHasModified=true
+StrictSafetyProbe complete

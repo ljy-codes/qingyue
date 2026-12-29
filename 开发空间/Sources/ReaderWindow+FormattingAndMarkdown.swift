@@ -478,4 +478,75 @@ extension ReaderWindow {
             updateStatus("图片粘贴失败 · \(error.localizedDescription)"); return true
         }
     }
+
+    @objc func toggleMarkdownBold(_ sender: Any?) {
+        guard !reading, !isActiveReadOnly, !restoringWorkspace, !shuttingDown, modalDepth == 0 else { return }
+        guard active?.kind == .markdown else {
+            updateStatus("选中加粗仅用于 Markdown 文档，以免改写纯文本内容")
+            return
+        }
+        guard !editor.hasMarkedText() else { updateStatus("请先完成当前输入，再执行加粗"); return }
+        let selected = editor.selectedRange()
+        guard selected.length > 0 else { updateStatus("请先选中需要加粗的文本"); return }
+        guard let edit = MarkdownInlineStyling.toggleBold(in: editor.string, selection: selected) else {
+            updateStatus("请先选中包含可见文字的范围")
+            return
+        }
+        if editor.applyExternalEdit(edit) {
+            active?.undo.setActionName("切换加粗")
+            scheduleSplitRender()
+            scheduleHighlight(immediate: true)
+            updateStatus("已更新选中文字加粗状态 · ⌘Z 撤销")
+        }
+    }
+
+    @objc func chooseMarkdownTextColor(_ sender: Any?) {
+        guard !reading, !isActiveReadOnly, !restoringWorkspace, !shuttingDown, modalDepth == 0, let tab = active else { return }
+        guard tab.kind == .markdown else {
+            updateStatus("字体颜色修改仅用于 Markdown 文档，以免改写纯文本内容")
+            return
+        }
+        guard !editor.hasMarkedText() else { updateStatus("请先完成当前输入，再修改颜色"); return }
+        let selected = editor.selectedRange()
+        let ns = editor.string as NSString
+        guard selected.length > 0, selected.location >= 0, NSMaxRange(selected) <= ns.length else {
+            updateStatus("请先选中需要修改字体颜色的文本")
+            return
+        }
+        let snippet = ns.substring(with: selected)
+        guard !snippet.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            updateStatus("请先选中包含可见文字的范围")
+            return
+        }
+        let panel = MarkdownColorPickerPanel(sampleText: snippet, initialHex: lastMarkdownTextColorHex, theme: theme)
+        guard runDocumentModal({ panel.run(relativeTo: window) }) else { return }
+        guard !reading, !isActiveReadOnly, active === tab else { return }
+        applyMarkdownTextColor(panel.selectedHex, in: selected)
+    }
+
+    func applyMarkdownTextColor(_ hex: String?, in selection: NSRange? = nil) {
+        guard !reading, !isActiveReadOnly, active?.kind == .markdown else { return }
+        let targetRange = selection ?? editor.selectedRange()
+        guard let edit = MarkdownInlineStyling.applyColor(hex, in: editor.string, selection: targetRange) else {
+            updateStatus(hex == nil ? "所选文本未设置字体颜色" : "无法修改当前选区颜色")
+            return
+        }
+        if let hex { lastMarkdownTextColorHex = hex }
+        if editor.applyExternalEdit(edit) {
+            active?.undo.setActionName(hex == nil ? "恢复默认字体颜色" : "修改字体颜色")
+            scheduleSplitRender()
+            scheduleHighlight(immediate: true)
+            updateStatus(hex == nil ? "已恢复默认字体颜色 · ⌘Z 撤销" : "已修改选中文字颜色 · ⌘Z 撤销")
+        }
+    }
+
+    func markdownSelectionStyleMenu() -> [NSMenuItem] {
+        guard !reading, !isActiveReadOnly, !restoringWorkspace, !shuttingDown,
+              active?.kind == .markdown, editor.selectedRange().length > 0 else { return [] }
+        let boldItem = NSMenuItem(title: "加粗选中文字", action: #selector(toggleMarkdownBold(_:)), keyEquivalent: "")
+        boldItem.target = self
+        let colorItem = NSMenuItem(title: "修改字体颜色…", action: #selector(chooseMarkdownTextColor(_:)), keyEquivalent: "")
+        colorItem.target = self
+        return [boldItem, colorItem]
+    }
 }

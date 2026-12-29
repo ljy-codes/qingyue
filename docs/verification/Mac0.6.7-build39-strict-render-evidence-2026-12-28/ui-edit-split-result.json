@@ -1,0 +1,13 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"window\":\"strict.md — 轻阅旗舰版\",\"buttons\":[null,null,null,null,null,null,null,null,null,\"打开\",\"保存\",\"返回预览\",null,\"+\",null,\"清除最近记录\",\"查找\",\"Aa\",\"格式化文档\",\"分屏编辑\",null,null,null],\"documentViews\":[\"分屏编辑\",\"JSON 结构\"]}"
+    },
+    {
+      "type": "text",
+      "text": "MacOS Automator MCP v0.4.7, started at 2026-12-28T15:01:50.597Z"
+    }
+  ],
+  "isError": false
+}

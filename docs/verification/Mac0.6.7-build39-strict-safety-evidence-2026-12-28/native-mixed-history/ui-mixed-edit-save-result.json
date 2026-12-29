@@ -1,0 +1,13 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"windows\":[\"\",\"mixed-newlines.txt — 轻阅旗舰版\"],\"dialogs\":[{\"name\":\"\",\"buttons\":[\"统一为 LF\",\"统一为 CRLF\",\"取消\"],\"sheets\":0,\"text\":[\"文件包含混合换行\",\"继续保存需要统一换行符。请选择目标格式，或取消以保留当前编辑内容。\"]},{\"name\":\"mixed-newlines.txt — 轻阅旗舰版\",\"buttons\":[null,null,null,null,null,null,null,null,null,\"打开\",\"保存\",\"返回预览\",null,\"+\",null,\"清除最近记录\",\"查找\",\"Aa\",\"整理 TXT\",null,null,null],\"sheets\":0,\"text\":[\"mixed-newlines.txt\",\"编辑原文\",\"留一点空间给阅读。\\n⌘O 打开 · ⌘R 阅读\",\"⌘⌥F\",\"已保存 · mixed-newlines.txt\",\"行 4，列 23 · 11 字 · 今日 0/2000\",\"mixed-newlines.txt — 轻阅旗舰版\"]}]}"
+    },
+    {
+      "type": "text",
+      "text": "MacOS Automator MCP v0.4.7, started at 2026-12-28T15:06:03.541Z"
+    }
+  ],
+  "isError": false
+}

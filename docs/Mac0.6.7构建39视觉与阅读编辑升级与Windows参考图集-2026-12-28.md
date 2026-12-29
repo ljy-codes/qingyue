@@ -133,5 +133,5 @@
 
 ## 三、自动化验证基线
 
-- **回归测试**：全量 **53/53 套**测试通过（含新增 `Build39VisualAndReadingTests` 56 项专项验证）。
+- **回归测试**：默认回归入口全量 **52/52 套**测试通过（含新增 `Build39VisualAndReadingTests` 56 项专项验证），另独立 opt-in `ModalSafetyTests` 1 套通过，合计 53 套。
 - **构建产物**：`轻阅 0.6.7（Mac 构建 39）`（`universal`: `x86_64` + `arm64`），签名校验与 `SHA256SUMS.txt` 一致性核验全部通过。

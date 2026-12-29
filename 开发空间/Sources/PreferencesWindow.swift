@@ -18,6 +18,9 @@ struct ReaderPreferencesState: Equatable {
     var highlightCurrentLine: Bool = true
     var focusDimInactiveParagraphs: Bool = true
     var typewriterScrolling: Bool = false
+    var autoHeadingStyling: Bool = true
+    var showInsertionCursor: Bool = true
+    var webSearchConfig: WebSearchConfig = .defaults
 
     static func defaults(dark: Bool) -> ReaderPreferencesState {
         ReaderPreferencesState(themeID: .classic, dark: dark, followSystem: true,
@@ -26,7 +29,8 @@ struct ReaderPreferencesState: Equatable {
                                readingParagraphSpacing: 13, readingWidth: 680, iconTheme: .sky,
                                readingRhythm: .still, txtFontName: "PingFang SC", writingWidth: 720,
                                highlightCurrentLine: true, focusDimInactiveParagraphs: true,
-                               typewriterScrolling: false)
+                               typewriterScrolling: false, autoHeadingStyling: true,
+                               showInsertionCursor: true, webSearchConfig: .defaults)
     }
 }
 
@@ -295,6 +299,14 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
     private let readingGroup = NSStackView()
     private let themeGroup = NSStackView()
     private let iconGroup = NSStackView()
+    private let searchGroup = NSStackView()
+    private let searchEngineListStack = NSStackView()
+    private let defaultSearchPopup = NSPopUpButton()
+    private let customSearchNameField = NSTextField()
+    private let customSearchURLField = NSTextField()
+    private let customSearchFeedback = preferencesLabel("", size: 11)
+    private let addCustomSearchButton = NSButton(title: "添加搜索引擎", target: nil, action: nil)
+    private let resetSearchButton = NSButton(title: "恢复默认引擎", target: nil, action: nil)
     private let preview = ThemePreviewPanel()
     private let previewTitle = preferencesLabel("效果预览", size: 13)
     private let previewMode = NSSegmentedControl(labels: ["阅读", "JSON"], trackingMode: .selectOne, target: nil, action: nil)
@@ -311,6 +323,8 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
     private let lineNumbersCheck = NSButton(checkboxWithTitle: "显示行号", target: nil, action: nil)
     private let wrappingCheck = NSButton(checkboxWithTitle: "自动换行", target: nil, action: nil)
     private let currentLineCheck = NSButton(checkboxWithTitle: "当前行高亮提示", target: nil, action: nil)
+    private let autoHeadingCheck = NSButton(checkboxWithTitle: "TXT 自动标题化显示（放大与着色）", target: nil, action: nil)
+    private let insertionCursorCheck = NSButton(checkboxWithTitle: "显示输入光标（竖线）", target: nil, action: nil)
     private let focusDimCheck = NSButton(checkboxWithTitle: "专注时淡化非当前段落", target: nil, action: nil)
     private let typewriterCheck = NSButton(checkboxWithTitle: "打字机滚动（光标行居中）", target: nil, action: nil)
     private let followSystemCheck = NSButton(checkboxWithTitle: "跟随系统外观", target: nil, action: nil)
@@ -361,9 +375,9 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         appTitle.frame = NSRect(x: 16, y: 18, width: 96, height: 24)
         categoryPanel.addSubview(appTitle)
         themedLabels.append(appTitle)
-        let names = ["阅读排版", "主题外观", "应用图标"]
-        let details = ["字体与阅读节奏", "四套阅读主题", "四款原始图标"]
-        let keys = ["reading", "theme", "icon"]
+        let names = ["阅读排版", "主题外观", "应用图标", "网页搜索"]
+        let details = ["字体与阅读节奏", "四套阅读主题", "四款原始图标", "引擎与自定义 AI"]
+        let keys = ["reading", "theme", "icon", "search"]
         for index in names.indices {
             let button = NSButton(title: names[index], target: self, action: #selector(changeSection(_:)))
             button.tag = index; button.isBordered = false; button.alignment = .left
@@ -392,7 +406,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
             parameters.topAnchor.constraint(equalTo: parameterDocument.topAnchor, constant: 2),
             parameters.bottomAnchor.constraint(equalTo: parameterDocument.bottomAnchor, constant: -16)
         ])
-        for group in [readingGroup, themeGroup, iconGroup] {
+        for group in [readingGroup, themeGroup, iconGroup, searchGroup] {
             group.orientation = .vertical; group.alignment = .leading; group.spacing = 14
             parameters.addArrangedSubview(group)
             group.widthAnchor.constraint(equalTo: parameters.widthAnchor).isActive = true
@@ -420,18 +434,21 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         themedLabels.append(editingLabel); readingGroup.addArrangedSubview(editingLabel)
         addRow("TXT 字体", control: txtFontPopup, to: readingGroup)
         addRow("写作版心", control: writingWidthPopup, to: readingGroup)
-        for check in [lineNumbersCheck, wrappingCheck, currentLineCheck, focusDimCheck, typewriterCheck, followSystemCheck, darkCheck] {
+        for check in [lineNumbersCheck, wrappingCheck, currentLineCheck, autoHeadingCheck, insertionCursorCheck, focusDimCheck, typewriterCheck, followSystemCheck, darkCheck] {
             check.font = .systemFont(ofSize: 12); check.target = self; check.action = #selector(settingsChanged(_:))
         }
         lineNumbersCheck.setAccessibilityIdentifier("preferences-line-numbers")
         wrappingCheck.setAccessibilityIdentifier("preferences-wrapping")
         currentLineCheck.setAccessibilityIdentifier("preferences-current-line")
+        autoHeadingCheck.setAccessibilityIdentifier("preferences-auto-heading")
+        insertionCursorCheck.setAccessibilityIdentifier("preferences-insertion-cursor")
         focusDimCheck.setAccessibilityIdentifier("preferences-focus-dim")
         typewriterCheck.setAccessibilityIdentifier("preferences-typewriter")
         followSystemCheck.setAccessibilityIdentifier("preferences-follow-system")
         darkCheck.setAccessibilityIdentifier("preferences-dark")
         readingGroup.addArrangedSubview(lineNumbersCheck); readingGroup.addArrangedSubview(wrappingCheck)
-        readingGroup.addArrangedSubview(currentLineCheck); readingGroup.addArrangedSubview(focusDimCheck)
+        readingGroup.addArrangedSubview(currentLineCheck); readingGroup.addArrangedSubview(autoHeadingCheck)
+        readingGroup.addArrangedSubview(insertionCursorCheck); readingGroup.addArrangedSubview(focusDimCheck)
         readingGroup.addArrangedSubview(typewriterCheck)
         themeGroup.addArrangedSubview(followSystemCheck); themeGroup.addArrangedSubview(darkCheck)
         addRow("当前主题", control: themePopup, to: themeGroup)
@@ -458,10 +475,47 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
             iconGroup.addArrangedSubview(row)
         }
         addRow("应用图标", control: iconPopup, to: iconGroup)
+
+        // Search engines section
+        defaultSearchPopup.font = .systemFont(ofSize: 12)
+        defaultSearchPopup.target = self
+        defaultSearchPopup.action = #selector(defaultSearchEngineChanged(_:))
+        defaultSearchPopup.setAccessibilityLabel("默认搜索引擎")
+        defaultSearchPopup.setAccessibilityIdentifier("preferences-default-search")
+        addRow("默认引擎", control: defaultSearchPopup, to: searchGroup)
+        let searchHint = preferencesLabel("右键选中文本时直接调用默认引擎，也可从子菜单切换其他引擎或自定义 AI 搜索。", size: 11)
+        themedLabels.append(searchHint); searchGroup.addArrangedSubview(searchHint)
+        searchEngineListStack.orientation = .vertical
+        searchEngineListStack.alignment = .leading
+        searchEngineListStack.spacing = 6
+        searchGroup.addArrangedSubview(searchEngineListStack)
+        let customHeader = preferencesLabel("添加自定义搜索 / AI 入口", size: 12)
+        customHeader.font = .systemFont(ofSize: 12, weight: .semibold)
+        themedLabels.append(customHeader); searchGroup.addArrangedSubview(customHeader)
+        customSearchNameField.placeholderString = "名称，如 Perplexity / ChatGPT"
+        customSearchNameField.font = .systemFont(ofSize: 12)
+        customSearchNameField.setAccessibilityIdentifier("preferences-custom-search-name")
+        customSearchURLField.placeholderString = "URL 模板，含 {query}（不填则自动复制选区并打开）"
+        customSearchURLField.font = .systemFont(ofSize: 12)
+        customSearchURLField.setAccessibilityIdentifier("preferences-custom-search-url")
+        searchGroup.addArrangedSubview(customSearchNameField)
+        searchGroup.addArrangedSubview(customSearchURLField)
+        addCustomSearchButton.bezelStyle = .rounded; addCustomSearchButton.font = .systemFont(ofSize: 12)
+        addCustomSearchButton.target = self; addCustomSearchButton.action = #selector(addCustomSearchEngine)
+        addCustomSearchButton.setAccessibilityIdentifier("preferences-custom-search-add")
+        resetSearchButton.bezelStyle = .rounded; resetSearchButton.font = .systemFont(ofSize: 12)
+        resetSearchButton.target = self; resetSearchButton.action = #selector(resetSearchEngines)
+        resetSearchButton.setAccessibilityIdentifier("preferences-custom-search-reset")
+        let searchBtnRow = NSStackView(views: [addCustomSearchButton, resetSearchButton])
+        searchBtnRow.orientation = .horizontal; searchBtnRow.spacing = 8
+        searchGroup.addArrangedSubview(searchBtnRow)
+        customSearchFeedback.isHidden = true
+        searchGroup.addArrangedSubview(customSearchFeedback)
+
         // NSStackView accepts edge/center alignment, not the width attribute.
         // Explicit widths keep every section at the leading edge on resize,
         // make descriptions wrap, and give the theme/icon grids real columns.
-        for group in [readingGroup, themeGroup, iconGroup] {
+        for group in [readingGroup, themeGroup, iconGroup, searchGroup] {
             for view in group.arrangedSubviews {
                 view.widthAnchor.constraint(equalTo: group.widthAnchor).isActive = true
             }
@@ -550,17 +604,28 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
             button.layer?.backgroundColor = (index == selectedSection ? theme.selection : theme.panel).cgColor
             button.state = index == selectedSection ? .on : .off
         }
-        let titles = ["阅读排版", "主题外观", "应用图标"]
-        let descriptions = ["调整字体、版心和阅读节奏。更改先在预览中呈现。", "选择熟悉的配色，明暗外观使用同一套主题角色。", "从四款原始图标中选择，点击应用后更新。"]
+        let titles = ["阅读排版", "主题外观", "应用图标", "网页搜索"]
+        let descriptions = [
+            "调整字体、版心和阅读节奏。更改先在预览中呈现。",
+            "选择熟悉的配色，明暗外观使用同一套主题角色。",
+            "从四款原始图标中选择，点击应用后更新。",
+            "自定义默认搜索引擎，支持谷歌、维基百科、百度、夸克以及任意 AI 搜索链接。"
+        ]
         header.stringValue = titles[selectedSection]; subtitle.stringValue = descriptions[selectedSection]
-        readingGroup.isHidden = selectedSection != 0; themeGroup.isHidden = selectedSection != 1; iconGroup.isHidden = selectedSection != 2
+        readingGroup.isHidden = selectedSection != 0
+        themeGroup.isHidden = selectedSection != 1
+        iconGroup.isHidden = selectedSection != 2
+        searchGroup.isHidden = selectedSection != 3
         for card in themeCards { card.update(dark: effectiveDark, selected: card.themeID == state.themeID) }
         for button in iconButtons { button.theme = theme; button.selected = button.iconTheme == state.iconTheme }
         lineNumbersCheck.state = state.showLineNumbers ? .on : .off
         wrappingCheck.state = state.wrapping ? .on : .off
         currentLineCheck.state = state.highlightCurrentLine ? .on : .off
+        autoHeadingCheck.state = state.autoHeadingStyling ? .on : .off
+        insertionCursorCheck.state = state.showInsertionCursor ? .on : .off
         focusDimCheck.state = state.focusDimInactiveParagraphs ? .on : .off
         typewriterCheck.state = state.typewriterScrolling ? .on : .off
+        refreshSearchSectionUI(theme: theme)
         followSystemCheck.state = state.followSystem ? .on : .off
         darkCheck.state = effectiveDark ? .on : .off; darkCheck.isEnabled = !state.followSystem
         themePopup.selectItem(at: ReaderThemeID.allCases.firstIndex(of: state.themeID) ?? 0)
@@ -614,6 +679,8 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         if sender === lineNumbersCheck { state.showLineNumbers = lineNumbersCheck.state == .on }
         else if sender === wrappingCheck { state.wrapping = wrappingCheck.state == .on }
         else if sender === currentLineCheck { state.highlightCurrentLine = currentLineCheck.state == .on }
+        else if sender === autoHeadingCheck { state.autoHeadingStyling = autoHeadingCheck.state == .on }
+        else if sender === insertionCursorCheck { state.showInsertionCursor = insertionCursorCheck.state == .on }
         else if sender === focusDimCheck { state.focusDimInactiveParagraphs = focusDimCheck.state == .on }
         else if sender === typewriterCheck { state.typewriterScrolling = typewriterCheck.state == .on }
         else if sender === followSystemCheck { state.followSystem = followSystemCheck.state == .on }
@@ -631,11 +698,134 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         refreshUI()
     }
 
-    @objc private func changeSection(_ sender: NSButton) {
-        selectedSection = sender.tag
+    private func refreshSearchSectionUI(theme: ReaderTheme) {
+        let normalized = state.webSearchConfig.normalized()
+        state.webSearchConfig = normalized
+        defaultSearchPopup.removeAllItems()
+        let enabled = normalized.enabledEngines
+        for engine in enabled {
+            defaultSearchPopup.addItem(withTitle: engine.name)
+            defaultSearchPopup.lastItem?.representedObject = engine.id
+        }
+        if let idx = enabled.firstIndex(where: { $0.id == normalized.defaultEngine.id }) {
+            defaultSearchPopup.selectItem(at: idx)
+        }
+        searchEngineListStack.arrangedSubviews.forEach {
+            searchEngineListStack.removeArrangedSubview($0)
+            $0.removeFromSuperview()
+        }
+        for (index, engine) in normalized.engines.enumerated() {
+            let row = NSStackView()
+            row.orientation = .horizontal
+            row.alignment = .centerY
+            row.spacing = 6
+
+            let check = NSButton(checkboxWithTitle: engine.name, target: self, action: #selector(toggleSearchEngineEnabled(_:)))
+            check.font = .systemFont(ofSize: 12, weight: .medium)
+            check.state = engine.enabled ? .on : .off
+            check.tag = index
+            check.setContentHuggingPriority(.required, for: .horizontal)
+            row.addArrangedSubview(check)
+
+            let urlLabel = NSTextField(labelWithString: engine.urlTemplate)
+            urlLabel.font = .systemFont(ofSize: 10.5)
+            urlLabel.textColor = theme.muted
+            urlLabel.lineBreakMode = .byTruncatingMiddle
+            urlLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            row.addArrangedSubview(urlLabel)
+
+            if !engine.isBuiltIn {
+                let del = NSButton(title: "删除", target: self, action: #selector(deleteCustomSearchEngine(_:)))
+                del.bezelStyle = .rounded
+                del.controlSize = .small
+                del.font = .systemFont(ofSize: 11)
+                del.tag = index
+                row.addArrangedSubview(del)
+            }
+            searchEngineListStack.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: searchEngineListStack.widthAnchor).isActive = true
+        }
+    }
+
+    @objc private func defaultSearchEngineChanged(_ sender: NSPopUpButton) {
+        guard !applyingState, let id = sender.selectedItem?.representedObject as? String else { return }
+        state.webSearchConfig.defaultEngineID = id
+        refreshUI()
+    }
+
+    @objc private func toggleSearchEngineEnabled(_ sender: NSButton) {
+        guard !applyingState, state.webSearchConfig.engines.indices.contains(sender.tag) else { return }
+        let wantOn = sender.state == .on
+        if !wantOn && state.webSearchConfig.engines.filter(\.enabled).count <= 1 {
+            sender.state = .on
+            customSearchFeedback.stringValue = "至少保留一个启用的搜索引擎"
+            customSearchFeedback.textColor = .systemOrange
+            customSearchFeedback.isHidden = false
+            return
+        }
+        customSearchFeedback.isHidden = true
+        state.webSearchConfig.engines[sender.tag].enabled = wantOn
+        state.webSearchConfig = state.webSearchConfig.normalized()
+        refreshUI()
+    }
+
+    @objc private func deleteCustomSearchEngine(_ sender: NSButton) {
+        guard state.webSearchConfig.engines.indices.contains(sender.tag),
+              !state.webSearchConfig.engines[sender.tag].isBuiltIn else { return }
+        state.webSearchConfig.engines.remove(at: sender.tag)
+        state.webSearchConfig = state.webSearchConfig.normalized()
+        customSearchFeedback.isHidden = true
+        refreshUI()
+    }
+
+    @objc private func addCustomSearchEngine() {
+        let name = customSearchNameField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let template = customSearchURLField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else {
+            customSearchFeedback.stringValue = "请输入搜索引擎名称"
+            customSearchFeedback.textColor = .systemOrange
+            customSearchFeedback.isHidden = false
+            return
+        }
+        guard WebSearchEngine.isValidTemplate(template) else {
+            customSearchFeedback.stringValue = "请输入有效的 http:// 或 https:// 网址模板"
+            customSearchFeedback.textColor = .systemOrange
+            customSearchFeedback.isHidden = false
+            return
+        }
+        let custom = WebSearchEngine(
+            id: "custom-" + UUID().uuidString.prefix(8),
+            name: name,
+            urlTemplate: template,
+            enabled: true,
+            isBuiltIn: false
+        )
+        state.webSearchConfig.engines.append(custom)
+        state.webSearchConfig = state.webSearchConfig.normalized()
+        customSearchNameField.stringValue = ""
+        customSearchURLField.stringValue = ""
+        customSearchFeedback.stringValue = "已添加“\(name)”，点击“应用”后保存"
+        customSearchFeedback.textColor = .secondaryLabelColor
+        customSearchFeedback.isHidden = false
+        refreshUI()
+    }
+
+    @objc private func resetSearchEngines() {
+        state.webSearchConfig = .defaults
+        customSearchFeedback.isHidden = true
+        refreshUI()
+    }
+
+    func selectSection(_ index: Int) {
+        guard (0..<sectionButtons.count).contains(index) else { return }
+        selectedSection = index
         paneMode.selectedSegment = 0
         parameterScroll.contentView.scroll(to: .zero)
         refreshUI()
+    }
+
+    @objc private func changeSection(_ sender: NSButton) {
+        selectSection(sender.tag)
     }
     @objc private func changePreview() { refreshPreview(theme: ReaderTheme(id: state.themeID, dark: effectiveDark)) }
     @objc private func changePane() { root.needsLayout = true }

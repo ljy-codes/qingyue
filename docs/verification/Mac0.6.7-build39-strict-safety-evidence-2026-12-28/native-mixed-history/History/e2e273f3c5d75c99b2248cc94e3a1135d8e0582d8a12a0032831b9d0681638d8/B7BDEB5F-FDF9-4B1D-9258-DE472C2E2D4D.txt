@@ -1,0 +1,4 @@
+FIRST baseline
+SECOND baseline
+THIRD baseline
+STRICT a EDIT a MARKERNORMALCONTROL

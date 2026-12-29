@@ -1,0 +1,13 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"savedText\":\"FIRST baseline\\nSECOND baseline\\nTHIRD baseline\\n\",\"history\":{\"role\":\"AXWindow\",\"name\":\"本地历史版本 · mixed-newlines.txt\",\"value\":null,\"description\":\"对话框\",\"children\":[{\"role\":\"AXStaticText\",\"name\":\"mixed-newlines.txt\",\"value\":\"mixed-newlines.txt\",\"description\":\"文本\",\"children\":[]},{\"role\":\"AXRadioGroup\",\"name\":null,\"description\":\"单选按钮组\",\"children\":[{\"role\":\"AXRadioButton\",\"name\":null,\"value\":1,\"description\":\"与当前内容对比\",\"children\":[]},{\"role\":\"AXRadioButton\",\"name\":null,\"value\":0,\"description\":\"快照全文\",\"children\":[]}]},{\"role\":\"AXScrollArea\",\"name\":null,\"value\":null,\"description\":\"滚动区\",\"children\":[{\"role\":\"AXButton\",\"name\":\"12-28 23:11:06 · 手动保存\\n6 字 · ±0行\",\"value\":null,\"description\":\"12-28 23:11:06 · 手动保存\\n6 字 · ±0行\",\"children\":[]},{\"role\":\"AXButton\",\"name\":\"12-28 23:10:10 · 手动保存\\n11 字 · +4行\",\"value\":null,\"description\":\"12-28 23:10:10 · 手动保存\\n11 字 · +4行\",\"children\":[]}]},{\"role\":\"AXScrollArea\",\"name\":null,\"value\":null,\"description\":\"滚动区\",\"children\":[{\"role\":\"AXTextArea\",\"name\":null,\"value\":\"  FIRST baseline\\n  SECOND baseline\\n  THIRD baseline\\n  \\n\",\"description\":\"文本输入区\",\"children\":[]}]},{\"role\":\"AXStaticText\",\"name\":\"与当前编辑对比（- 为快照旧行，+ 为当前新增）：-0 行 / +0 行\",\"value\":\"与当前编辑对比（- 为快照旧行，+ 为当前新增）：-0 行 / +0 行\",\"description\":\"文本\",\"children\":[]},{\"role\":\"AXButton\",\"name\":\"删除此快照\",\"value\":null,\"description\":\"删除此快照\",\"children\":[]},{\"role\":\"AXButton\",\"name\":\"另存为副本…\",\"value\":null,\"description\":\"另存为副本…\",\"children\":[]},{\"role\":\"AXButton\",\"name\":\"恢复此版本\",\"value\":null,\"description\":\"恢复此版本\",\"children\":[]},{\"role\":\"AXButton\",\"name\":null,\"value\":null,\"description\":\"关闭按钮\",\"children\":[]},{\"role\":\"AXButton\",\"name\":null,\"value\":null,\"description\":\"缩放按钮\",\"children\":[]},{\"role\":\"AXButton\",\"name\":null,\"value\":null,\"description\":\"最小化按钮\",\"children\":[]},{\"role\":\"AXStaticText\",\"name\":\"本地历史版本 · mixed-newlines.txt\",\"value\":\"本地历史版本 · mixed-newlines.txt\",\"description\":\"文本\",\"children\":[]}]}}"
+    },
+    {
+      "type": "text",
+      "text": "MacOS Automator MCP v0.4.7, started at 2026-12-28T15:11:06.086Z"
+    }
+  ],
+  "isError": false
+}

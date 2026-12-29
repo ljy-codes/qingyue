@@ -1,0 +1,2 @@
+const se=Application('System Events'),p=se.applicationProcesses.whose({unixId:8485})[0],w=p.windows[0];p.frontmost=true;w.buttons.byName('分屏编辑').click();delay(0.4);
+function t(el,d){let r=el.properties();let o={role:r.role,name:r.name,description:r.description,value:typeof r.value==='string'?r.value.slice(0,120):r.value,position:r.position,size:r.size};if(d){o.children=[];for(let i=0;i<el.uiElements.length;i++)o.children.push(t(el.uiElements[i],d-1));}return o;}JSON.stringify(t(w.splitterGroups[0],4));

@@ -1,0 +1,13 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"window\":\"mixed-newlines.txt — 轻阅旗舰版\",\"status\":[\"mixed-newlines.txt\",\"编辑原文\",\"留一点空间给阅读。\\n⌘O 打开 · ⌘R 阅读\",\"⌘⌥F\",\"已保存\",\"行 4，列 23 · 11 字 · 今日 0/2000\",\"mixed-newlines.txt — 轻阅旗舰版\"],\"text\":\"FIRST baseline\\nSECOND baseline\\nTHIRD baseline\\nSTRICT a EDIT a MARKER\",\"windowsAfterHistory\":[\"本地历史版本 · mixed-newlines.txt\",\"mixed-newlines.txt — 轻阅旗舰版\"]}"
+    },
+    {
+      "type": "text",
+      "text": "MacOS Automator MCP v0.4.7, started at 2026-12-28T15:06:49.715Z"
+    }
+  ],
+  "isError": false
+}

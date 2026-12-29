@@ -1,0 +1,71 @@
+{
+  "original_directory": "开发空间/build/strict-probes/render-audit",
+  "files": [
+    {
+      "file": "MermaidRendererExtract.swift",
+      "size": 6257,
+      "sha256": "06da440ef93305c92d6d6313aa95237234bcc55b83070aca390996634e7f8b60",
+      "original_copy_equal": true
+    },
+    {
+      "file": "PrintableBuilderExtract.swift",
+      "size": 3836,
+      "sha256": "5c3009aad59c5074c0fd9c405b9fb896a76f3662e5e7b97085fa66dd3fb71151",
+      "original_copy_equal": true
+    },
+    {
+      "file": "ReadingTextViewExtract.swift",
+      "size": 14742,
+      "sha256": "5bc1c616da322499ba9cd1614bc0b691010ff3adcd5ebc8e7d4321bf28dfaf09",
+      "original_copy_equal": true
+    },
+    {
+      "file": "SupplementalProbe.swift",
+      "size": 3618,
+      "sha256": "5ac6b063b7083ce4a1aee21e7cbea1ed5ac662e1e086c824f8731d0773c9c92e",
+      "original_copy_equal": true
+    },
+    {
+      "file": "RenderAuditProbe.swift",
+      "size": 1919,
+      "sha256": "3c35e1a8f957cd89bfea571979a828c8b88563761783774eba0c742c8e4d7b2b",
+      "original_copy_equal": true
+    },
+    {
+      "file": "run.sh",
+      "size": 895,
+      "sha256": "7647bd13a2692bbb1c5654634a3c2526b93d7424eeac8f25397310bae2eb4699",
+      "original_copy_equal": true
+    },
+    {
+      "file": "manifest.json",
+      "size": 1119,
+      "sha256": "9b8695bd1ef6ecbce23d22d7b16a0e9ebcc227ca6cbd85e42770c47f52246a98",
+      "original_copy_equal": true
+    },
+    {
+      "file": "normal.json",
+      "size": 248,
+      "sha256": "88b5e185b25b6ea7ba31955aaf45747280109788726f24763d05e576eb92d0a6",
+      "original_copy_equal": true
+    },
+    {
+      "file": "nested-literal.json",
+      "size": 293,
+      "sha256": "5fc6dfe91747e81de3dee2f0927a0c6b6fdf2aa1532c739982a2f2513570d310",
+      "original_copy_equal": true
+    },
+    {
+      "file": "longer-close.json",
+      "size": 273,
+      "sha256": "8f12e33b8021ad161c51a33522904632f926d578f262116403fc4f2b41c37fc8",
+      "original_copy_equal": true
+    },
+    {
+      "file": "unknown-language.json",
+      "size": 266,
+      "sha256": "72c2442559cb4150bab1ce309fbb372b2407cd31d3dcfb8c77d5fdf25eabf8fd",
+      "original_copy_equal": true
+    }
+  ]
+}

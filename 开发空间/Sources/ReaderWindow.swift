@@ -29,7 +29,8 @@ final class ReaderTab {
     var hasWorkspacePosition = false
     var rendered: ReadingDocument?
     var kind: TextKind
-    var lastTrackedWordCount: Int = 0
+    var contentRevision: Int = 0
+    var lastTrackedWordCount: Int?
     private var statsCacheLength = -1
     private var statsCacheHead: UInt16 = 0
     private var statsCacheTail: UInt16 = 0
@@ -40,7 +41,7 @@ final class ReaderTab {
         openedText = file.text; savedText = file.text
         kind = TextKind.detect(url: file.url, text: file.text)
         isReading = kind == .markdown || kind == .csv || file.isReadOnlyTail
-        lastTrackedWordCount = file.text.utf16.count <= 300_000 ? WritingStatsCalculator.wordCount(of: file.text) : 0
+        lastTrackedWordCount = file.text.utf16.count <= 300_000 ? WritingStatsCalculator.wordCount(of: file.text) : nil
         if file.isReadOnlyTail { recoverDraft = false }
         undo.levelsOfUndo = 100
     }
@@ -240,6 +241,10 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     var highlightCurrentLine: Bool
     var focusDimInactiveParagraphs: Bool
     var typewriterScrolling: Bool
+    var autoHeadingStyling: Bool
+    var showInsertionCursor: Bool
+    var webSearchConfig: WebSearchConfig
+    var lastMarkdownTextColorHex: String?
     var paintedFocusDimRanges: [NSRange] = []
     var largeVisibleHighlightTask: DispatchWorkItem?
     let renderQueue = DispatchQueue(label: "qingyue.reading-render", qos: .userInitiated)
@@ -349,6 +354,9 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         highlightCurrentLine = preferenceDefaults.object(forKey: "highlightCurrentLine") as? Bool ?? true
         focusDimInactiveParagraphs = preferenceDefaults.object(forKey: "focusDimInactiveParagraphs") as? Bool ?? true
         typewriterScrolling = preferenceDefaults.object(forKey: "typewriterScrolling") as? Bool ?? false
+        autoHeadingStyling = preferenceDefaults.object(forKey: "autoHeadingStyling") as? Bool ?? true
+        showInsertionCursor = preferenceDefaults.object(forKey: "showInsertionCursor") as? Bool ?? true
+        webSearchConfig = WebSearchSettings.load(from: preferenceDefaults)
         recoveryEnabled = preferenceDefaults.object(forKey: "recoveryEnabled") as? Bool ?? true
         restoreSessionEnabled = preferenceDefaults.object(forKey: "restoreSession") as? Bool ?? true
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 762), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
@@ -563,6 +571,11 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         markdownEditOptions.font = .systemFont(ofSize: 12); markdownEditOptions.setAccessibilityLabel("Markdown 编辑")
         let markdownMenu = NSMenu()
         markdownMenu.addItem(NSMenuItem(title: "Markdown 编辑 ▾", action: nil, keyEquivalent: ""))
+        for (title, action) in [("加粗选中文字", #selector(toggleMarkdownBold(_:))), ("修改字体颜色…", #selector(chooseMarkdownTextColor(_:)))] {
+            let item = markdownMenu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            item.target = self
+        }
+        markdownMenu.addItem(.separator())
         for (tag, title) in ["插入表格…", "插入多级标题", "插入分隔线", "插入日期时间"].enumerated() {
             let item = markdownMenu.addItem(withTitle: title, action: #selector(insertBlock(_:)), keyEquivalent: "")
             item.tag = tag; item.target = self
@@ -616,6 +629,12 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             return menu
         }
         editor.selectionFormatMenu = { [weak self] in self?.plainSelectionContextMenu() }
+        editor.markdownStyleMenu = { [weak self] in self?.markdownSelectionStyleMenu() ?? [] }
+        editor.webSearchMenu = { [weak self] in
+            guard let self else { return [] }
+            return self.webSearchMenuItems(for: self.editor)
+        }
+        editor.showsInsertionCursor = showInsertionCursor
         editor.tableEditHandler = { [weak self] selection, backward in
             guard let self, self.canEditTable else { return nil }
             return MarkdownTableEditing.edit(text: self.editor.string, selection: selection, action: .tab(backward: backward))
@@ -850,6 +869,8 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         if action == #selector(toggleWrap(_:)) { item.state = wrapping ? .on : .off }
         if action == #selector(toggleLineNumbers(_:)) { item.state = showLineNumbers ? .on : .off }
         if action == #selector(toggleInvisibles(_:)) { item.state = showInvisibles ? .on : .off }
+        if action == #selector(toggleInsertionCursor(_:)) { item.state = showInsertionCursor ? .on : .off }
+        if action == #selector(toggleAutoHeadingStyling(_:)) { item.state = autoHeadingStyling ? .on : .off }
         if action == #selector(toggleCurrentLineHighlight(_:)) { item.state = highlightCurrentLine ? .on : .off }
         if action == #selector(toggleFocusDimParagraphs(_:)) { item.state = focusDimInactiveParagraphs ? .on : .off }
         if action == #selector(toggleTypewriterScrolling(_:)) { item.state = typewriterScrolling ? .on : .off }
@@ -861,8 +882,9 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         let documentIndependent: Set<Selector> = [
             #selector(newDocument(_:)), #selector(openDocument(_:)), #selector(openOversizedTailDocument(_:)),
             #selector(openWorkspace(_:)), #selector(globalSearch(_:)), #selector(quickOpen(_:)),
-            #selector(showReadingList(_:)), #selector(showPreferences(_:)), #selector(toggleTheme(_:)),
-            #selector(checkForUpdates(_:))
+            #selector(showReadingList(_:)), #selector(showPreferences(_:)), #selector(openWebSearchPreferences(_:)),
+            #selector(toggleTheme(_:)), #selector(checkForUpdates(_:)),
+            #selector(toggleInsertionCursor(_:)), #selector(toggleAutoHeadingStyling(_:))
         ]
         if documentIndependent.contains(action) { return true }
         if action == #selector(duplicateReadOnlyAsEditableCopy(_:)) { return isActiveReadOnly && !shuttingDown && !restoringWorkspace }
@@ -881,6 +903,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
                 #selector(alignMarkdownTableLeft(_:)), #selector(alignMarkdownTableCenter(_:)),
                 #selector(alignMarkdownTableRight(_:)), #selector(toggleMarkdownTask(_:)),
                 #selector(pasteMarkdownTable(_:)), #selector(insertMarkdownImage(_:)),
+                #selector(toggleMarkdownBold(_:)), #selector(chooseMarkdownTextColor(_:)),
                 #selector(moveLinesUp(_:)), #selector(moveLinesDown(_:)),
                 #selector(duplicateLines(_:)), #selector(deleteLines(_:)),
                 #selector(quickFormatPlain(_:))
@@ -912,7 +935,16 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             #selector(insertBlock(_:)), #selector(pasteMarkdownTable(_:))
         ]
         if markdownEdits.contains(action) { return canEditTable }
-        if action == #selector(toggleMarkdownTask(_:)) || action == #selector(insertMarkdownImage(_:)) { return active?.kind == .markdown && !reading }
+        if action == #selector(toggleMarkdownTask(_:)) || action == #selector(insertMarkdownImage(_:))
+            || action == #selector(toggleMarkdownBold(_:)) || action == #selector(chooseMarkdownTextColor(_:)) {
+            return active?.kind == .markdown && !reading && !isActiveReadOnly
+        }
+        if action == #selector(performWebSearch(_:)) {
+            if let payload = item.representedObject as? WebSearchMenuPayload {
+                return !payload.rawQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            return selectedTextForWebSearch() != nil
+        }
         if action == #selector(copyCurrentPath(_:)) || action == #selector(revealCurrentFile(_:)) || action == #selector(reloadDocument(_:)) || action == #selector(reopenEncoding(_:)) || action == #selector(showLocalHistory(_:)) { return active?.file.url != nil }
         if action == #selector(selectNumberedTab(_:)) { return !tabs.isEmpty && (item.tag == 8 || item.tag < tabs.count) }
         if action == #selector(moveCurrentTabLeft(_:)) { return current > 0 }
@@ -1298,15 +1330,8 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         do {
             let oldPath = tab.file.url?.path
             try tab.file.save(to: destination, allowOverwrite: overwrite)
-            migrateReadingMetadata(tab, oldPath: oldPath)
-            if let path = tab.file.url?.path { try readingListStore.refreshIdentityAfterSave(path: path) }
-            try recordReadingPosition(explicitSelection: oldPath == nil)
-            refreshAutomaticKind(tab)
-            if !tab.recoverDraft, let path = tab.file.url?.path { var excluded = excludedDraftPaths; excluded.insert(path); excludedDraftPaths = excluded }
-            if let url = tab.file.url { remember(url) }
-            tab.savedText = tab.file.text; updateChangeMarks()
-            recordLocalHistorySnapshot(for: tab, trigger: "manual")
-            refreshTabs(); updateStatus("已保存"); writeRecoveryAndWait(); return true
+            try finalizeSuccessfulSave(tab: tab, oldPath: oldPath)
+            return true
         } catch TextFileError.externalChange {
             let result = alert("文件已在外部修改", "为避免覆盖其他程序的修改，请选择处理方式。当前编辑内容仍然保留。", buttons: ["另存为", "取消", "覆盖磁盘文件"])
             if result == .alertFirstButtonReturn { return saveCurrent(saveAs: true) }
@@ -1317,9 +1342,24 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             if result == .alertSecondButtonReturn { return false }
             tab.file.lineEnding = result == .alertFirstButtonReturn ? .lf : .crlf
             endingPopup.selectItem(at: result == .alertFirstButtonReturn ? 0 : 1)
-            do { let oldPath = tab.file.url?.path; try tab.file.save(to: destination, allowOverwrite: overwrite); migrateReadingMetadata(tab, oldPath: oldPath); if let path = tab.file.url?.path { try readingListStore.refreshIdentityAfterSave(path: path) }; try recordReadingPosition(explicitSelection: oldPath == nil); refreshAutomaticKind(tab); refreshTabs(); updateStatus("已保存"); writeRecoveryAndWait(); return true }
-            catch { showError(error); return false }
+            do {
+                let oldPath = tab.file.url?.path
+                try tab.file.save(to: destination, allowOverwrite: overwrite)
+                try finalizeSuccessfulSave(tab: tab, oldPath: oldPath)
+                return true
+            } catch { showError(error); return false }
         } catch { showError(error); return false }
+    }
+    private func finalizeSuccessfulSave(tab: ReaderTab, oldPath: String?) throws {
+        migrateReadingMetadata(tab, oldPath: oldPath)
+        if let path = tab.file.url?.path { try readingListStore.refreshIdentityAfterSave(path: path) }
+        try recordReadingPosition(explicitSelection: oldPath == nil)
+        refreshAutomaticKind(tab)
+        if !tab.recoverDraft, let path = tab.file.url?.path { var excluded = excludedDraftPaths; excluded.insert(path); excludedDraftPaths = excluded }
+        if let url = tab.file.url { remember(url) }
+        tab.savedText = tab.file.text; updateChangeMarks()
+        recordLocalHistorySnapshot(for: tab, trigger: "manual")
+        refreshTabs(); updateStatus("已保存"); writeRecoveryAndWait()
     }
     @objc func closeCurrent(_ sender: Any?) { closeTab(current) }
     @objc func saveAllDocuments(_ sender: Any?) {
@@ -1443,13 +1483,17 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         guard !changing, !reading, let tab = active else { return }
         lastFormattingSkips = []
         tab.file.text = editor.string
+        tab.contentRevision += 1
+        presentationGeneration += 1
         tab.invalidateWordStats()
         if editor.string.utf16.count <= 300_000 {
             let newCount = tab.wordStats(for: editor.string).words
-            if newCount > tab.lastTrackedWordCount {
-                writingStatsStore.recordWrittenDelta(newCount - tab.lastTrackedWordCount)
+            if let baseline = tab.lastTrackedWordCount, newCount > baseline {
+                writingStatsStore.recordWrittenDelta(newCount - baseline)
             }
             tab.lastTrackedWordCount = newCount
+        } else {
+            tab.lastTrackedWordCount = nil
         }
         applyEditorTabLayout()
         tab.releasePresentation()
@@ -1487,11 +1531,12 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     }
     @objc func scrolled(_ notification: Notification) {
         ruler.needsDisplay = true
-        if reading { preview.updateCodeBlockOverlays() }
-        else { scheduleVisibleHighlightForLargeDocument() }
+        if reading || active?.splitPreview == true { preview.updateCodeBlockOverlays() }
+        if !reading { scheduleVisibleHighlightForLargeDocument() }
         guard !changing, !restoringLocation, !restoringWorkspace, liveResizeAnchor == nil else { return }
         if !reading, active?.splitPreview == true, !syncingSplitScroll {
             syncSplitScroll(originClip: notification.object as? NSView)
+            preview.updateCodeBlockOverlays()
         }
         active?.sourceAnchor = currentSourceOffset()
         if reading { updateStatus(); highlightOutline() }
@@ -1592,7 +1637,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         changing = true
         if storage.length <= 200_000 {
             let font = editorFont()
-            TextFeatures.highlight(storage, kind: tab.kind, palette: theme.palette, font: font)
+            TextFeatures.highlight(storage, kind: tab.kind, palette: theme.palette, font: font, autoHeadingStyling: autoHeadingStyling)
             if tab.kind == .markdown {
                 let tables = TextFeatures.applyEditorTables(to: storage, kind: tab.kind, palette: theme.palette, font: font)
                 editor.updateTableVisuals(tables, theme: theme)
@@ -1848,7 +1893,10 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
                                txtFontName: txtFontName, writingWidth: writingWidth,
                                highlightCurrentLine: highlightCurrentLine,
                                focusDimInactiveParagraphs: focusDimInactiveParagraphs,
-                               typewriterScrolling: typewriterScrolling)
+                               typewriterScrolling: typewriterScrolling,
+                               autoHeadingStyling: autoHeadingStyling,
+                               showInsertionCursor: showInsertionCursor,
+                               webSearchConfig: webSearchConfig)
     }
 
     func applyPreferences(_ state: ReaderPreferencesState) {
@@ -1868,6 +1916,9 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         highlightCurrentLine = state.highlightCurrentLine
         focusDimInactiveParagraphs = state.focusDimInactiveParagraphs
         typewriterScrolling = state.typewriterScrolling
+        autoHeadingStyling = state.autoHeadingStyling
+        showInsertionCursor = state.showInsertionCursor
+        webSearchConfig = state.webSearchConfig.normalized()
         let defaults = preferenceDefaults
         defaults.set(themeID.rawValue, forKey: "readerThemeID")
         defaults.set(themeID == .coffee ? "WarmPaper" : dark ? "Dark" : "Light", forKey: "readerTheme")
@@ -1885,6 +1936,10 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         defaults.set(highlightCurrentLine, forKey: "highlightCurrentLine")
         defaults.set(focusDimInactiveParagraphs, forKey: "focusDimInactiveParagraphs")
         defaults.set(typewriterScrolling, forKey: "typewriterScrolling")
+        defaults.set(autoHeadingStyling, forKey: "autoHeadingStyling")
+        defaults.set(showInsertionCursor, forKey: "showInsertionCursor")
+        WebSearchSettings.save(webSearchConfig, to: defaults)
+        editor.showsInsertionCursor = showInsertionCursor
         state.readingRhythm.persist(in: defaults)
         let typography = ReadingRhythm.stored(in: defaults).typography(in: defaults)
         readingFontName = typography.fontName; readingLineSpacing = typography.lineSpacing
@@ -1905,11 +1960,16 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     }
 
     @objc func showPreferences(_ sender: Any?) {
+        showPreferences(section: nil)
+    }
+
+    func showPreferences(section: Int?) {
         if preferencesController == nil {
             preferencesController = PreferencesWindowController(state: preferencesState)
         }
         preferencesController?.onChange = { [weak self] state in self?.applyPreferences(state) }
         preferencesController?.update(state: preferencesState)
+        if let section { preferencesController?.selectSection(section) }
         onHomeStateChange?()
         preferencesController?.present(relativeTo: window)
     }
@@ -1941,6 +2001,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             if reading { editor.clearTableVisuals() }
             renderReading()
         } else {
+            presentationGeneration += 1
             tab.releasePresentation(); installedPresentation = nil; preview.textStorage?.setAttributedString(NSAttributedString(string: "")); editor.font = editorFont(); applyEditorTabLayout(); updateWrap(); scheduleHighlight(immediate: true)
             if outlineMode { refreshRecent() }
         }
@@ -2147,8 +2208,9 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         guard let tab = active else { return }
         presentationGeneration += 1
         let gen = presentationGeneration
+        let capturedRevision = tab.contentRevision
         let anchor = tab.sourceAnchor
-        let key = "\(tab.kind.rawValue)|\(fontSize)|\(readingFontName)|\(txtFontName)|\(readingLineSpacing)|\(readingParagraphSpacing)|\(themeID.rawValue)|\(dark)|\(tab.file.url?.path ?? "")"
+        let key = "\(tab.kind.rawValue)|\(capturedRevision)|\(autoHeadingStyling)|\(fontSize)|\(readingFontName)|\(txtFontName)|\(readingLineSpacing)|\(readingParagraphSpacing)|\(themeID.rawValue)|\(dark)|\(tab.file.url?.path ?? "")"
         if tab.renderKey != key || tab.rendered == nil {
             tab.mediaGeneration += 1; tab.mediaTask?.cancel(); tab.mediaTask = nil; tab.mediaNotices = []
             // For large Markdown documents (>24k UTF-16 units) with no cached presentation,
@@ -2181,7 +2243,12 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
                     let diagrams = ReaderWindow.renderDiagramsInto(built.attributedText, source: sourceText, fontSize: baseFontSize, dark: isDarkMode, lineSpacing: lineSp, paragraphSpacing: paraSp, mutedColor: mutedColor)
                     built = built.replacingPresentation(diagrams.attributed)
                     DispatchQueue.main.async {
-                        guard let self, let tab, self.presentationGeneration == gen, self.active === tab else { return }
+                        guard let self, let tab,
+                              self.presentationGeneration == gen,
+                              self.active === tab,
+                              (self.reading || tab.splitPreview),
+                              tab.contentRevision == capturedRevision,
+                              tab.file.text == sourceText else { return }
                         tab.rendered = built
                         tab.renderKey = key
                         tab.mediaNotices.append(contentsOf: diagrams.notices)
@@ -2192,7 +2259,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
             }
             let plainPreviewFont: NSFont? = tab.kind == .plain ? resolvedTXTFont(size: fontSize) : nil
             let plainLineHeight: CGFloat = (tab.kind == .plain && txtFontName != "monospaced") ? 1.75 : 0
-            tab.rendered = ReadingDocument.build(text: tab.file.text, kind: tab.kind, palette: theme.palette, fontSize: tab.kind == .plain ? fontSize : fontSize + 1, readingFontName: readingFontName, lineSpacing: readingLineSpacing, paragraphSpacing: readingParagraphSpacing, plainFont: plainPreviewFont, plainLineHeightMultiple: plainLineHeight)
+            tab.rendered = ReadingDocument.build(text: tab.file.text, kind: tab.kind, palette: theme.palette, fontSize: tab.kind == .plain ? fontSize : fontSize + 1, readingFontName: readingFontName, lineSpacing: readingLineSpacing, paragraphSpacing: readingParagraphSpacing, plainFont: plainPreviewFont, plainLineHeightMultiple: plainLineHeight, autoHeadingStyling: autoHeadingStyling)
             tab.renderKey = key
             if tab.kind == .markdown, let document = tab.rendered {
                 let diagrams = addSequenceDiagrams(document.attributedText, source: tab.file.text)

@@ -1,0 +1,101 @@
+{
+  "source_pdf": "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/docs/verification/Mac0.6.7-build39-strict-safety-evidence-2026-12-28/race-export.pdf",
+  "source_pdf_sha256": "1342e40c47f2b0891db65689e8979ea61c9e6bf211a6635e554c6b34a704d733",
+  "renderer": "pdftoppm (available runtime Poppler)",
+  "command": "pdftoppm -f 1 -l 2 -r 110 -png <source_pdf> <output_prefix>",
+  "exit": 0,
+  "pages": [
+    {
+      "file": "race-export-001.png",
+      "size": 50037,
+      "sha256": "1364b33755dcdbed7a1a31a3f648067e11be9d16b8fa8b3346e2c2dd01fec9fe"
+    },
+    {
+      "file": "race-export-002.png",
+      "size": 51545,
+      "sha256": "faca52a65cfbddd8c535d1645c8a60b50d5d2c9c7a3a96f3a8e02dbd6c83ad6d"
+    }
+  ],
+  "installed_menu_export": {
+    "source_pdf": "/Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/本机验收/0.6.7-Mac构建39-strict/strict-native-export.pdf",
+    "archived_pdf": "strict-native-export.pdf",
+    "source_pdf_sha256": "5adb3957f3e38e8619f394b322c410826180431e7ede6cfb0a8f08849565248a",
+    "page_count": 14,
+    "render_command": "pdftoppm -f 1 -l 2 -r 110 -png <PDF> <native-export>",
+    "render_exit": 0,
+    "pages": [
+      {
+        "file": "native-export-01.png",
+        "size": 80016,
+        "sha256": "8d2989a29f0ecde149fc13ce7d7a99ee41d01d25666dd7eae7e0b02b858e6ed3"
+      },
+      {
+        "file": "native-export-02.png",
+        "size": 213599,
+        "sha256": "73f4f869445607907dbbf040edc001f9c8e7b244f3627d4cff652c630b5b595f"
+      }
+    ],
+    "source_markdown_sha256": "f17373c7ed0e5dc1e0fd91e26e84087c5cfe151c0fae86ec187df2fd678e9334"
+  },
+  "installed_split_scroll": {
+    "source_markdown": "strict-native-source.md",
+    "source_markdown_sha256": "f17373c7ed0e5dc1e0fd91e26e84087c5cfe151c0fae86ec187df2fd678e9334",
+    "ui_operator": "parent acceptance agent via macos_automator/System Events",
+    "split_right_scroll_before": 0,
+    "split_right_scroll_after": 1,
+    "reading_scroll_after": 1,
+    "observation": "Split preview has visible end Python block without language/copy overlay; reading mode displays PYTHON and 复制 for same block.",
+    "files": [
+      {
+        "file": "split-scroll-end.png",
+        "size": 1908106,
+        "sha256": "cdca382a63281174f3630814816c845947ba312ff4eccfb1f8d3490db878e924"
+      },
+      {
+        "file": "reading-scroll-end.png",
+        "size": 1081208,
+        "sha256": "12794a880373b869695f8b4ba4a8dd2b53dbad65ed29ad0a5fed4cc77cee16b6"
+      },
+      {
+        "file": "ui-edit-split.js",
+        "size": 388,
+        "sha256": "33378ac013c569eb4852623147c969e95dfaf5c1492457d302c2989755ec222f"
+      },
+      {
+        "file": "ui-edit-split-result.json",
+        "size": 514,
+        "sha256": "18e1592079737eab1a5649e0011c1d307c714d62ac73b1656459d9702d4b08ac"
+      },
+      {
+        "file": "ui-split-inspect.js",
+        "size": 516,
+        "sha256": "ea9ea8147871a4b38a2c472bbfc7536d9dfe59e5f4fabc31e5007875bd01a4c1"
+      },
+      {
+        "file": "ui-split-inspect-result.json",
+        "size": 3372,
+        "sha256": "9e73b07e5306cf28c59c529b0877bb5add1d5b2a5c8cfa4e0aeef6488abe33b1"
+      },
+      {
+        "file": "ui-split-scroll.js",
+        "size": 600,
+        "sha256": "f48206c114fa7701b43d3f91578b123191c03ecc879604941441e933376cbd02"
+      },
+      {
+        "file": "ui-split-scroll-result.json",
+        "size": 267,
+        "sha256": "5d97db3546e1c94f3e438f76b860c0d64b8f06044bca44866af108cdf12a309a"
+      },
+      {
+        "file": "ui-reading-end.js",
+        "size": 604,
+        "sha256": "7395eab126383bfad001646bb9c95b549a0ed5d36802ed972e3a58a8547a577e"
+      },
+      {
+        "file": "ui-reading-end-result.json",
+        "size": 381,
+        "sha256": "1a353e5c5d9020194910ee21e18faec279a6a83b7ea051df133ebd048aebd791"
+      }
+    ]
+  }
+}

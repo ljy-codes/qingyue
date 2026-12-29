@@ -813,7 +813,122 @@ struct PlainHeading {
 enum TextFeatures {
     /// Called by the UI after a debounce, only for reasonably sized documents.
     /// Coloring changes attributes only; source characters and the undo history are untouched.
-    static func highlight(_ storage: NSTextStorage, kind: TextKind, palette: EditorPalette, font: NSFont) {
+    private static let plainChapterRegex = try? NSRegularExpression(
+        pattern: #"^\s*(?:第[〇零一二三四五六七八九十百千万两0-9]+[章节回卷部篇](?:\s*.*)?|(?:Chapter|Part)\s+[0-9IVXLCDM]+(?:\b.*)?)\s*$"#,
+        options: [.caseInsensitive]
+    )
+    private static let plainChineseMajorHeadingRegex = try? NSRegularExpression(
+        pattern: #"^\s*(?:[一二三四五六七八九十百]+[、．]|（[一二三四五六七八九十百]+）|\([一二三四五六七八九十百]+\))\s*\S.*$"#
+    )
+    private static let plainNumberedHeadingRegex = try? NSRegularExpression(
+        pattern: #"^\s*[1-9][0-9]{0,2}[、]\s*\S.*$"#
+    )
+
+    private static func plainHeadingFont(base font: NSFont, size: CGFloat, weight: NSFont.Weight) -> NSFont {
+        let isMono = NSFontManager.shared.traits(of: font).contains(.fixedPitchFontMask)
+        if isMono {
+            return NSFont.monospacedSystemFont(ofSize: size, weight: weight)
+        }
+        let lower = font.fontName.lowercased()
+        if lower.contains("pingfang") {
+            let preferredName: String
+            switch weight {
+            case .bold, .heavy, .black: preferredName = "PingFangSC-Semibold"
+            case .semibold: preferredName = "PingFangSC-Semibold"
+            case .medium: preferredName = "PingFangSC-Medium"
+            default: preferredName = "PingFangSC-Regular"
+            }
+            if let pf = NSFont(name: preferredName, size: size) {
+                return weight == .bold ? NSFontManager.shared.convert(pf, toHaveTrait: .boldFontMask) : pf
+            }
+        }
+        if let resized = NSFont(name: font.fontName, size: size) {
+            if weight == .bold || weight == .semibold {
+                let converted = NSFontManager.shared.convert(resized, toHaveTrait: .boldFontMask)
+                if NSFontManager.shared.traits(of: converted).contains(.boldFontMask) {
+                    return converted
+                }
+            } else {
+                return resized
+            }
+        }
+        return NSFont.systemFont(ofSize: size, weight: weight)
+    }
+
+    private static func blendHeadingColor(_ accent: NSColor, with foreground: NSColor, accentWeight: CGFloat) -> NSColor {
+        guard let a = accent.usingColorSpace(.sRGB), let b = foreground.usingColorSpace(.sRGB) else { return accent }
+        let t = min(1, max(0, accentWeight))
+        return NSColor(
+            srgbRed: b.redComponent + (a.redComponent - b.redComponent) * t,
+            green: b.greenComponent + (a.greenComponent - b.greenComponent) * t,
+            blue: b.blueComponent + (a.blueComponent - b.blueComponent) * t,
+            alpha: 1
+        )
+    }
+
+    private static func isShortPlainTitleCandidate(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty, trimmed.count <= 48 else { return false }
+        if let last = trimmed.last, ["。", "！", "？", "!", "?", "；", ";", "，", ","].contains(last) {
+            return false
+        }
+        return true
+    }
+
+    private static func applyPlainHeadingAttributes(
+        to storage: NSTextStorage,
+        sourceLines: [SourceLine],
+        baseOffset: Int,
+        palette: EditorPalette,
+        font: NSFont
+    ) {
+        let secondaryAccent = blendHeadingColor(palette.accent, with: palette.foreground, accentWeight: 0.72)
+        let outlined = PlainHeading.scan(sourceLines.map(\.text))
+
+        func paintHeading(range localRange: NSRange, delta: CGFloat, weight: NSFont.Weight, color: NSColor, spacingBefore: CGFloat) {
+            let globalRange = NSRange(location: baseOffset + localRange.location, length: localRange.length)
+            guard globalRange.location >= 0, NSMaxRange(globalRange) <= storage.length, globalRange.length > 0 else { return }
+            let face = plainHeadingFont(base: font, size: font.pointSize + delta, weight: weight)
+            var attrs: [NSAttributedString.Key: Any] = [.font: face, .foregroundColor: color]
+            if spacingBefore > 0 {
+                let existing = (storage.attribute(.paragraphStyle, at: globalRange.location, effectiveRange: nil) as? NSParagraphStyle)
+                    .flatMap { $0.mutableCopy() as? NSMutableParagraphStyle }
+                    ?? NSMutableParagraphStyle()
+                existing.paragraphSpacingBefore = max(existing.paragraphSpacingBefore, spacingBefore)
+                existing.paragraphSpacing = max(existing.paragraphSpacing, round(spacingBefore * 0.35))
+                attrs[.paragraphStyle] = existing
+            }
+            storage.addAttributes(attrs, range: globalRange)
+        }
+
+        for (index, heading) in outlined {
+            let level = min(4, max(1, heading.level))
+            let delta: CGFloat = [7.0, 4.5, 2.5, 1.0][level - 1]
+            let weight: NSFont.Weight = level == 1 ? .bold : (level <= 3 ? .semibold : .medium)
+            let color: NSColor = level == 1 ? palette.accent : (level == 2 ? secondaryAccent : palette.foreground)
+            let before: CGFloat = level == 1 ? 10 : (level == 2 ? 7 : (level == 3 ? 4 : 0))
+            paintHeading(range: sourceLines[index].range, delta: delta, weight: weight, color: color, spacingBefore: before)
+        }
+
+        for (index, line) in sourceLines.enumerated() where outlined[index] == nil {
+            let nsLine = line.text as NSString
+            guard nsLine.length > 0 && nsLine.length <= 160 else { continue }
+            let fullLineRange = NSRange(location: 0, length: nsLine.length)
+            if let re = plainChapterRegex, re.firstMatch(in: line.text, range: fullLineRange) != nil {
+                paintHeading(range: line.range, delta: 6.0, weight: .bold, color: palette.accent, spacingBefore: 10)
+            } else if isShortPlainTitleCandidate(line.text),
+                      let re = plainChineseMajorHeadingRegex,
+                      re.firstMatch(in: line.text, range: fullLineRange) != nil {
+                paintHeading(range: line.range, delta: 5.0, weight: .bold, color: palette.accent, spacingBefore: 8)
+            } else if isShortPlainTitleCandidate(line.text),
+                      let re = plainNumberedHeadingRegex,
+                      re.firstMatch(in: line.text, range: fullLineRange) != nil {
+                paintHeading(range: line.range, delta: 3.5, weight: .semibold, color: secondaryAccent, spacingBefore: 5)
+            }
+        }
+    }
+
+    static func highlight(_ storage: NSTextStorage, kind: TextKind, palette: EditorPalette, font: NSFont, autoHeadingStyling: Bool = true) {
         let text = storage.string
         let all = NSRange(location: 0, length: storage.length)
         guard all.length > 0 else { return }
@@ -822,32 +937,8 @@ enum TextFeatures {
         storage.removeAttribute(.kern, range: all)
         storage.addAttributes([.foregroundColor: palette.foreground, .font: font], range: all)
         if kind == .plain {
-            let source = lines(text)
-            let isMono = NSFontManager.shared.traits(of: font).contains(.fixedPitchFontMask)
-            let plainChapterPattern = try? NSRegularExpression(
-                pattern: #"^\s*(?:第[〇零一二三四五六七八九十百千万两0-9]+[章节回卷部篇](?:\s*.*)?|(?:Chapter|Part)\s+[0-9IVXLCDM]+(?:\b.*)?)\s*$"#,
-                options: [.caseInsensitive]
-            )
-            func headingFont(size: CGFloat, bold: Bool) -> NSFont {
-                if isMono { return NSFont.monospacedSystemFont(ofSize: size, weight: bold ? .bold : .semibold) }
-                let resized = NSFont(name: font.fontName, size: size) ?? NSFont.systemFont(ofSize: size, weight: bold ? .bold : .semibold)
-                return NSFontManager.shared.convert(resized, toHaveTrait: .boldFontMask)
-            }
-            let outlined = PlainHeading.scan(source.map(\.text))
-            for (index, heading) in outlined {
-                let size = font.pointSize + [5, 3, 1, 0][min(3, heading.level - 1)]
-                let face = headingFont(size: size, bold: heading.level == 1)
-                storage.addAttributes([.font: face, .foregroundColor: heading.level == 1 ? palette.accent : palette.foreground], range: source[index].range)
-            }
-            if let re = plainChapterPattern {
-                for (index, line) in source.enumerated() where outlined[index] == nil {
-                    let nsLine = line.text as NSString
-                    if nsLine.length > 0 && nsLine.length <= 160 && re.firstMatch(in: line.text, range: NSRange(location: 0, length: nsLine.length)) != nil {
-                        let face = headingFont(size: font.pointSize + 3, bold: true)
-                        storage.addAttributes([.font: face, .foregroundColor: palette.accent], range: line.range)
-                    }
-                }
-            }
+            guard autoHeadingStyling else { return }
+            applyPlainHeadingAttributes(to: storage, sourceLines: lines(text), baseOffset: 0, palette: palette, font: font)
             return
         }
         func paint(_ range: NSRange, _ color: NSColor, _ specialFont: NSFont? = nil) {
@@ -883,6 +974,22 @@ enum TextFeatures {
             let bold = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
             regex(#"(?m)^ {0,3}#{1,6}[ \t]+.*$"#, color: palette.accent, specialFont: bold)
             regex(#"\*\*[^*\r\n]+\*\*|__[^_\r\n]+__"#, color: palette.foreground, specialFont: bold)
+            if let spanRegex = try? NSRegularExpression(pattern: #"<span[ \t]+style=(?:"color[ \t]*:[ \t]*(#[0-9A-Fa-f]{3}(?:[0-9A-Fa-f]{3})?)[ \t]*;?"|'color[ \t]*:[ \t]*(#[0-9A-Fa-f]{3}(?:[0-9A-Fa-f]{3})?)[ \t]*;?')>((?:(?!<span\b)[^\r\n])*?)</span>"#) {
+                let nsText = text as NSString
+                for match in spanRegex.matches(in: text, range: all) {
+                    let hexRange = match.range(at: 1).location != NSNotFound ? match.range(at: 1) : match.range(at: 2)
+                    let contentRange = match.range(at: 3)
+                    guard hexRange.location != NSNotFound, contentRange.location != NSNotFound else { continue }
+                    if let parsed = parseSafeInlineHexColor(nsText.substring(with: hexRange)) {
+                        let openTagRange = NSRange(location: match.range.location, length: contentRange.location - match.range.location)
+                        let closeTagStart = NSMaxRange(contentRange)
+                        let closeTagRange = NSRange(location: closeTagStart, length: NSMaxRange(match.range) - closeTagStart)
+                        paint(openTagRange, palette.muted)
+                        paint(closeTagRange, palette.muted)
+                        paint(contentRange, ensureInlineContrast(parsed.color, against: palette.background))
+                    }
+                }
+            }
             regex(#"!?\[[^\]\r\n]+\]\([^\)\r\n]+\)"#, color: palette.key)
             regex(#"(?m)^[ \t]*>.*$"#, color: palette.muted)
             let ns = text as NSString
@@ -941,7 +1048,7 @@ enum TextFeatures {
 
     /// Incremental viewport/paragraph highlighting for large documents (>200k chars)
     /// so TXT novels and huge logs never hit a highlighting cliff.
-    static func highlightRange(_ storage: NSTextStorage, range rawRange: NSRange, kind: TextKind, palette: EditorPalette, font: NSFont) {
+    static func highlightRange(_ storage: NSTextStorage, range rawRange: NSRange, kind: TextKind, palette: EditorPalette, font: NSFont, autoHeadingStyling: Bool = true) {
         let totalLength = storage.length
         guard totalLength > 0 else { return }
         let clampedStart = max(0, min(rawRange.location, totalLength))
@@ -958,40 +1065,14 @@ enum TextFeatures {
         storage.addAttributes([.foregroundColor: palette.foreground, .font: font], range: target)
 
         if kind == .plain {
-            let isMono = NSFontManager.shared.traits(of: font).contains(.fixedPitchFontMask)
-            let chapterRegex = try? NSRegularExpression(
-                pattern: #"^\s*(?:第[〇零一二三四五六七八九十百千万两0-9]+[章节回卷部篇](?:\s*.*)?|(?:Chapter|Part)\s+[0-9IVXLCDM]+(?:\b.*)?)\s*$"#,
-                options: [.caseInsensitive]
-            )
-            func headingFont(size: CGFloat, bold: Bool) -> NSFont {
-                if isMono { return NSFont.monospacedSystemFont(ofSize: size, weight: bold ? .bold : .semibold) }
-                let resized = NSFont(name: font.fontName, size: size) ?? NSFont.systemFont(ofSize: size, weight: bold ? .bold : .semibold)
-                return NSFontManager.shared.convert(resized, toHaveTrait: .boldFontMask)
-            }
-            let sliceLines = lines(slice)
-            let outlined = PlainHeading.scan(sliceLines.map(\.text))
-            for (index, heading) in outlined {
-                let globalRange = NSRange(location: target.location + sliceLines[index].range.location, length: sliceLines[index].range.length)
-                let size = font.pointSize + [5, 3, 1, 0][min(3, heading.level - 1)]
-                let face = headingFont(size: size, bold: heading.level == 1)
-                storage.addAttributes([.font: face, .foregroundColor: heading.level == 1 ? palette.accent : palette.foreground], range: globalRange)
-            }
-            if let re = chapterRegex {
-                for (index, line) in sliceLines.enumerated() where outlined[index] == nil {
-                    let nsLine = line.text as NSString
-                    if nsLine.length > 0 && nsLine.length <= 160 && re.firstMatch(in: line.text, range: NSRange(location: 0, length: nsLine.length)) != nil {
-                        let globalRange = NSRange(location: target.location + line.range.location, length: line.range.length)
-                        let face = headingFont(size: font.pointSize + 3, bold: true)
-                        storage.addAttributes([.font: face, .foregroundColor: palette.accent], range: globalRange)
-                    }
-                }
-            }
+            guard autoHeadingStyling else { return }
+            applyPlainHeadingAttributes(to: storage, sourceLines: lines(slice), baseOffset: target.location, palette: palette, font: font)
             return
         }
 
         // For non-plain large files, run lightweight line-local coloring on the visible slice.
         let temp = NSTextStorage(string: slice, attributes: [.font: font, .foregroundColor: palette.foreground])
-        highlight(temp, kind: kind, palette: palette, font: font)
+        highlight(temp, kind: kind, palette: palette, font: font, autoHeadingStyling: autoHeadingStyling)
         temp.enumerateAttributes(in: NSRange(location: 0, length: temp.length)) { attrs, localRange, _ in
             let globalRange = NSRange(location: target.location + localRange.location, length: localRange.length)
             guard NSMaxRange(globalRange) <= totalLength else { return }
@@ -1028,6 +1109,57 @@ enum TextFeatures {
 
     static let quoteDepthAttribute = NSAttributedString.Key("qingyue.quoteDepth")
     static let quoteBarColorAttribute = NSAttributedString.Key("qingyue.quoteBarColor")
+    static let inlineTextColorHexAttribute = NSAttributedString.Key("qingyue.inlineColorHex")
+
+    static func parseSafeInlineHexColor(_ raw: String) -> (hex: String, color: NSColor)? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("#") else { return nil }
+        let body = String(trimmed.dropFirst())
+        let expanded: String
+        if body.count == 3 {
+            expanded = body.map { "\($0)\($0)" }.joined().uppercased()
+        } else if body.count == 6 {
+            expanded = body.uppercased()
+        } else {
+            return nil
+        }
+        guard expanded.allSatisfy({ ("0"..."9").contains($0) || ("A"..."F").contains($0) }),
+              let value = UInt32(expanded, radix: 16) else { return nil }
+        let color = NSColor(
+            srgbRed: CGFloat((value >> 16) & 0xFF) / 255.0,
+            green: CGFloat((value >> 8) & 0xFF) / 255.0,
+            blue: CGFloat(value & 0xFF) / 255.0,
+            alpha: 1
+        )
+        return ("#" + expanded, color)
+    }
+
+    private static func relativeLuminance(_ color: NSColor) -> CGFloat {
+        guard let c = color.usingColorSpace(.sRGB) else { return 0 }
+        func ch(_ v: CGFloat) -> CGFloat { v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        return 0.2126 * ch(c.redComponent) + 0.7152 * ch(c.greenComponent) + 0.0722 * ch(c.blueComponent)
+    }
+
+    private static func ensureInlineContrast(_ color: NSColor, against background: NSColor) -> NSColor {
+        let bgLum = relativeLuminance(background)
+        guard let fg = color.usingColorSpace(.sRGB) else { return color }
+        let targetRatio: CGFloat = 3.8
+        func ratio(_ c: NSColor) -> CGFloat {
+            let l = relativeLuminance(c)
+            return (max(l, bgLum) + 0.05) / (min(l, bgLum) + 0.05)
+        }
+        if ratio(fg) >= targetRatio { return fg }
+        let toward: (CGFloat, CGFloat, CGFloat) = bgLum < 0.45 ? (1.0, 1.0, 1.0) : (0.08, 0.10, 0.12)
+        var r = fg.redComponent, g = fg.greenComponent, b = fg.blueComponent
+        for _ in 0..<20 {
+            r += (toward.0 - r) * 0.12
+            g += (toward.1 - g) * 0.12
+            b += (toward.2 - b) * 0.12
+            let candidate = NSColor(srgbRed: r, green: g, blue: b, alpha: 1)
+            if ratio(candidate) >= targetRatio { return candidate }
+        }
+        return NSColor(srgbRed: r, green: g, blue: b, alpha: 1)
+    }
     static let headingLevelAttribute = NSAttributedString.Key("qingyue.headingLevel")
     static let codeBlockIDAttribute = NSAttributedString.Key("qingyue.codeBlockID")
     static let codeLanguageAttribute = NSAttributedString.Key("qingyue.codeLanguage")
@@ -1957,7 +2089,7 @@ enum TextFeatures {
         return fenceMarker(line.trimmingCharacters(in: .whitespaces))
     }
 
-    private static let inlinePattern = ##"!\[([^\]]*)\]\([^)]*\)|\[([^\]]+)\]\(([^)\s]+)(?:[ \t]+\"[^\"]*\")?\)|`([^`]+)`|\*\*([^*]+)\*\*|(?<![\p{L}\p{N}])__([^_]+)__(?![\p{L}\p{N}])|~~([^~]+)~~|\*([^*\n]+)\*|(?<![\p{L}\p{N}])_([^_\n]+)_(?![\p{L}\p{N}])|\\([!\"#$%&'()*+,\-./:;<=>?@\[\]\\^_`{|}~])|(?i:(<br[ \t]*/?>))"##
+    private static let inlinePattern = ##"!\[([^\]]*)\]\([^)]*\)|\[([^\]]+)\]\(([^)\s]+)(?:[ \t]+\"[^\"]*\")?\)|`([^`]+)`|\*\*([^*]+)\*\*|(?<![\p{L}\p{N}])__([^_]+)__(?![\p{L}\p{N}])|~~([^~]+)~~|\*([^*\n]+)\*|(?<![\p{L}\p{N}])_([^_\n]+)_(?![\p{L}\p{N}])|\\([!\"#$%&'()*+,\-./:;<=>?@\[\]\\^_`{|}~])|(?i:(<br[ \t]*/?>))|<span[ \t]+style=(?:"color[ \t]*:[ \t]*(#[0-9A-Fa-f]{3}(?:[0-9A-Fa-f]{3})?)[ \t]*;?"|'color[ \t]*:[ \t]*(#[0-9A-Fa-f]{3}(?:[0-9A-Fa-f]{3})?)[ \t]*;?')>((?:(?!<span\b)[\s\S])*?)</span>"##
     private static let inlineRegex = try? NSRegularExpression(pattern: inlinePattern)
 
     private static func inline(_ source: String, attributes: [NSAttributedString.Key: Any], palette: EditorPalette, codeFont: NSFont, references: [String: MarkdownLinkReference], footnotes: [String: String] = [:], footnoteNumbers: [String: Int] = [:], depth: Int = 0, allowLinks: Bool = true) -> NSAttributedString {
@@ -2076,6 +2208,12 @@ enum TextFeatures {
             } else if let strike = value(7) {
                 content = strike; nested = true
                 attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
+            } else if let colorHex = value(12) ?? value(13), let innerText = value(14) {
+                content = innerText; nested = true
+                if let parsed = parseSafeInlineHexColor(colorHex) {
+                    attrs[.foregroundColor] = ensureInlineContrast(parsed.color, against: palette.background)
+                    attrs[inlineTextColorHexAttribute] = parsed.hex
+                }
             } else if let italic = value(8) ?? value(9) {
                 content = italic; nested = true
                 if let font = attrs[.font] as? NSFont { attrs[.font] = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }

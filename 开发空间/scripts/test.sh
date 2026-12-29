@@ -119,3 +119,5 @@ xcrun swiftc -whole-module-optimization -Onone -module-cache-path "$reader_test_
 "$reader_test_build/Build38WindowsParityTests"
 xcrun swiftc -whole-module-optimization -Onone -module-cache-path "$reader_test_build/ModuleCache" "${reader_ui_sources[@]}" "$reader_test_root/Tests/Build39VisualAndReadingTests.swift" -o "$reader_test_build/Build39VisualAndReadingTests"
 "$reader_test_build/Build39VisualAndReadingTests"
+xcrun swiftc -whole-module-optimization -Onone -module-cache-path "$reader_test_build/ModuleCache" "${reader_ui_sources[@]}" "$reader_test_root/Tests/Build40FixesAndFeaturesTests.swift" -framework PDFKit -o "$reader_test_build/Build40FixesAndFeaturesTests"
+"$reader_test_build/Build40FixesAndFeaturesTests"

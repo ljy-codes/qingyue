@@ -1,0 +1,288 @@
+{
+  "completed_at": "2026-12-28T23:07:06.633034+08:00",
+  "source_commit": "7142a2759683a033408c0b28822d76196844ce6a",
+  "os": "ProductName:\t\tmacOS\nProductVersion:\t\t13.7.8\nBuildVersion:\t\t22H730",
+  "architecture": "x86_64",
+  "swift": "Apple Swift version 5.8.1 (swiftlang-5.8.0.124.5 clang-1403.0.22.11.100)\nTarget: x86_64-apple-darwin22.6.0",
+  "entry_command": "bash 开发空间/scripts/test.sh",
+  "main_log": "docs/verification/Mac0.6.7-build39-strict-full-2026-12-28.txt",
+  "main_exit_code": 0,
+  "main_suites_passed": 52,
+  "main_reported_checks": 14430,
+  "filecore_reported_groups": 40,
+  "warning_lines": [],
+  "error_lines": [],
+  "supplemental_modal": {
+    "compile_exit_code": 0,
+    "run_exit_code": 0,
+    "checks": 23,
+    "log": "docs/verification/Mac0.6.7-build39-strict-modal-2026-12-28.txt",
+    "purpose": "Opt-in real NSSavePanel/XPC modal safety suite intentionally outside test.sh"
+  },
+  "count_note": "main_reported_checks excludes FileCoreTests, which reports only group count. WorkspaceStore/ReadingListStore groups already have reported checks and are not added again.",
+  "product_source_changes": "",
+  "suites": [
+    {
+      "suite": "FileCoreTests",
+      "groups": 40,
+      "output": "FileCoreTests: 40 groups passed"
+    },
+    {
+      "suite": "TextFeatureTests",
+      "checks": 109,
+      "output": "TextFeatureTests: 109 checks passed"
+    },
+    {
+      "suite": "ReadingDocumentTests",
+      "checks": 985,
+      "output": "ReadingDocumentTests: 985 checks passed"
+    },
+    {
+      "suite": "LineIndexTests",
+      "checks": 6147,
+      "output": "LineIndexTests: 6147 checks passed"
+    },
+    {
+      "suite": "TextSearchTests",
+      "checks": 1050,
+      "output": "TextSearchTests: 1050 checks passed"
+    },
+    {
+      "suite": "ThemeTests",
+      "checks": 351,
+      "output": "ThemeTests: 351 checks passed"
+    },
+    {
+      "suite": "TextAnchorMapperTests",
+      "checks": 5,
+      "output": "TextAnchorMapperTests: 5 checks passed"
+    },
+    {
+      "suite": "BookmarkStoreTests",
+      "checks": 15,
+      "output": "BookmarkStoreTests: 15 checks passed"
+    },
+    {
+      "suite": "AnnotationStoreTests",
+      "checks": 31,
+      "output": "AnnotationStoreTests: 31 checks passed"
+    },
+    {
+      "suite": "WorkspaceParityTests",
+      "checks": 36,
+      "output": "WorkspaceParityTests: 36 checks passed"
+    },
+    {
+      "suite": "MarkdownLinksTests",
+      "checks": 5,
+      "output": "MarkdownLinksTests: 5 checks passed"
+    },
+    {
+      "suite": "MarkdownLinkRenderingTests",
+      "checks": 33,
+      "output": "MarkdownLinkRenderingTests: 33 checks passed"
+    },
+    {
+      "suite": "UpdateServiceTests",
+      "checks": 45,
+      "output": "UpdateServiceTests: 45 checks passed"
+    },
+    {
+      "suite": "MarkdownTableEditingTests",
+      "checks": 207,
+      "output": "MarkdownTableEditingTests: 207 checks passed"
+    },
+    {
+      "suite": "MarkdownAssetWriterTests",
+      "checks": 9,
+      "output": "MarkdownAssetWriterTests: 9 checks passed"
+    },
+    {
+      "suite": "ReadingMediaCacheTests",
+      "checks": 4,
+      "output": "ReadingMediaCacheTests: 4 checks passed"
+    },
+    {
+      "suite": "MarkdownListEditingTests",
+      "checks": 150,
+      "output": "MarkdownListEditingTests: 150 checks passed"
+    },
+    {
+      "suite": "MermaidFlowchartTests",
+      "checks": 65,
+      "output": "MermaidFlowchartTests: 65 checks passed"
+    },
+    {
+      "suite": "TextEditingTests",
+      "checks": 1086,
+      "output": "TextEditingTests: 1086 checks passed"
+    },
+    {
+      "suite": "ReadingListStoreTests",
+      "groups": 7,
+      "checks": 37,
+      "output": "ReadingListStoreTests: 7 groups, 37 checks passed"
+    },
+    {
+      "suite": "WorkspaceStoreTests",
+      "groups": 26,
+      "checks": 121,
+      "output": "WorkspaceStoreTests: 26 groups, 121 checks passed"
+    },
+    {
+      "suite": "ReaderDefaultsTests",
+      "checks": 21,
+      "output": "ReaderDefaultsTests: 21 checks passed"
+    },
+    {
+      "suite": "ReadingRhythmTests",
+      "checks": 28,
+      "output": "ReadingRhythmTests: 28 checks passed"
+    },
+    {
+      "suite": "QuickOpenTests",
+      "checks": 39,
+      "output": "QuickOpenTests: 39 checks passed"
+    },
+    {
+      "suite": "MermaidSequenceTests",
+      "checks": 75,
+      "output": "MermaidSequenceTests: 75 checks passed"
+    },
+    {
+      "suite": "FormattingParityTests",
+      "checks": 291,
+      "output": "FormattingParityTests: 291 checks passed"
+    },
+    {
+      "suite": "RichReadingTests",
+      "checks": 111,
+      "output": "RichReadingTests: 111 checks passed"
+    },
+    {
+      "suite": "InlineSVGTests",
+      "checks": 76,
+      "output": "InlineSVGTests: 76 checks passed"
+    },
+    {
+      "suite": "MarkdownBreakTests",
+      "checks": 58,
+      "output": "MarkdownBreakTests: 58 checks passed"
+    },
+    {
+      "suite": "CloseSafetyWorkflowTests",
+      "checks": 160,
+      "output": "CloseSafetyWorkflowTests: 160 checks passed"
+    },
+    {
+      "suite": "UIWorkflowTests",
+      "checks": 98,
+      "output": "UIWorkflowTests: 98 checks passed"
+    },
+    {
+      "suite": "WindowMenuBarTests",
+      "checks": 27,
+      "output": "WindowMenuBarTests: 27 checks passed"
+    },
+    {
+      "suite": "ReaderMenusTests",
+      "checks": 104,
+      "output": "ReaderMenusTests: 104 checks passed"
+    },
+    {
+      "suite": "MacParityWorkflowTests",
+      "checks": 33,
+      "output": "MacParityWorkflowTests: 33 checks passed"
+    },
+    {
+      "suite": "AppearanceParityTests",
+      "checks": 316,
+      "output": "AppearanceParityTests: 316 checks passed"
+    },
+    {
+      "suite": "LayoutParityTests",
+      "checks": 166,
+      "output": "LayoutParityTests: 166 checks passed"
+    },
+    {
+      "suite": "CurrentSyncWorkflowTests",
+      "checks": 16,
+      "output": "CurrentSyncWorkflowTests: 16 checks passed"
+    },
+    {
+      "suite": "WorkspaceWindowTests",
+      "checks": 8,
+      "output": "WorkspaceWindowTests: 8 checks passed"
+    },
+    {
+      "suite": "ReadingListWindowTests",
+      "checks": 31,
+      "output": "ReadingListWindowTests: 31 checks passed"
+    },
+    {
+      "suite": "AnnotationPanelWindowTests",
+      "checks": 16,
+      "output": "AnnotationPanelWindowTests: 16 checks passed"
+    },
+    {
+      "suite": "ReadingHomeWindowTests",
+      "checks": 534,
+      "output": "ReadingHomeWindowTests: 534 checks passed"
+    },
+    {
+      "suite": "ReadingHomeWorkflowTests",
+      "checks": 56,
+      "output": "ReadingHomeWorkflowTests: 56 checks passed"
+    },
+    {
+      "suite": "ReadingHomeStateTests",
+      "checks": 273,
+      "output": "ReadingHomeStateTests: 273 checks passed"
+    },
+    {
+      "suite": "ReaderPresentationWorkflowTests",
+      "checks": 389,
+      "output": "ReaderPresentationWorkflowTests: 389 checks passed"
+    },
+    {
+      "suite": "ResumePositionWorkflowTests",
+      "checks": 86,
+      "output": "ResumePositionWorkflowTests: 86 checks passed"
+    },
+    {
+      "suite": "PageLayoutWorkflowTests",
+      "checks": 641,
+      "output": "PageLayoutWorkflowTests: 641 checks passed; screenshots: /Users/xiaoyu/Desktop/软件工具/专用工具/阅读器/开发空间/build/ui-refactor/screenshots"
+    },
+    {
+      "suite": "FormattingWorkflowTests",
+      "checks": 56,
+      "output": "FormattingWorkflowTests: 56 checks passed"
+    },
+    {
+      "suite": "SidebarNavigationWorkflowTests",
+      "checks": 42,
+      "output": "SidebarNavigationWorkflowTests: 42 checks passed"
+    },
+    {
+      "suite": "Build36EnhancementsTests",
+      "checks": 16,
+      "output": "Build36EnhancementsTests: 16 checks passed"
+    },
+    {
+      "suite": "Build37TXTEditingTests",
+      "checks": 65,
+      "output": "Build37TXTEditingTests: 65 checks passed"
+    },
+    {
+      "suite": "Build38WindowsParityTests",
+      "checks": 51,
+      "output": "Build38WindowsParityTests: 51 checks passed"
+    },
+    {
+      "suite": "Build39VisualAndReadingTests",
+      "checks": 56,
+      "output": "Build39VisualAndReadingTests: 56 checks passed"
+    }
+  ]
+}

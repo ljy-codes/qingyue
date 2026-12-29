@@ -588,3 +588,93 @@ enum FormattingPositionMapper {
         return min(max(0, anchor + delta), result.text.utf16.count)
     }
 }
+
+/// Compact curated-swatch text color picker (no system color wheel/spectrum).
+final class MarkdownColorPickerPanel: FormattingPanelController {
+    private(set) var selectedHex: String?
+    private let previewLabel = NSTextField(labelWithString: "")
+    private var swatchButtons: [(hex: String?, button: ActionButton)] = []
+
+    init(sampleText: String, initialHex: String?, theme: ReaderTheme) {
+        self.selectedHex = initialHex ?? MarkdownTextColorPreset.presets.first?.hex
+        super.init(title: "修改字体颜色", size: NSSize(width: 420, height: 270), theme: theme)
+        add(label("选择常用字体颜色，点击“确定”应用到当前选中的 Markdown 文本。", size: 12, muted: true))
+
+        let previewCard = ColorView()
+        previewCard.color = theme.editor
+        previewCard.radius = 8
+        previewCard.wantsLayer = true
+        previewCard.layer?.borderWidth = 1
+        previewCard.layer?.borderColor = theme.border.cgColor
+        previewCard.translatesAutoresizingMaskIntoConstraints = false
+        previewCard.heightAnchor.constraint(equalToConstant: 46).isActive = true
+
+        let trimmedSample = sampleText
+            .replacingOccurrences(of: "\r\n", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let displaySample = trimmedSample.isEmpty ? "选中文本预览效果" : String(trimmedSample.prefix(36))
+        previewLabel.stringValue = displaySample
+        previewLabel.font = .systemFont(ofSize: 15, weight: .medium)
+        previewLabel.lineBreakMode = .byTruncatingTail
+        previewLabel.translatesAutoresizingMaskIntoConstraints = false
+        previewCard.addSubview(previewLabel)
+        NSLayoutConstraint.activate([
+            previewLabel.leadingAnchor.constraint(equalTo: previewCard.leadingAnchor, constant: 14),
+            previewLabel.trailingAnchor.constraint(equalTo: previewCard.trailingAnchor, constant: -14),
+            previewLabel.centerYAnchor.constraint(equalTo: previewCard.centerYAnchor)
+        ])
+        add(previewCard)
+
+        // Two rows of curated presets + default reset (8 buttons total in 4x2 grid).
+        let entries: [(label: String, hex: String?)] =
+            MarkdownTextColorPreset.presets.map { ($0.label, $0.hex) } + [("恢复默认", nil)]
+        for rowStart in stride(from: 0, to: entries.count, by: 4) {
+            let row = NSStackView()
+            row.orientation = .horizontal
+            row.distribution = .fillEqually
+            row.spacing = 8
+            for entry in entries[rowStart..<min(rowStart + 4, entries.count)] {
+                let swatchTitle = entry.hex == nil ? entry.label : "● " + entry.label
+                let btn = ActionButton(swatchTitle) { [weak self] in
+                    self?.selectColor(entry.hex)
+                }
+                btn.controlHeight = 32
+                btn.horizontalPadding = 8
+                btn.font = .systemFont(ofSize: 12, weight: .medium)
+                btn.setAccessibilityIdentifier("MarkdownColorSwatch-" + (entry.hex ?? "default"))
+                row.addArrangedSubview(btn)
+                swatchButtons.append((entry.hex, btn))
+            }
+            add(row)
+        }
+
+        refreshSelection()
+        footer(acceptTitle: "确定")
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:)") }
+
+    private func selectColor(_ hex: String?) {
+        selectedHex = hex
+        refreshSelection()
+    }
+
+    private func refreshSelection() {
+        if let hex = selectedHex, let parsed = TextFeatures.parseSafeInlineHexColor(hex) {
+            previewLabel.textColor = parsed.color.readerEnsureContrast(against: theme.editor, target: 3.8)
+        } else {
+            previewLabel.textColor = theme.text
+        }
+        for (hex, button) in swatchButtons {
+            let isSelected = hex == selectedHex
+            button.fill = isSelected ? theme.selection : theme.button
+            button.hoverFill = theme.hover
+            button.borderColor = isSelected ? theme.accent : theme.border
+            if let hex, let parsed = TextFeatures.parseSafeInlineHexColor(hex) {
+                button.ink = parsed.color.readerEnsureContrast(against: button.fill, target: 3.5)
+            } else {
+                button.ink = theme.text
+            }
+        }
+    }
+}

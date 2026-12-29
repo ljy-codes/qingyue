@@ -1,0 +1,17 @@
+PRINT without-loaded-local-image: graphicWidths=[491.28] allowed=491.28
+PRINT with-loaded-local-image: graphicWidths=[680.0] allowed=491.28
+OVERLAY initial visibleHeaders=1 visible=CGRect(origin: __C.CGPoint(x: 0.0, y: 0.0), size: __C.CGSize(width: 580.0, height: 180.0))
+OVERLAY after-split-preview-scroll visibleHeaders=0 visible=CGRect(origin: __C.CGPoint(x: 0.0, y: 1800.0), size: __C.CGSize(width: 580.0, height: 180.0))
+OVERLAY after-explicit-refresh visibleHeaders=1 visible=CGRect(origin: __C.CGPoint(x: 0.0, y: 1800.0), size: __C.CGSize(width: 580.0, height: 180.0))
+CASE normal: attachments=1 notices=0
+BASE "before\nflowchart LR\nA --> B\nafter\n"
+RESULT "before\n￼\nafter\n"
+CASE nested-literal: attachments=1 notices=0
+BASE "before\n```mermaid\nflowchart LR\nA --> B\n```\nafter\n"
+RESULT "before\n￼\nafter\n"
+CASE longer-close: attachments=0 notices=0
+BASE "before\nflowchart LR\nA --> B\nafter\n"
+RESULT "before\nflowchart LR\nA --> B\nafter\n"
+CASE unknown-language: attachments=1 notices=0
+BASE "before\nflowchart LR\nA --> B\nafter\n"
+RESULT "before\n￼\nafter\n"

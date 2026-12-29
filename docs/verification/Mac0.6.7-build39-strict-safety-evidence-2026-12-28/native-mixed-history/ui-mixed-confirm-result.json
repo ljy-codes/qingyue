@@ -1,0 +1,13 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"windows\":[\"mixed-newlines.txt — 轻阅旗舰版\"],\"buttons\":[null,null,null,null,null,null,null,null,null,\"打开\",\"保存\",\"返回预览\",null,\"+\",null,\"清除最近记录\",\"查找\",\"Aa\",\"整理 TXT\",null,null,null]}"
+    },
+    {
+      "type": "text",
+      "text": "MacOS Automator MCP v0.4.7, started at 2026-12-28T15:05:21.512Z"
+    }
+  ],
+  "isError": false
+}

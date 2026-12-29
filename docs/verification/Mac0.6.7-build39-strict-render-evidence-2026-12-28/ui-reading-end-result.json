@@ -1,0 +1,13 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"buttons\":[null,null,null,null,null,null,null,null,null,\"打开\",\"编辑原文\",null,\"+\",null,\"清除最近记录\",\"查找\",\"Aa\",null,null,null],\"scroll\":1}"
+    },
+    {
+      "type": "text",
+      "text": "MacOS Automator MCP v0.4.7, started at 2026-12-28T15:03:30.063Z"
+    }
+  ],
+  "isError": false
+}

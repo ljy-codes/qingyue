@@ -1,0 +1,10 @@
+{
+  "attachments" : 1,
+  "case" : "nested-literal",
+  "diagramPreview" : "before\n￼\nafter\n",
+  "notices" : [
+
+  ],
+  "plainPreview" : "before\n```mermaid\nflowchart LR\nA --> B\n```\nafter\n",
+  "source" : "before\n\n````markdown\n```mermaid\nflowchart LR\nA --> B\n```\n````\n\nafter\n"
+}

@@ -1,8 +1,8 @@
 # 轻阅 · 开发空间
 
-当前版本：**旗舰版 0.6.7 · Mac 构建 36**。目标为 Intel 与 Apple Silicon Mac / macOS 13+，使用 Swift、AppKit 和系统文本组件，无第三方运行时。
+当前版本：**旗舰版 0.6.8 · Mac 构建 40**。目标为 Intel 与 Apple Silicon Mac / macOS 13+，使用 Swift、AppKit 和系统文本组件，无第三方运行时。
 
-当前分支为 `mac`；`main` 维护公共契约，`windows` 维护 Windows 实现。公开入口见[文档导航](../docs/README.md)与[构建 36 全面升级与 Windows 参考图集](../docs/Mac0.6.7构建36全面升级与Windows参考图集-2026-12-25.md)。本次交付的 50 套全量回归通过。
+当前分支为 `mac`；`main` 维护公共契约，`windows` 维护 Windows 实现。公开入口见[文档导航](../docs/README.md)与[构建 39 视觉与阅读编辑升级与 Windows 参考图集](../docs/Mac0.6.7构建39视觉与阅读编辑升级与Windows参考图集-2026-12-28.md)。默认回归入口 **53/53 套**全量回归通过（另含独立 opt-in `ModalSafetyTests`）。
 
 ## 目录
 
@@ -21,9 +21,9 @@
 bash scripts/build.sh
 ```
 
-输出：`../交付产品/轻阅-macOS-0.6.7/轻阅.app`、`SHA256SUMS.txt` 和 `轻阅-macOS-0.6.7-交付.zip`。构建缓存写入 `build/`，不提交到 Git。
+输出：`../交付产品/轻阅-macOS-0.6.8/轻阅.app`、`SHA256SUMS.txt` 和 `轻阅-macOS-0.6.8-交付.zip`。构建缓存写入 `build/`，不提交到 Git。
 
-官方附件名为 `qingyue-macos-universal-0.6.7.zip`，通过 [Release](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-macos) 下载；本地产物目录不作为仓库下载链接。用户本地文件与备份保留原则见[本地文件说明](../docs/本地文件说明.md)。
+官方附件名为 `qingyue-macos-universal-0.6.8.zip`，通过 Release 下载；本地产物目录不作为仓库下载链接。用户本地文件与备份保留原则见[本地文件说明](../docs/本地文件说明.md)。
 
 默认目标为 universal（x86_64 + arm64）。可用 `QINGYUE_ARCH=x86_64` 或 `QINGYUE_ARCH=arm64` 选择单架构构建；`QINGYUE_MACOS_TARGET` 可显式提高最低系统版本，默认 macOS 13.0。
 

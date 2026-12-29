@@ -1,0 +1,13 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"windows\":[\"\",\"mixed-newlines.txt — 轻阅旗舰版\"],\"first\":{\"role\":\"AXWindow\",\"name\":null,\"value\":null,\"description\":\"窗口\",\"children\":[{\"role\":\"AXList\",\"name\":\"列表\",\"value\":null,\"description\":\"列表\",\"children\":[{\"role\":\"AXButton\",\"name\":\"STRICT啊EDIT啊MARKERNORMALCONTROL\",\"value\":null,\"description\":\"STRICT啊EDIT啊MARKERNORMALCONTROL\",\"children\":[]},{\"role\":\"AXButton\",\"name\":\"STRICT\",\"value\":null,\"description\":\"STRICT\",\"children\":[]}]}]},\"mainText\":\"FIRST baseline\\nSECOND baseline\\nTHIRD baseline\\nSTRICT a EDIT a MARKERNORMALCONTROL\"}"
+    },
+    {
+      "type": "text",
+      "text": "MacOS Automator MCP v0.4.7, started at 2026-12-28T15:10:52.446Z"
+    }
+  ],
+  "isError": false
+}

@@ -1,0 +1,10 @@
+BIG5 original=繁體中文測試，閱讀器, automaticCodec=gb18030, automaticText=羉砰いゅ代刚綷弄竟, exact=false, explicitExact=true
+UTF16 fullOpenExact=true
+UTF16 tailOpen=failure error=此文件包含二进制内容，或使用尚不支持的编码。请选择文本文件，或手动指定编码重新打开。
+MINIMUM utf16LE bytes=4102, startOffset=6, alignedUTF16=true, slicePrefix=41 00 0A 00 41 00 0A 00, fullOpenExact=true
+MINIMUM utf16LE explicitTail=failure error=此文件包含二进制内容，或使用尚不支持的编码。请选择文本文件，或手动指定编码重新打开。
+MINIMUM utf16BE bytes=4102, startOffset=6, alignedUTF16=true, slicePrefix=00 41 00 0A 00 41 00 0A, fullOpenExact=true
+MINIMUM utf16BE explicitTail=failure error=此文件包含二进制内容，或使用尚不支持的编码。请选择文本文件，或手动指定编码重新打开。
+PRODUCTION utf16LE bytes=52494338, exceedsMaximum=true, defaultTailBytes=8388608, alignedUTF16=true
+PRODUCTION utf16LE explicitDefaultTail=failure error=此文件包含二进制内容，或使用尚不支持的编码。请选择文本文件，或手动指定编码重新打开。
+MIXEDTAIL export=failure lineEnding=mixed, error=文件含有混合换行。请先选择统一为 LF 或 CRLF，再保存修改。

@@ -1,0 +1,4 @@
+ModalSafetyTests standalone compile, product source unchanged
+
+COMPILE_EXIT_CODE=0
+ELAPSED_SECONDS=107.805
