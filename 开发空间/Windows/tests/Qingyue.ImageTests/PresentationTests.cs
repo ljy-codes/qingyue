@@ -60,7 +60,7 @@ internal static partial class Program
             foreach (var heading in paragraphs.Where(p => p.Tag is ReadingBlock { Kind: ReadingBlockKind.Heading }))
             {
                 int level = ((ReadingBlock)heading.Tag).Level;
-                double factor = level switch { 1 => 2, 2 => 1.6, 3 => 1.35, 4 => 1.2, 5 => 1.1, _ => 1 };
+                double factor = level switch { 1 => 1.65, 2 => 1.4, 3 => 1.2, 4 => 1.2, 5 => 1.1, _ => 1 };
                 Check(Math.Abs(heading.FontSize - fontSize * factor) < .001,
                     $"字号 {fontSize} 时 H{level} 仍为 {heading.FontSize}，应为 {fontSize * factor}");
                 Check(Math.Abs(heading.LineHeight - heading.FontSize * 1.75) < .001, "标题行高未跟随当前阅读外观的默认行距");
@@ -144,7 +144,7 @@ internal static partial class Program
             {
                 AssertPositionPreserved(host, () => Present(reading, host, setting.Item1, setting.Item2), rich ? "完整富阅读" : "单 Run 阅读");
                 var heading = reading.Document.Blocks.OfType<Paragraph>().First();
-                Check(Math.Abs(heading.FontSize - setting.Item1 * 2) < .001, "完整阅读标题字号没有同步");
+                Check(Math.Abs(heading.FontSize - setting.Item1 * 1.65) < .001, "完整阅读标题字号没有同步");
                 if (!rich)
                     Check(reading.Document.Blocks.OfType<Paragraph>().All(p => p.Inlines.Count == 1 && p.Inlines.FirstInline is Run),
                         "呈现更新破坏了单 Run 阅读约束");
@@ -166,7 +166,7 @@ internal static partial class Program
         Present(preview, 20, 420);
         preview.Update("# 新文\n\n正文");
         Check(preview.FontSize == 20 && preview.Document.FontSize == 20 &&
-            ((Paragraph)preview.Document.Blocks.FirstBlock).FontSize == 40, "后续正文更新丢失新字号");
+            ((Paragraph)preview.Document.Blocks.FirstBlock).FontSize == 33, "后续正文更新丢失新字号");
         Layout(preview, 1000);
         Check(Math.Abs(preview.Document.PagePadding.Left - 290) < 1, "后续正文更新丢失新阅读宽度");
     }

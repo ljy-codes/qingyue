@@ -31,12 +31,12 @@ Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 public static class QingyueLifecycleNative {
+    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
 }
 '@
 $oldDpi = [QingyueLifecycleNative]::SetThreadDpiAwarenessContext([IntPtr](-4))
-$keys = New-Object -ComObject WScript.Shell
 $script:processes = [Collections.Generic.List[Diagnostics.Process]]::new()
 $script:primary = $null
 $script:mainHandle = [IntPtr]::Zero
@@ -149,7 +149,11 @@ function Snapshot([string]$Label) {
         $bitmap = [Drawing.Bitmap]::new([int][Math]::Ceiling($bounds.Width),[int][Math]::Ceiling($bounds.Height))
         $graphics = [Drawing.Graphics]::FromImage($bitmap)
         try {
-            $graphics.CopyFromScreen([int]$bounds.X,[int]$bounds.Y,0,0,$bitmap.Size)
+            # Capture only the fixture window, even if another app has focus.
+            $dc = $graphics.GetHdc()
+            try {
+                if (-not [QingyueLifecycleNative]::PrintWindow($script:mainHandle,$dc,2)) { throw "Fixture capture failed" }
+            } finally { $graphics.ReleaseHdc($dc) }
             $bitmap.Save((Join-Path $runRoot ($Label + '.png')), [Drawing.Imaging.ImageFormat]::Png)
         } finally { $graphics.Dispose(); $bitmap.Dispose() }
     }
@@ -161,12 +165,6 @@ function Invoke-Observed($Element, [string]$Description) {
         throw "Observed control has no InvokePattern: $Description"
     }
     ([Windows.Automation.InvokePattern]$pattern).Invoke()
-}
-function Send-MainKeys([string]$Sequence) {
-    [void][QingyueLifecycleNative]::SetForegroundWindow($script:mainHandle)
-    [void]$keys.AppActivate($script:primary.Id)
-    Start-Sleep -Milliseconds 80
-    $keys.SendKeys($Sequence)
 }
 function Start-Actual([string[]]$Paths = @(), [switch]$Secondary) {
     $info = [Diagnostics.ProcessStartInfo]::new()
@@ -260,13 +258,12 @@ function Open-FromLibrary([string]$Path, [string]$Label) {
     $selection = $null
     if (-not $item.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$selection)) { throw 'Reading item has no SelectionItemPattern.' }
     ([Windows.Automation.SelectionItemPattern]$selection).Select()
-    $item.SetFocus()
-    Send-MainKeys '{ENTER}'
+    Invoke-Observed (Find-Visible $item -Name ("打开 " + $fileName) -Type 'Button') 'selected library file open button'
     Assert-Document $Path $Label
 }
 function Open-FromQuick([string]$Path, [string]$Label) {
     Snapshot ($Label + '-before-quick')
-    Send-MainKeys '^+p'
+    Invoke-Observed (Find-Visible (Main-Root) -Id 'ShellQuickButton' -Type 'Button') 'quick-open navigation'
     $dialog = Wait-Until {
         @(Owned-Windows $script:primary | Where-Object { (Visible $_) -and $_.Current.Name -eq '快速打开' } | Select-Object -First 1)[0]
     } 'actual quick-open dialog'
@@ -342,11 +339,14 @@ try {
 
     $script:stage = 'explicit-tab-choice-and-reading'
     Snapshot 'before-tab-choice'
-    Send-MainKeys '^1'
+    Invoke-Observed (Find-Visible (Main-Root) -Id 'ShellDocumentButton' -Type 'Button') 'return to document'
+    $strip = Wait-Until { Find-Visible (Main-Root) -Id 'TabStrip' } 'document tabs'
+    $firstTab = Find-Visible $strip -Type 'TabItem'
+    $firstTab.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
     Assert-Document $paths.A 'selected-tab-A'
     $preview = Find-Visible (Main-Root) -Name '只读阅读视图'
     if (-not $preview) {
-        Send-MainKeys '^r'
+        Invoke-Observed (Find-Visible (Main-Root) -Id 'ReadingButton' -Type 'Button') 'return to reading'
         $preview = Wait-Until { Find-Visible (Main-Root) -Name '只读阅读视图' } 'actual readonly A reading view'
     }
     $scrollProvider = $null
@@ -356,10 +356,9 @@ try {
         $scrollProvider.SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, 80)
         [void](Wait-Until { $scrollProvider.Current.VerticalScrollPercent -gt 50 } 'actual reading viewport moved')
     } else {
-        [void][QingyueLifecycleNative]::SetForegroundWindow($script:mainHandle)
-        [void]$keys.AppActivate($script:primary.Id)
-        $preview.SetFocus()
-        $keys.SendKeys('^{END}')
+        $bar = Wait-Until { Find-Visible $preview -Type 'ScrollBar' } 'reading view scrollbar'
+        $range = $bar.GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern)
+        $range.SetValue($range.Current.Maximum * .8)
     }
     [void](Wait-Until {
         $status = Find-Visible (Main-Root) -Id 'ReadingStatus'

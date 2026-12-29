@@ -13,24 +13,48 @@ internal static class MermaidBlock
         block.Kind == ReadingBlockKind.Code &&
         string.Equals(block.CodeLanguage, "mermaid", StringComparison.OrdinalIgnoreCase);
 
-    internal static FrameworkElement Create(ReadingBlock block, double fontSize, bool sourceBelow = false,
-        Budget? budget = null)
+    private sealed record Parsed(SequenceDiagram? Sequence, MermaidFlowchart? Flowchart, string? Error);
+    private static readonly Dictionary<string, Parsed> Cache = new();
+    private static Parsed Prepare(string text)
     {
-        string input = block.Text.TrimStart('\ufeff', ' ', '\t', '\r', '\n');
-        bool flowchartSource = input.StartsWith("flowchart", StringComparison.OrdinalIgnoreCase) ||
-            input.StartsWith("graph", StringComparison.OrdinalIgnoreCase);
+        string key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
+        lock (Cache) if (Cache.TryGetValue(key, out var hit)) return hit;
+        var input = text.TrimStart('\ufeff', ' ', '\t', '\r', '\n');
         SequenceDiagram? sequence = null;
         MermaidFlowchart? flowchart = null;
         string? error;
-        bool parsed;
-        if (flowchartSource)
+        if (input.StartsWith("flowchart", StringComparison.OrdinalIgnoreCase) || input.StartsWith("graph", StringComparison.OrdinalIgnoreCase))
         {
-            parsed = MermaidFlowchart.TryParse(block.Text, out flowchart, out error);
+            if (!MermaidFlowchart.TryParse(text, out flowchart, out error)) flowchart = null;
         }
-        else
+        else if (!MermaidSequence.TryParse(text, out sequence, out error)) sequence = null;
+        var result = new Parsed(sequence, flowchart, error);
+        lock (Cache)
         {
-            parsed = MermaidSequence.TryParse(block.Text, out sequence, out error);
+            if (Cache.Count >= 32) Cache.Remove(Cache.Keys.First());
+            Cache[key] = result;
         }
+        return result;
+    }
+
+    internal static void Preload(ReadingModel model, CancellationToken token)
+    {
+        var budget = new Budget();
+        foreach (var block in model.Blocks.Where(IsMermaid))
+        {
+            token.ThrowIfCancellationRequested();
+            if (!budget.TakeBlock(block)) break;
+            Prepare(block.Text);
+        }
+    }
+
+    internal static FrameworkElement Create(ReadingBlock block, double fontSize, bool sourceBelow = false,
+        Budget? budget = null)
+    {
+        var (sequence, flowchart, error) = Prepare(block.Text);
+        bool parsed = sequence != null || flowchart != null;
+        bool flowchartSource = flowchart != null || block.Text.TrimStart().StartsWith("graph", StringComparison.OrdinalIgnoreCase)
+            || block.Text.TrimStart().StartsWith("flowchart", StringComparison.OrdinalIgnoreCase);
         int geometryCount = sequence?.Events.Count ?? flowchart?.Edges.Count ?? 0;
         if (parsed && budget is not null && !budget.TakeEvents(geometryCount))
         {
@@ -45,20 +69,23 @@ internal static class MermaidBlock
             Margin = new Thickness(0, 0, 0, 12)
         };
         title.SetResourceReference(TextBlock.ForegroundProperty, "AccentTextBrush");
-        content.Children.Add(title);
+        if (!parsed || flowchart != null) content.Children.Add(title);
         if (parsed)
         {
-            var hint = new TextBlock
-            {
-                Text = "宽图可使用底部横向滚动条查看全部角色。",
-                FontSize = Math.Max(11, fontSize * .75), TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 0, 0, 10)
-            };
-            hint.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-            content.Children.Add(hint);
-            content.Children.Add(flowchart is not null
+            FrameworkElement view = flowchart is not null
                 ? new MermaidFlowchartView(flowchart, Math.Clamp(fontSize * .85, 11, 22))
-                : new MermaidSequenceView(sequence!, Math.Clamp(fontSize * .85, 11, 22)));
+                : new MermaidSequenceView(sequence!, Math.Clamp(fontSize * .85, 11, 22));
+            view.HorizontalAlignment = HorizontalAlignment.Center;
+            view.Cursor = System.Windows.Input.Cursors.Hand;
+            view.ToolTip = "点击放大图表";
+            view.MouseLeftButtonUp += (_, e) =>
+            {
+                if (e.OriginalSource is System.Windows.Controls.Primitives.Thumb) return;
+                var bitmap = view is MermaidFlowchartView flow ? flow.Snapshot(2) : ((MermaidSequenceView)view).Snapshot(2);
+                if (bitmap != null) new ReaderImageWindow(bitmap, "Mermaid", Window.GetWindow(view)).Show();
+                e.Handled = true;
+            };
+            content.Children.Add(view);
         }
         else
         {
@@ -99,7 +126,7 @@ internal static class MermaidBlock
         }
         var panel = new Border
         {
-            Child = content, Padding = new Thickness(16), BorderThickness = new Thickness(1),
+            Child = content, Padding = new Thickness(parsed && sequence != null ? 0 : 16), BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8), HorizontalAlignment = HorizontalAlignment.Stretch
         };
         panel.Tag = parsed;

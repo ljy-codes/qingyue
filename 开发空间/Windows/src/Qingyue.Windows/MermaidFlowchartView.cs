@@ -35,7 +35,9 @@ public sealed class MermaidFlowchartView : UserControl
     public double DiagramWidth { get; private set; }
     public double DiagramHeight { get; private set; }
 
-    public BitmapSource? CreateClipboardSnapshot()
+    public BitmapSource? CreateClipboardSnapshot() => Snapshot(1);
+
+    internal BitmapSource? Snapshot(int scale)
     {
         Dispatcher.VerifyAccess();
         if (!double.IsFinite(DiagramWidth) || !double.IsFinite(DiagramHeight) ||
@@ -49,7 +51,8 @@ public sealed class MermaidFlowchartView : UserControl
         canvas.Measure(new Size(width, height));
         canvas.Arrange(new Rect(0, 0, width, height));
         canvas.UpdateLayout();
-        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        if ((long)width * height * scale * scale > MaximumSnapshotPixels || width * scale > MaximumSnapshotWidth || height * scale > MaximumSnapshotHeight) scale = 1;
+        var bitmap = new RenderTargetBitmap(width * scale, height * scale, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         bitmap.Render(canvas);
         bitmap.Freeze();
         return bitmap;

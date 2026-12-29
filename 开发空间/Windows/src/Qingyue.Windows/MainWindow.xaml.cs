@@ -42,6 +42,7 @@ public partial class MainWindow : Window
         UpdateService? updateService = null, bool enableStartupUpdateCheck = true)
     {
         this.dataDirectory = dataDirectory;
+        InitializeHistory();
         this.restoreSession = restoreSession;
         settings = ReaderSettings.Load(dataDirectory);
         this.updateService = updateService ?? new UpdateService(CurrentApplicationVersion());
@@ -183,6 +184,9 @@ public partial class MainWindow : Window
         var tab = new EditorTab(file);
         tab.MarkdownWriter.ContinuePlainHeadings = () => settings.FormattingContinueNumbers;
         tab.MarkdownWriter.OutlineMode = () => settings.OutlineWritingMode;
+        tab.WordCount = Writing.Count(file.Text);
+        tab.Editor.SizeChanged += (_, _) => UpdateWritingView(tab, false);
+        tab.Editor.Loaded += (_, _) => UpdateWritingView(tab, false);
         AttachTextEditing(tab);
         if (file.IsReadOnlyTail) ConfigureTail(tab);
         ConfigureEditor(tab);
@@ -198,6 +202,7 @@ public partial class MainWindow : Window
             }
             string oldText = tab.File.Text;
             tab.File.Text = Normalize(tab.Editor.Text);
+            RecordWriting(tab);
             tab.ReleaseReadingResources();
             if (!string.Equals(oldText, tab.File.Text, StringComparison.Ordinal))
                 RepairAnnotationsAfterTextChange(tab, oldText, tab.File.Text);
@@ -215,6 +220,8 @@ public partial class MainWindow : Window
         {
             if (CurrentTab == tab)
             {
+                UpdateWritingView(tab, true);
+                if (!tab.IsReading && tab.Kind == TextKind.Plain) FollowReadingOutline(tab);
                 RefreshLocation(); RefreshAnnotationHighlights(); RefreshMarkdownWriting();
                 if (tab.Editor.IsKeyboardFocusWithin) QueueMarkdownLocate(tab, true);
             }
@@ -271,8 +278,7 @@ public partial class MainWindow : Window
     private void ConfigureEditor(EditorTab tab)
     {
         tab.Editor.FontSize = settings.FontSize;
-        // TextBox line-index APIs assume the font's natural line height.
-        // A custom attached LineHeight makes their visual-row offsets drift.
+        ConfigureWriting(tab);
         tab.Editor.TextWrapping = settings.Wrap ? TextWrapping.Wrap : TextWrapping.NoWrap;
         tab.Editor.HorizontalScrollBarVisibility = settings.Wrap ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
         tab.LineNumbers.FontSize = settings.FontSize;
@@ -287,6 +293,8 @@ public partial class MainWindow : Window
         DetachMarkdownEditor();
         if (CurrentTab is not { } tab) { DocumentHost.Content = null; RefreshShellNavigation(); return; }
         NavigationTabChanging(tab);
+        ApplySidebar();
+        UpdateWritingView(tab, false);
         DocumentHost.Content = tab.IsReading && tab.Rendered is not null ? tab.Preview : tab.EditorSurface;
         ReturnPositionButton.IsEnabled = tab.ReturnAnchor is not null;
         ReadingButton.Content = tab.Kind == TextKind.Markdown
@@ -298,6 +306,7 @@ public partial class MainWindow : Window
         {
             outlineGeneration++;
             OutlineList.ItemsSource = BuildOutlineItems(tab, tab.Reading);
+            FollowReadingOutline(tab);
         }
         else
         {
@@ -327,6 +336,7 @@ public partial class MainWindow : Window
             if (generation != outlineGeneration || CurrentTab != tab || tab.File.Text != text || tab.Kind != kind || tab.IsReading) return;
             tab.Reading = model;
             OutlineList.ItemsSource = BuildOutlineItems(tab, model);
+            FollowReadingOutline(tab);
         }
         catch (Exception ex)
         {
@@ -343,11 +353,14 @@ public partial class MainWindow : Window
         EndingCombo.SelectedItem = tab.File.LineEnding;
         updatingControls = false;
         RefreshTailControls(tab);
+        StatusText.ToolTip = ReadingStatus.ToolTip = tab.File.Path;
         StatusText.Text = (tab.File.IsReadOnlyTail ? "只读 · 文件尾部 8 MiB" : tab.IsReading ? "阅读" : "编辑") +
             $" · {ReadingStatistics(tab.File.Text)} · {tab.File.Text.Length:N0} 字符" +
             (tab.File.IsDirty ? " · 未保存" : " · 已保存") +
             (!tab.File.IsReadOnlyTail && !PreviewLimits.CanRender(tab.File.Text, tab.Kind) && tab.IsReading ? " · 超过 50 万正文字符，原文阅读" : "") +
-            (tab.File.Path is null ? " · 未命名文档" : " · " + tab.File.Path);
+            " · " + DisplayPath(tab);
+        if ((tab.IsReading || tab.Kind == TextKind.Plain) && !tab.File.IsReadOnlyTail)
+            StatusText.Text = (tab.File.IsDirty ? "未保存" : "已保存") + " · " + DisplayPath(tab);
         ReadingTitle.Text = tab.File.Title + (tab.File.IsDirty ? "  •" : "");
         ReadingStatus.Text = ReadingProgressText(tab);
         BookmarkButton.Content = CurrentBookmarks(tab).Any() ? "书签已标记" : "添加书签";
@@ -364,6 +377,13 @@ public partial class MainWindow : Window
         // WPF may insert CRLF; source offsets are always normalized to UTF-16 LF.
         if (tab.IsReading && tab.Rendered is not null) caret = EditorOffset(tab, caret);
         var location = tab.Positions.Location(caret);
+        if (tab.Kind == TextKind.Plain && !tab.IsReading && !tab.File.IsReadOnlyTail)
+        {
+            ResetDay();
+            LocationText.Text = (tab.Editor.SelectionLength > 0 ? $"已选 {Writing.Count(tab.Editor.SelectedText)} 字 · " : "")
+                + $"行 {location.Line:N0}，列 {location.Column:N0} · {tab.WordCount} 字 · 今日 {settings.TodayWords}/{settings.WritingGoal}";
+            return;
+        }
         LocationText.Text = $"行 {location.Line:N0}，列 {location.Column:N0}" +
             (!tab.IsReading && tab.Editor.SelectionLength > 0 ? $" · 已选 {tab.Editor.SelectionLength:N0}" : "");
     }
@@ -505,6 +525,7 @@ public partial class MainWindow : Window
         annotationsDirty = true;
         TrackSavedBaseline(tab);
         bool kindChanged = RefreshAutomaticKind(tab);
+        SaveHistory(tab, false);
         tab.NotifyChanged();
         AddRecent(fullPath);
         int savedAnchor = ResumeSourceAnchor(tab);
@@ -594,6 +615,7 @@ public partial class MainWindow : Window
         int anchor = CurrentSourceAnchor(tab);
         bool wasReading = tab.IsReading;
         tab.Kind = kind;
+        ConfigureWriting(tab);
         tab.IsReading = false;
         tab.ReleaseReadingResources();
         if (wasReading) EnterReading(tab, anchor);

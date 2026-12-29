@@ -44,6 +44,7 @@ public partial class MainWindow
             case "information": ShowFileInformation(); break;
             case "toggleNavigation": ToggleNavigation(); break;
             case "outline":
+                if (CurrentTab is { } activeTab) activeTab.ExplicitSidebar = true;
                 settings.Sidebar = !(Sidebar.Visibility == Visibility.Visible && SidebarTabs.SelectedItem == OutlineTab);
                 ApplySidebar();
                 if (settings.Sidebar) { SidebarTabs.SelectedItem = OutlineTab; OutlineList.Focus(); }
@@ -75,7 +76,7 @@ public partial class MainWindow
     {
         if (ShellNavigation is null) return;
         bool navVisible = settings.NavigationVisible && !focusMode;
-        bool compact = (ActualWidth > 0 ? ActualWidth : Width) < 1100 || focusMode;
+        bool compact = (!HomeVisible && !LibraryVisible) || (ActualWidth > 0 ? ActualWidth : Width) < 1100 || focusMode;
         ShellNavigation.Visibility = navVisible ? Visibility.Visible : Visibility.Collapsed;
         ShellNavigationColumn.Width = new GridLength(navVisible ? (compact ? 60 : 148) : 0);
         if (ShellNavigationCloseButton is not null)
@@ -93,7 +94,7 @@ public partial class MainWindow
             toggle.ToolTip = navTip;
             System.Windows.Automation.AutomationProperties.SetName(toggle, navName);
         }
-        string sideTip = (settings.Sidebar && !focusMode ? "收起侧栏" : "展开侧栏") + " · Ctrl+B";
+        string sideTip = (Sidebar.Visibility == Visibility.Visible && !focusMode ? "收起侧栏" : "展开侧栏") + " · Ctrl+B";
         foreach (var toggle in new[] { SidebarToggle, ReadingSidebarToggle })
         {
             if (toggle is null) continue;
@@ -120,18 +121,30 @@ public partial class MainWindow
         RefreshShellChrome(current);
     }
 
+    private void ShowMoreMenu(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { ContextMenu: { } menu } button) return;
+        menu.PlacementTarget = button;
+        menu.Placement = PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
     private void RefreshShellChrome(EditorTab? tab)
     {
         bool reading = tab is { IsReading: true, Rendered: not null };
         MainMenu.Visibility = focusMode ? Visibility.Collapsed : Visibility.Visible;
         BrandHeader.Visibility = reading ? Visibility.Collapsed : Visibility.Visible;
         ReadingToolbar.Visibility = reading ? Visibility.Visible : Visibility.Collapsed;
+        ReaderMore.Visibility = reading ? Visibility.Visible : Visibility.Collapsed;
+        EditorMore.Visibility = reading ? Visibility.Collapsed : Visibility.Visible;
         EditOnlyTools.Visibility = Visibility.Collapsed;
         EditorStatusControls.Visibility = !reading && ActualWidth >= 1080 ? Visibility.Visible : Visibility.Collapsed;
-        StatusText.Visibility = reading ? Visibility.Collapsed : Visibility.Visible;
+        StatusText.Visibility = Visibility.Visible;
+        LocationText.Visibility = reading ? Visibility.Collapsed : Visibility.Visible;
         ReadingStatus.Visibility = reading ? Visibility.Visible : Visibility.Collapsed;
         FocusButton.Visibility = focusMode ? Visibility.Visible : Visibility.Collapsed;
         ShellExitFocusButton.Visibility = focusMode ? Visibility.Visible : Visibility.Collapsed;
+        WritingStatsMenu.Visibility = HistoryMenu.Visibility = tab is { Kind: TextKind.Plain, File.IsReadOnlyTail: false } ? Visibility.Visible : Visibility.Collapsed;
         ShellStructureMenu.Visibility = tab?.Kind is TextKind.Json or TextKind.Jsonc ? Visibility.Visible : Visibility.Collapsed;
         ShellMarkdownMenu.Visibility = tab?.Kind == TextKind.Markdown ? Visibility.Visible : Visibility.Collapsed;
     }

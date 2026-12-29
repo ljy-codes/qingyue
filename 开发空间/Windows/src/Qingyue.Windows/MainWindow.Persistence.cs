@@ -125,6 +125,7 @@ public partial class MainWindow
                 return;
             }
             await AwaitMarkdownImageCompletionAsync();
+            await historyWrites;
             approvedShutdown = true; Close();
             // Another Closing handler may cancel the final close.
             if (IsVisible) approvedShutdown = false;
@@ -146,6 +147,7 @@ public partial class MainWindow
 
     public void CloseForShutdown()
     {
+        historyWrites.GetAwaiter().GetResult();
         approvedShutdown = true; persistTimer.Stop(); bookmarkSaveTimer.Stop(); searchGeneration++;
         Close();
     }

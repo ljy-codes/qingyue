@@ -46,20 +46,7 @@ public partial class MainWindow
         if (ReferenceEquals(text, statisticsSource)) return statisticsLabel;
         statisticsSource = text;
         bool approximate = text.Length > 500_000;
-        int words = 0;
-        if (approximate) words = text.Length / 2;
-        else
-        {
-            bool inWord = false;
-            foreach (char ch in text)
-            {
-                bool cjk = ch is >= '\u3400' and <= '\u4dbf' or >= '\u4e00' and <= '\u9fff'
-                    or >= '\u3040' and <= '\u30ff' or >= '\uac00' and <= '\ud7af';
-                bool latin = char.IsAsciiLetterOrDigit(ch) || ch is '_' or '\'' or >= '\u00c0' and <= '\u024f';
-                if (cjk || latin && !inWord) words++;
-                inWord = latin;
-            }
-        }
+        int words = approximate ? text.Length : Core.Writing.Count(text);
         statisticsLabel = approximate ? $"约 {words / 1000}k 字" : $"{words:N0} 字";
         if (words > 0) statisticsLabel += $" · 约 {(words + 379) / 380} 分钟";
         return statisticsLabel;

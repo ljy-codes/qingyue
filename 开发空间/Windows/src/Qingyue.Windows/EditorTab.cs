@@ -20,6 +20,8 @@ public sealed class EditorTab : INotifyPropertyChanged
     private RichTextBox? preview;
     public RichTextBox Preview => EnsurePreview();
     public bool IsPreviewCreated => preview is not null;
+    internal bool ExplicitSidebar, CenterPending;
+    internal int WordCount;
     public Grid EditorSurface { get; }
     public TextBlock LineNumbers { get; }
     public TextPositionIndex Positions { get; private set; }
@@ -350,7 +352,8 @@ public sealed class EditorTab : INotifyPropertyChanged
             changeMargin.Children.Add(marker);
         }
         LineNumbers.Text = string.Join("\n", output);
-        LineNumbers.LineHeight = Editor.FontSize * Editor.FontFamily.LineSpacing;
+        LineNumbers.LineHeight = double.IsNaN(TextBlock.GetLineHeight(Editor))
+            ? Editor.FontSize * Editor.FontFamily.LineSpacing : TextBlock.GetLineHeight(Editor);
         if (!double.IsNaN(top)) LineNumbers.Margin = new Thickness(8, top, 10, 0);
         }
         finally { updatingLines = false; }

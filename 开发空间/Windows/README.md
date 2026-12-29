@@ -1,6 +1,6 @@
 # 轻阅 Windows 开发与交付
 
-当前版本 **0.6.7 / Windows 构建 9**，.NET 10 + WPF。Mac 参考版本为 0.6.7 / 构建 36、37。Core 不依赖第三方 NuGet 包。
+当前版本 **0.6.7 / Windows 构建 10**，.NET 10 + WPF。Mac 参考版本为 0.6.7 / 构建 38、39。Core 不依赖第三方 NuGet 包。
 
 ## 构建
 
@@ -18,11 +18,15 @@ pwsh -File 开发空间/Windows/scripts/build-installer.ps1 -SkipPublish
 构建输出位于 `交付产品`：
 
 - `轻阅-Windows-x64/`：完整自包含应用目录。
-- `轻阅-0.6.7-Windows构建9-x64-setup.exe`：安装器（需本机具备 NSIS 3、MSVC x86 C++ Build Tools 与 Windows SDK）。
+- `轻阅-0.6.7-Windows构建10-x64-setup.exe`：安装器（需本机具备 NSIS 3、MSVC x86 C++ Build Tools 与 Windows SDK）。
 
 构建 5 曾部署到 `D:\专用工具\轻阅\应用`，根目录仅保留当前安装器及用户样本。自包含目录和便携 ZIP 是可重建的中间产物，不另作当前下载入口。[Windows 0.6.7 / 构建 5 Release](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows-build5) 只提供 `qingyue-windows-0.6.7-build5-x64-setup.exe`，与远端根目录安装器逐字节相同。构建脚本生成产物，不自动安装或签名；安装器第三方许可见 [installer/UPSTREAM.md](installer/UPSTREAM.md)。
 
-## 本轮实现
+## 构建 10
+
+使用合成文档运行 `Qingyue.UITests/Build10Checks.cs`，在 `artifacts/build10/screens` 生成 11 张界面图。设置 `QINGYUE_TEST_PDF=1` 可在全量回归中加入 Edge PDF 实测。发布后的进程回归使用 `scripts/test-resume-lifecycle.ps1 -ExePath <Qingyue.exe> -CaptureScreenshots`，通过 UI Automation 操作指定进程。
+
+## 早期实现
 
 `ReadingModel.cs` 在代码围栏之外把完整 SVG 及可选 div 包装合并为一个块，保留空行与子元素缩进。`SvgDiagram.cs` 解析本地受限 SVG，绘制文字、形状、路径和静态箭头；图像按阅读宽度缩放，冻结 PNG 可进入既有复制/HTML 导出管线。`cf.md` 的逐字节副本作为专项夹具，覆盖完整预览与导出。
 

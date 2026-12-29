@@ -18,6 +18,11 @@ public sealed record ReadingAppearanceSelection(
     public double? ReadingWidth { get; init; }
     public string? ReadingRhythm { get; init; }
     public bool? LineNumbers { get; init; }
+    public int? WritingWidth { get; init; }
+    public int? WritingFont { get; init; }
+    public bool? HighlightLine { get; init; }
+    public bool? DimParagraphs { get; init; }
+    public bool? Typewriter { get; init; }
     public bool? Wrap { get; init; }
     public bool? FollowSystemAppearance { get; init; }
 
@@ -38,6 +43,11 @@ public sealed record ReadingAppearanceSelection(
             "weave" => "weave", "paper" => "paper", _ => "quiet"
         };
         if (LineNumbers is { } lineNumbers) settings.LineNumbers = lineNumbers;
+        settings.WritingWidth = WritingWidth ?? settings.WritingWidth;
+        settings.WritingFont = WritingFont ?? settings.WritingFont;
+        settings.HighlightLine = HighlightLine ?? settings.HighlightLine;
+        settings.DimParagraphs = DimParagraphs ?? settings.DimParagraphs;
+        settings.Typewriter = Typewriter ?? settings.Typewriter;
         if (Wrap is { } wrap) settings.Wrap = wrap;
     }
 }
@@ -64,7 +74,7 @@ public static class ReadingAppearanceDialog
     private static readonly RhythmChoice[] RhythmChoices =
     [new("quiet", "静读 · 收起辅助信息"), new("weave", "编织 · 展开章节线索"), new("paper", "纸感 · 宽松呈现")];
 
-    private const string ReadingSample = "# 把今天留给一页好文字\n\n让阅读慢下来，给灵感留一个位置。这里展示正文、**重点**与引文的真实排版。\n\n> 读完之后，留下引文、备注和下一步。\n\n## 在本机，安心阅读\n\n每一页文字，都值得细细读过。预览可滚动，原文始终保留。\n\n- 收集灵感\n- 回到上次阅读的位置\n\n第二段示例正文，用来检查行高、段距与主题的阅读效果。\n\n第三段示例正文，让长文章也有舒适的呼吸。\n\n| 内容 | 查看方式 |\n| --- | --- |\n| 图片 | 按正文宽度显示 |\n| 表格 | 保留字段与层次 |\n\n```json\n{ \"offline\": true, \"chapters\": 12 }\n```";
+    private const string ReadingSample = "# 在山中喝茶\n\n清晨的雾还未散，竹叶在窗外轻轻翻动。\n\n> 阅读不是逃离，而是把注意力还给当下。\n\n`let focus = true`\n\n把喜欢的句子留下，也为新的想法留一点空白。";
 
     public static ReadingAppearanceSelection? Show(Window owner, ReaderSettings settings)
     {
@@ -84,7 +94,7 @@ public static class ReadingAppearanceDialog
         var dialog = Dialogs.Shell(owner, "阅读外观", Math.Min(1020, availableWidth));
         NameScope.SetNameScope(dialog, new NameScope());
         dialog.SizeToContent = SizeToContent.Manual;
-        dialog.Height = Math.Min(700, availableHeight);
+        dialog.Height = Math.Min(732, availableHeight);
         dialog.MaxHeight = availableHeight;
         dialog.MinWidth = Math.Min(640, availableWidth);
         dialog.MinHeight = Math.Min(440, availableHeight);
@@ -236,13 +246,13 @@ public static class ReadingAppearanceDialog
 
         void Field(StackPanel target, string caption, Control control)
         {
-            var row = new Grid { Margin = new Thickness(0, 0, 0, 11) };
+            var row = new Grid { Margin = new Thickness(0, 0, 0, 6) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(68) });
             row.ColumnDefinitions.Add(new ColumnDefinition());
             var label = Label(caption, 12.5);
             label.Margin = new Thickness(0, 0, 8, 0);
             row.Children.Add(label);
-            control.MinHeight = 32;
+            control.MinHeight = 27;
             control.HorizontalAlignment = HorizontalAlignment.Stretch;
             Grid.SetColumn(control, 1);
             row.Children.Add(control);
@@ -281,8 +291,20 @@ public static class ReadingAppearanceDialog
 
         var lineNumbers = Named(new CheckBox { Content = "编辑模式显示行号", IsChecked = settings.LineNumbers, Margin = new Thickness(0, 0, 0, 10) }, "AppearanceLineNumbers", "显示行号");
         var wrapping = Named(new CheckBox { Content = "编辑模式自动换行", IsChecked = settings.Wrap, Margin = new Thickness(0, 0, 0, 4) }, "AppearanceWrap", "自动换行");
+        readingGroup.Children.Add(new TextBlock { Text = "TXT 写作与编辑显示", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0,0,0,10) });
+        var writingFont = new ComboBox { ItemsSource = new[] { "微软雅黑（正文）", "宋体", "霞鹜文楷", "等宽" }, SelectedIndex = settings.WritingFont };
+        Field(readingGroup, "TXT 字体", writingFont);
+        var writingWidth = Numbers([new(600,"窄 · 600"), new(720,"标准 · 720"), new(860,"宽 · 860"), new(0,"全宽")], settings.WritingWidth);
+        Field(readingGroup, "写作版心", writingWidth);
+        CheckBox Option(string label, bool value) => new() { Content = label, IsChecked = value, Margin = new Thickness(0,6,0,2) };
+        var highlight = Option("当前行高亮提示", settings.HighlightLine);
+        var dim = Option("专注时淡化非当前段落", settings.DimParagraphs);
+        var typewriter = Option("打字机滚动（光标行居中）", settings.Typewriter);
         readingGroup.Children.Add(lineNumbers);
         readingGroup.Children.Add(wrapping);
+        readingGroup.Children.Add(highlight);
+        readingGroup.Children.Add(dim);
+        readingGroup.Children.Add(typewriter);
         controlsHost.Children.Add(readingGroup);
 
         // --- Section 1: Theme Appearance (Mac-style 2-column 5-swatch cards + synchronized ComboBox) ---
@@ -503,6 +525,9 @@ public static class ReadingAppearanceDialog
             ReadingRhythm = rhythm.SelectedValue as string ?? "quiet",
             LineNumbers = lineNumbers.IsChecked == true,
             FollowSystemAppearance = follow.IsChecked == true,
+            WritingWidth = (int)((writingWidth.SelectedItem as NumberChoice)?.Value ?? 720),
+            WritingFont = writingFont.SelectedIndex, HighlightLine = highlight.IsChecked == true,
+            DimParagraphs = dim.IsChecked == true, Typewriter = typewriter.IsChecked == true,
             Wrap = wrapping.IsChecked == true
         };
 
@@ -576,9 +601,9 @@ public static class ReadingAppearanceDialog
             var rendered = RenderedReading.Markdown(ReadingModel.Build(ReadingSample, TextKind.Markdown), ReadingSample, null,
                 presentation, Math.Min(600, selected.ReadingWidth ?? settings.ReadingWidth));
             rendered.Document.PagePadding = new Thickness(20, 8, 20, 24);
-            var illustration = new Border { Height = 74, CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 10, 0, 10), Child = Landscape(selected) };
-            illustration.SetResourceReference(Border.BackgroundProperty, "SelectionBrush");
-            rendered.Document.Blocks.InsertAfter(rendered.Document.Blocks.FirstBlock!, new BlockUIContainer(illustration));
+            var illustration = new Border { Height = 148, CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 10, 0, 10), Child = WeeklyChart() };
+            illustration.SetResourceReference(Border.BackgroundProperty, "WindowBrush");
+            rendered.Document.Blocks.Add(new BlockUIContainer(illustration));
             reading.Document = rendered.Document;
             reading.Document.SetResourceReference(FlowDocument.BackgroundProperty, "EditorBrush");
             UpdateReadingPreviewWidth();
@@ -664,6 +689,10 @@ public static class ReadingAppearanceDialog
             rhythm.SelectedValue = defaults.ReadingRhythm;
             lineNumbers.IsChecked = defaults.LineNumbers;
             wrapping.IsChecked = defaults.Wrap;
+            writingWidth.SelectedIndex = 1;
+            writingFont.SelectedIndex = 0;
+            highlight.IsChecked = dim.IsChecked = true;
+            typewriter.IsChecked = false;
             themes.SelectedValue = ReaderThemeKind.Classic;
             follow.IsChecked = defaults.FollowSystemAppearance;
             dark.IsChecked = defaults.Dark;
@@ -739,24 +768,27 @@ public static class ReadingAppearanceDialog
         return brush;
     }
 
-    private static FrameworkElement Landscape(ReadingAppearanceSelection selection)
+    private static FrameworkElement WeeklyChart()
     {
-        var palette = ReaderTheme.Get(selection.Theme, selection.Dark);
-        var drawing = new DrawingGroup();
-        using (var dc = drawing.Open())
+        var panel = new DockPanel { Margin = new Thickness(12) };
+        var title = Label("四周阅读时间", 12, FontWeights.SemiBold);
+        DockPanel.SetDock(title, Dock.Top);
+        panel.Children.Add(title);
+        var bars = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
+        int week = 0;
+        foreach (int height in new[] { 36, 58, 80, 66 })
         {
-            var accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString(palette.Accent));
-            var text = new SolidColorBrush((Color)ColorConverter.ConvertFromString(palette.Text));
-            dc.DrawEllipse(accent, null, new Point(240, 20), 14, 14);
-            dc.DrawGeometry(accent, null, Geometry.Parse("M 0,80 L 75,20 L 145,80 Z"));
-            dc.PushOpacity(.4);
-            dc.DrawGeometry(text, null, Geometry.Parse("M 90,80 L 185,10 L 280,80 Z"));
-            dc.Pop();
+            var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom };
+            var bar = new Border { Height = height, CornerRadius = new CornerRadius(4), MaxWidth = 52, Margin = new Thickness(3) };
+            bar.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
+            stack.Children.Add(bar);
+            var label = Label($"第{++week}周", 10);
+            label.HorizontalAlignment = HorizontalAlignment.Center;
+            stack.Children.Add(label);
+            bars.Children.Add(stack);
         }
-        drawing.Freeze();
-        var image = new Image { Source = new DrawingImage(drawing), Stretch = Stretch.Uniform, Margin = new Thickness(12, 4, 12, 0) };
-        AutomationProperties.SetName(image, "离线山峦插图");
-        return image;
+        panel.Children.Add(bars);
+        return panel;
     }
 
     private static TextBlock Label(string text, double size, FontWeight? weight = null)
@@ -783,7 +815,7 @@ public static class ReadingAppearanceDialog
     private static IReadOnlyList<NumberChoice> WidthChoices(double width)
     {
         double current = double.IsFinite(width) ? Math.Clamp(width, 400, 5000) : 720;
-        var values = new List<NumberChoice> { new(560, "窄 · 560"), new(720, "适中 · 720"), new(900, "宽 · 900"), new(5000, "铺满窗口") };
+        var values = new List<NumberChoice> { new(560, "窄 · 560"), new(680, "标准 · 680"), new(720, "适中 · 720"), new(900, "宽 · 900"), new(5000, "铺满窗口") };
         if (!values.Any(item => item.Value == current)) values.Insert(0, new(current, $"当前 · {current:0}"));
         return values;
     }

@@ -26,8 +26,8 @@ internal static class PlainParityChecks
             window.ToggleReading();
             window.UpdateLayout();
             var document = tab.Preview.Document;
-            check(tab.IsReading && tab.Preview.IsReadOnly && document.FontFamily.Source == tab.Editor.FontFamily.Source
-                && document.FontSize == tab.Editor.FontSize, "TXT 预览为只读且使用编辑器等宽字体和同字号");
+            check(tab.IsReading && tab.Preview.IsReadOnly && document.FontFamily.Source == tab.Editor.FontFamily.FamilyMaps.Single().Target
+                && document.FontSize == tab.Editor.FontSize, "TXT 预览为只读且使用编辑器正文字体和同字号");
             check(document.Blocks.OfType<Paragraph>().Single().Margin == new Thickness(0)
                 && document.PagePadding == new Thickness(18, 20, 24, 24), "TXT 保留整页宽度且不额外增加段落空隙");
             check(tab.SourceAnchor > 0, "TXT 从中间进入预览不按整篇代码块归零");

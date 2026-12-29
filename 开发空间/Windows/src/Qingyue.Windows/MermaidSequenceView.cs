@@ -37,7 +37,9 @@ public sealed class MermaidSequenceView : UserControl
     /// Creates a frozen, self-contained bitmap for rich clipboard export.
     /// This method must run on the UI thread because it snapshots the WPF canvas.
     /// </summary>
-    public BitmapSource? CreateClipboardSnapshot()
+    public BitmapSource? CreateClipboardSnapshot() => Snapshot(1);
+
+    internal BitmapSource? Snapshot(int scale)
     {
         Dispatcher.VerifyAccess();
         if (!double.IsFinite(DiagramWidth) || !double.IsFinite(DiagramHeight) ||
@@ -52,7 +54,8 @@ public sealed class MermaidSequenceView : UserControl
         canvas.Measure(new Size(width, height));
         canvas.Arrange(new Rect(0, 0, width, height));
         canvas.UpdateLayout();
-        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        if ((long)width * height * scale * scale > MaximumSnapshotPixels || width * scale > MaximumSnapshotWidth || height * scale > MaximumSnapshotHeight) scale = 1;
+        var bitmap = new RenderTargetBitmap(width * scale, height * scale, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         bitmap.Render(canvas);
         bitmap.Freeze();
         return bitmap;
@@ -72,7 +75,7 @@ public sealed class MermaidSequenceView : UserControl
         UseLayoutRounding = true;
         SnapsToDevicePixels = true;
         participants = diagram.Participants.ToArray();
-        participantWidth = Math.Max(144, fontSize * 10 + 20);
+        participantWidth = Math.Max(144, fontSize * 10 + 16);
         laneWidth = participantWidth + Math.Max(40, fontSize * 3);
         for (int i = 0; i < participants.Length; i++)
         {
@@ -105,9 +108,9 @@ public sealed class MermaidSequenceView : UserControl
         Content = Theme(new Border
         {
             Child = scroll,
-            Padding = new Thickness(8),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6)
+            Padding = new Thickness(0),
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(8)
         }, (Border.BackgroundProperty, "EditorBrush"), (Border.BorderBrushProperty, "BorderBrush"));
     }
 
@@ -169,14 +172,16 @@ public sealed class MermaidSequenceView : UserControl
                 else
                 {
                     double x = Gutter - 12 + groups.Count * 6;
-                    groups.Push((x, y, Center(participants.Length - 1) + laneWidth - 2 * x + Gutter));
+                    groups.Push((x, y, Center(participants.Length - 1) + participantWidth / 2 + Gutter - 2 * x));
                 }
                 var current = groups.Peek();
                 var heading = Text($"[{marker.Kind}] {marker.Label}", current.Width - 24, "AccentTextBrush");
                 heading.FontWeight = FontWeights.SemiBold;
                 heading.TextAlignment = TextAlignment.Left;
                 double height = TextHeight(heading);
-                Add(heading, current.X + 10, y + 4, current.Width - 24, height);
+                var badge = Theme(new Border { Child = heading, CornerRadius = new CornerRadius(4), Padding = new Thickness(4,2,4,2) },
+                    (Border.BackgroundProperty, "EditorBrush"));
+                Add(badge, current.X + 6, y + 2, current.Width - 16, height + 4);
                 y += height + 14;
             }
             if (eventIndex == diagram.Events.Count) break;

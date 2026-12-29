@@ -37,7 +37,7 @@ public sealed class ReadingModel
     {
         ArgumentNullException.ThrowIfNull(text);
         if (!PreviewLimits.CanRender(text, kind))
-            return Raw(text, []);
+            return Raw(text, kind == TextKind.Plain ? ExtractHeadings(text, kind) : []);
         if (kind == TextKind.Csv) return Delimited(text);
         if (kind != TextKind.Markdown)
             return Raw(text, ExtractHeadings(text, kind));
@@ -193,10 +193,13 @@ public sealed class ReadingModel
     private static readonly Regex Quote = Pattern(@"^ {0,3}((?:>[ \t]?)+)(.*)$");
     private static readonly Regex Task = Pattern(@"^\[([ xX])\][ \t]+(.*)$");
     private static readonly Regex TableSeparator = Pattern(@"^:?-+:?$");
-    private static readonly Regex Chapter = Pattern(@"^(?:第[零〇一二三四五六七八九十百千万两0-9０-９]+[章节卷部篇回](?:.*)|[序终尾]章(?:.*)|Chapter[ \t]+[0-9]+(?:.*))$");
+    public static bool IsChapter(string line) => Chapter.IsMatch(line.Trim());
+    private static readonly Regex Chapter = Pattern(@"^(?:第[零〇一二三四五六七八九十百千万两0-9０-９]+[章节卷部篇回](?:.*)|[序终尾]章(?:.*)|(?i:Chapter|Part)[ \t]+[0-9IVXLCDMivxlcdm]+(?:.*))$");
     private static readonly Regex IniSection = Pattern(@"^\[([^\]\r\n]+)\](?:[ \t]*[;#].*)?$");
     private static readonly Regex InlineToken = Pattern(
         @"\\[\\`*{}\[\]()#+\-.!_<>|~]|!\[([^\]\r\n]*)\]\([^)\r\n]*\)|\[([^\]\r\n]*)\]\([^)\r\n]*\)|`([^`\r\n]+)`|\*\*([^*\r\n]+)\*\*|__([^_\r\n]+)__|\*([^*\r\n]+)\*|_([^_\r\n]+)_|~~([^~\r\n]+)~~|<((?:https?://|mailto:)[^<>\s]+)>|\[([^\]\r\n]*)\]\[([^\]\r\n]*)\]|(?<br>(?i:<br[ \t]*/?>))");
+    private static readonly Regex FootnoteDefinition = Pattern(@"^ {0,3}\[\^([^\]\s]+)\]:\s*(.+)$");
+    public IReadOnlyDictionary<string, string> Footnotes { get; private init; } = new Dictionary<string, string>();
     private static readonly Regex ReferenceDefinition = Pattern(
         @"^ {0,3}\[([^\]\r\n]+)\]:[ \t]*(?:<([^>\r\n]+)>|(\S+))(?:[ \t]+(?:""([^""\r\n]*)""|'([^'\r\n]*)'|\(([^)\r\n]*)\)))?[ \t]*$");
 
@@ -204,6 +207,7 @@ public sealed class ReadingModel
     {
         var lines = Lines(text);
         var references = CollectReferenceDefinitions(lines);
+        var notes = new Dictionary<string, string>();
         var blocks = new List<ReadingBlock>();
         var headings = new List<ReadingHeading>();
         var listContainerLevels = new Dictionary<int, int>();
@@ -302,6 +306,12 @@ public sealed class ReadingModel
             listParents.RemoveRange(owner + 1, listParents.Count - owner - 1);
             contentIndent = owner < 0 ? 0 : listParents[owner].ContentIndent;
             string contentLine = StripIndent(line, contentIndent);
+            if (FootnoteDefinition.Match(line) is { Success: true } note)
+            {
+                notes.TryAdd(note.Groups[1].Value, note.Groups[2].Value);
+                i++;
+                continue;
+            }
             if (TryReferenceDefinition(line, out _, out _))
             {
                 i++;
@@ -364,7 +374,7 @@ public sealed class ReadingModel
             while (i < lines.Count && !string.IsNullOrWhiteSpace(lines[i].Text))
             {
                 string nextLine = owner >= 0 ? lines[i].Text.TrimStart(' ', '\t') : lines[i].Text;
-                if (IsSpecial(nextLine)) break;
+                if (IsSpecial(nextLine) || FootnoteDefinition.IsMatch(nextLine)) break;
                 if (owner >= 0)
                 {
                     int nextIndent = Indentation(lines[i].Text);
@@ -379,7 +389,7 @@ public sealed class ReadingModel
             Add(ReadingBlockKind.Paragraph, string.Join("\n", paragraph), first, i - 1,
                 Math.Max(0, owner), listContinuation: owner >= 0);
         }
-        return new(text, false, blocks, headings, references, listContainerLevels);
+        return new(text, false, blocks, headings, references, listContainerLevels) { Footnotes = notes };
     }
 
     private static readonly Regex SvgOpen = Pattern(@"^ {0,3}(?i:<svg\b)");
@@ -685,7 +695,7 @@ public sealed class ReadingModel
         {
             var plainLines = Lines(text);
             var outline = PlainHeading.Scan(plainLines.Select(line => line.Text).ToArray());
-            for (int index = 0; index < plainLines.Count && headings.Count < MaximumHeadings; index++)
+            for (int index = 0; index < plainLines.Count; index++)
             {
                 if (outline.TryGetValue(index, out var heading))
                 {

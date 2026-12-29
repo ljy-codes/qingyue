@@ -243,7 +243,7 @@ public sealed class OutlineIndentConverter : IValueConverter
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         int level = value is int number ? Math.Clamp(number, 1, 6) : 1;
-        return new Thickness((level - 1) * 14, 0, 0, 0);
+        return new Thickness((level - 1) * 12, 0, 0, 0);
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>

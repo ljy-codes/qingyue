@@ -69,11 +69,12 @@ internal sealed class RichDocumentMap
             if (run.Text.Length == 0) continue;
             string text = block?.Text ?? model.VisibleText;
             int cursor = block is null ? fallbackCursor : cursors.GetValueOrDefault(block);
-            int index = text.IndexOf(run.Text, cursor, StringComparison.Ordinal);
+            var original = run.Parent is Hyperlink && run.Tag is string marker ? marker : run.Text;
+            int index = text.IndexOf(original, cursor, StringComparison.Ordinal);
             if (index < 0) continue;
             segments.Add(new((block?.DisplayStart ?? 0) + index, run.Text.Length, run.ContentStart));
-            if (block is null) fallbackCursor = index + run.Text.Length;
-            else cursors[block] = index + run.Text.Length;
+            if (block is null) fallbackCursor = index + original.Length;
+            else cursors[block] = index + original.Length;
         }
     }
 

@@ -38,7 +38,13 @@ public partial class MainWindow
     public bool LibraryVisible => libraryVisible;
 
     private sealed record ShelfFileEntry(string Path, string Title, string Folder, TextKind Kind,
-        string Status, string OpenLabel, bool CanOpen, bool IsPinned, DateTimeOffset LastOpenedAt);
+        string Status, string OpenLabel, bool CanOpen, bool IsPinned, DateTimeOffset LastOpenedAt, int Progress = 0)
+    {
+        public string Date => LastOpenedAt == DateTimeOffset.MinValue ? "" : FriendlyDate(LastOpenedAt);
+        public string Extension => System.IO.Path.GetExtension(Path).TrimStart('.').ToUpperInvariant();
+        public string Completion => !CanOpen ? "已失效" : Progress >= 100 ? "已读完" : Progress == 0 ? "未开始" : $"{Progress}%";
+        public string Caption => (IsPinned ? "★  " : "▤  ") + Title;
+    }
 
     public void ShowLibrary()
     {
@@ -318,16 +324,21 @@ public partial class MainWindow
         TextKind value = kind ?? TextServices.DetectKind(path, "");
         string status = LanguageCatalog.DisplayName(value) + (open ? " · 已打开" : "");
         if (!exists) status += open ? " · 磁盘文件不存在，保留已打开内容" : " · 文件已失效";
-        else if (reading is not null) status += $" · {reading.ProgressPercent}%" + (reading.IsRead ? " · 已读" : "") + (reading.IsPinned ? " · 已固定" : "");
+        else if (reading is not null) status += (reading.IsRead ? " · 已读完" : reading.ProgressPercent == 0 ? " · 未开始" : $" · {reading.ProgressPercent}%") + (reading.IsPinned ? " · 已固定" : "");
         if (reading is not null && reading.LastOpenedAt > DateTimeOffset.MinValue)
         {
             var opened = reading.LastOpenedAt.ToLocalTime();
-            status += " · " + (opened.Date == DateTimeOffset.Now.Date ? "今天 " + opened.ToString("HH:mm") : opened.ToString("yyyy-MM-dd HH:mm"));
+            status += " · " + FriendlyDate(opened);
         }
         return new(path, Path.GetFileName(path), Path.GetDirectoryName(path) ?? "", value,
             status, "打开 " + Path.GetFileName(path), exists || open, reading?.IsPinned ?? false,
-            reading?.LastOpenedAt ?? DateTimeOffset.MinValue);
+            reading?.LastOpenedAt ?? DateTimeOffset.MinValue, reading?.IsRead == true ? 100 : reading?.ProgressPercent ?? 0);
     }
+
+    private static string FriendlyDate(DateTimeOffset opened) => (DateTime.Today - opened.LocalDateTime.Date).Days switch
+    {
+        0 => "今天", 1 => "昨天", 2 => "前天", _ => opened.ToLocalTime().ToString("M月d日")
+    };
 
     private static bool ShelfMatchesType(TextKind kind, WorkspaceFileFilter filter) => filter switch
     {
@@ -340,7 +351,7 @@ public partial class MainWindow
         _ => true
     };
 
-    private ListBox CreateShelfList()
+    private ListBox CreateShelfList(bool home = false)
     {
         var list = new ListBox { HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = Brushes.Transparent, Padding = new Thickness(0) };
         ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
@@ -373,7 +384,37 @@ public partial class MainWindow
             }
             e.Handled = true;
         }));
+        if (home)
+        {
+            style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(4, 3, 4, 3)));
+            void Column(string field, double width)
+            {
+                var label = new FrameworkElementFactory(typeof(TextBlock));
+                label.SetValue(DockPanel.DockProperty, Dock.Right);
+                label.SetValue(FrameworkElement.WidthProperty, width);
+                label.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+                label.SetValue(TextBlock.TextAlignmentProperty, TextAlignment.Center);
+                label.SetBinding(TextBlock.TextProperty, new Binding(field));
+                label.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                dock.AppendChild(label);
+            }
+            Column(nameof(ShelfFileEntry.Completion), 64);
+            var bar = new FrameworkElementFactory(typeof(ProgressBar));
+            bar.SetValue(DockPanel.DockProperty, Dock.Right);
+            bar.SetValue(FrameworkElement.WidthProperty, ActualWidth >= 990 ? 260d : 80d);
+            bar.SetValue(FrameworkElement.HeightProperty, 4d);
+            bar.SetResourceReference(Control.ForegroundProperty, "AccentBrush");
+            bar.SetBinding(ProgressBar.ValueProperty, new Binding(nameof(ShelfFileEntry.Progress)));
+            dock.AppendChild(bar);
+            Column(nameof(ShelfFileEntry.Extension), 56);
+            Column(nameof(ShelfFileEntry.Date), 84);
+            open.SetValue(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Left);
+            open.SetBinding(ContentControl.ContentProperty, new Binding(nameof(ShelfFileEntry.Caption)));
+            open.SetBinding(FrameworkElement.ToolTipProperty, new Binding(nameof(ShelfFileEntry.Path)));
+        }
         dock.AppendChild(open);
+        if (!home)
+        {
         var text = new FrameworkElementFactory(typeof(StackPanel));
         var title = new FrameworkElementFactory(typeof(TextBlock));
         title.SetBinding(TextBlock.TextProperty, new Binding(nameof(ShelfFileEntry.Title)));
@@ -392,6 +433,7 @@ public partial class MainWindow
             text.AppendChild(meta);
         }
         dock.AppendChild(text);
+        }
         list.ItemTemplate = new DataTemplate { VisualTree = dock };
         list.PreviewMouseRightButtonDown += (_, e) =>
         {

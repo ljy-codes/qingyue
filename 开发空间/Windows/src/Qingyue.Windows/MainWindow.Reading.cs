@@ -24,6 +24,7 @@ public partial class MainWindow
             int offset = tab.ViewportAnchor ?? CurrentSourceAnchor(tab);
             tab.SourceAnchor = offset;
             tab.IsReading = false;
+            ApplySidebar();
             tab.Editor.IsReadOnly = false;
             tab.ReleaseReadingResources();
             DocumentHost.Content = tab.EditorSurface;
@@ -138,6 +139,7 @@ public partial class MainWindow
             var preview = tab.EnsurePreview(ReadingPresentationFor(tab).FontSize);
             tab.Editor.IsReadOnly = false;
             preview.Document = rendered.Document;
+            if (CurrentTab == tab) ApplySidebar();
             UpdateReadingWidth(tab);
             var pointer = rendered.PointerAt(model.SourceToDisplay(tab.SourceAnchor));
             preview.Selection.Select(pointer, pointer);
@@ -241,7 +243,7 @@ public partial class MainWindow
 
     private ReadingPresentation ReadingPresentationFor(EditorTab tab) =>
         tab.Kind == TextKind.Plain
-            ? new ReadingPresentation(tab.Editor.FontFamily.Source, settings.FontSize, Math.Clamp(tab.Editor.FontFamily.LineSpacing, 1.1, 3.2), 0)
+            ? new ReadingPresentation(tab.Editor.FontFamily.FamilyMaps.FirstOrDefault()?.Target ?? tab.Editor.FontFamily.Source, settings.FontSize, 1.75, 0)
             : CurrentReadingPresentation();
 
     private ReadingPresentation CurrentReadingPresentation() =>
@@ -255,14 +257,17 @@ public partial class MainWindow
 
     public void ToggleSidebar()
     {
-        settings.Sidebar = !settings.Sidebar;
+        if (CurrentTab is { } tab) tab.ExplicitSidebar = true;
+        settings.Sidebar = Sidebar.Visibility != Visibility.Visible;
         ApplySidebar();
         SchedulePersist();
     }
 
     private void ApplySidebar()
     {
-        bool visible = settings.Sidebar && !focusMode;
+        bool hideShort = CurrentTab is { IsReading: true, Kind: TextKind.Markdown, ExplicitSidebar: false, Reading.Headings.Count: < 3 }
+            && SidebarTabs.SelectedItem == OutlineTab;
+        bool visible = settings.Sidebar && !focusMode && !hideShort;
         Sidebar.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         SidebarColumn.Width = new GridLength(visible ? Math.Min(settings.SidebarWidth, Width < 900 ? 210 : 360) : 0);
         SidebarSplitter.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
@@ -273,6 +278,7 @@ public partial class MainWindow
     public void ToggleFocus()
     {
         focusMode = !focusMode;
+        if (CurrentTab is { } current) UpdateWritingView(current, true);
         MainMenu.Visibility = focusMode ? Visibility.Collapsed : Visibility.Visible;
         TabRow.Visibility = focusMode ? Visibility.Collapsed : Visibility.Visible;
         FocusButton.Content = focusMode ? "退出专注" : "专注";

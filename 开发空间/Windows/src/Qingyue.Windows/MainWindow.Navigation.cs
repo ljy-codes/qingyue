@@ -17,7 +17,7 @@ public partial class MainWindow
     public string ReadingProgressText(EditorTab tab)
     {
         int percent = ProgressPercent(tab);
-        return $"进度 {percent}% · {ReadingStatistics(tab.File.Text)} · {tab.File.Text.Length:N0} 字符 · {(tab.File.IsDirty ? "未保存" : "已保存")}";
+        return $"阅读 · 进度 {percent}% · {ReadingStatistics(tab.File.Text)}";
     }
 
     public IReadOnlyList<DocumentBookmark> CurrentBookmarks(EditorTab tab) => bookmarks.For(tab.File);
@@ -219,14 +219,15 @@ public partial class MainWindow
 
     private void FollowReadingOutline(EditorTab tab)
     {
-        if (CurrentTab != tab || tab.Reading is null || tab.ViewportAnchor is not { } anchor) return;
+        if (CurrentTab != tab || tab.Reading is null) return;
+        int anchor = tab.IsReading ? tab.ViewportAnchor ?? 0 : SourceOffset(tab, tab.Editor.CaretIndex);
         var heading = tab.Reading.Headings.LastOrDefault(h => h.SourceStart <= anchor);
         var item = OutlineList.Items.Cast<object>().FirstOrDefault(candidate =>
             TryGetOutlineLocation(candidate, out int sourceStart, out _) &&
             heading is not null && sourceStart == heading.SourceStart);
         if (ReferenceEquals(OutlineList.SelectedItem, item)) return;
         followingOutline = true;
-        try { OutlineList.SelectedItem = item; }
+        try { OutlineList.SelectedItem = item; if (item != null) OutlineList.ScrollIntoView(item); }
         finally { followingOutline = false; }
     }
 

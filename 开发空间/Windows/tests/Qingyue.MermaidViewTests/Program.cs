@@ -47,7 +47,7 @@ internal static class Program
                 $"分组边界被截断：{bounds}");
             Check(canvas.Children.OfType<Border>().Count(b => b.BorderThickness.Left == 1.5 || b.BorderThickness.Left == 1.3) == 2, "分组框");
             Check(canvas.Children.OfType<Border>().Any(b => b.Width == 10 && b.Height > 16), "激活条");
-            Check(canvas.Children.OfType<TextBlock>().Any(t => t.Text == "[else] 失败"), "分支标签");
+            Check(canvas.Children.OfType<Border>().Any(b => b.Background != null && b.Child is TextBlock { Text: "[else] 失败" }), "分支标签");
         });
         Test("有限视口和无限宽父容器都可横向滚动", () =>
         {

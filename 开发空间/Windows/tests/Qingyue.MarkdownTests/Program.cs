@@ -390,7 +390,7 @@ internal static class Program
     {
         var preview = new MarkdownPreview("# 标题", 20, 520);
         Equal(20d, preview.Document.FontSize, "base font");
-        Equal(40d, ((Paragraph)preview.Document.Blocks.FirstBlock).FontSize, "scaled H1");
+        Equal(33d, ((Paragraph)preview.Document.Blocks.FirstBlock).FontSize, "scaled H1");
         preview.Measure(new Size(1000, 700));
         preview.Arrange(new Rect(0, 0, 1000, 700));
         preview.UpdateLayout();
@@ -411,9 +411,9 @@ internal static class Program
     {
         var preview = new MarkdownPreview("# 标题\n\n`code`", 16, 680);
         var heading = (Paragraph)preview.Document.Blocks.FirstBlock;
-        preview.Resources["AccentTextBrush"] = Brushes.Red;
+        preview.Resources["TextBrush"] = Brushes.Red;
         Equal(Brushes.Red, heading.Foreground, "initial dynamic resource");
-        preview.Resources["AccentTextBrush"] = Brushes.Blue;
+        preview.Resources["TextBrush"] = Brushes.Blue;
         Equal(Brushes.Blue, heading.Foreground, "theme switch");
         var code = Runs(((Paragraph)preview.Document.Blocks.LastBlock).Inlines).Single();
         preview.Resources["PanelBrush"] = Brushes.Beige;

@@ -17,7 +17,15 @@ public sealed class ReaderSettings
     public bool RecoveryEnabled { get; set; } = true;
     public bool RestoreSession { get; set; } = true;
     public double FontSize { get; set; } = 15;
-    public double ReadingWidth { get; set; } = 720;
+    public double ReadingWidth { get; set; } = 680;
+    public int WritingWidth { get; set; } = 720;
+    public int WritingFont { get; set; }
+    public bool HighlightLine { get; set; } = true;
+    public bool DimParagraphs { get; set; } = true;
+    public bool Typewriter { get; set; }
+    public int WritingGoal { get; set; } = 2000;
+    public DateOnly WritingDay { get; set; }
+    public long TodayWords { get; set; }
     public string FontFamily { get; set; } = ReadingFontCatalog.Fallback;
     public double LineHeight { get; set; } = 1.75;
     public double ParagraphSpacing { get; set; } = 13;
@@ -55,7 +63,10 @@ public sealed class ReaderSettings
                 value.Theme = value.Dark ? "Dark" : "Light";
             value.Theme = ReaderTheme.NormalizeName(value.Theme, value.Dark);
             value.FontSize = double.IsFinite(value.FontSize) ? Math.Clamp(value.FontSize, 10, 30) : 15;
-            value.ReadingWidth = double.IsFinite(value.ReadingWidth) ? Math.Clamp(value.ReadingWidth, 400, 5000) : 720;
+            value.ReadingWidth = double.IsFinite(value.ReadingWidth) ? Math.Clamp(value.ReadingWidth, 400, 5000) : 680;
+            if (value.WritingWidth is not (0 or 600 or 720 or 860)) value.WritingWidth = 720;
+            value.WritingFont = Math.Clamp(value.WritingFont, 0, 3);
+            value.WritingGoal = Math.Clamp(value.WritingGoal, 1, 10000000);
             value.FontFamily = ReadingFontCatalog.Normalize(value.FontFamily);
             value.LineHeight = double.IsFinite(value.LineHeight) ? Math.Clamp(value.LineHeight, 1.1, 3.2) : 1.75;
             value.ParagraphSpacing = double.IsFinite(value.ParagraphSpacing)

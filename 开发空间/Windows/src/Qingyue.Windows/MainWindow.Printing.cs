@@ -86,7 +86,24 @@ public partial class MainWindow
                 if (!process.HasExited) process.Kill(true);
                 throw new IOException("PDF 导出超时。");
             }
-            if (process.ExitCode != 0 || !File.Exists(output) || new FileInfo(output).Length < 100)
+            // Edge may return from its launcher while the profile process is still printing.
+            bool complete = false;
+            for (int attempt = 0; process.ExitCode == 0 && attempt < 100; attempt++)
+            {
+                try
+                {
+                    using var file = File.Open(output, FileMode.Open, FileAccess.Read, FileShare.None);
+                    if (file.Length > 100)
+                    {
+                        file.Seek(-64, SeekOrigin.End);
+                        using var tail = new StreamReader(file, System.Text.Encoding.ASCII);
+                        if (tail.ReadToEnd().Contains("%%EOF")) { complete = true; break; }
+                    }
+                }
+                catch (IOException) { }
+                await Task.Delay(100);
+            }
+            if (!complete)
                 throw new IOException("无法生成 PDF，请尝试系统打印。");
             Validate();
             File.Copy(output, staging);

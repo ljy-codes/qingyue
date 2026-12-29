@@ -37,8 +37,8 @@ internal static class ThemeParityChecks
                 "安装器与程序共用的 ICO 含 16 至 256px 六种尺寸");
         }
         var classic = ReaderTheme.Get(ReaderThemeKind.Classic, true);
-        check(classic.Window == "#2B2D31" && classic.Panel == "#34363B" && classic.Editor == "#3C3C3C"
-            && classic.Main == "#33353A" && classic.Hover == "#3F4146", "经典深色颜色符合 Mac0.6.7 定稿值");
+        check(classic.Window == "#202125" && classic.Panel == "#27292D" && classic.Editor == "#2E2E2E"
+            && classic.Main == "#26282C" && classic.Hover == "#37393D", "经典深色匹配构建39截图取色");
         var artifacts = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "../../../../../artifacts/theme-parity"));
         Directory.CreateDirectory(artifacts);
         var home = new MainWindow(System.IO.Path.Combine(root, "theme-profile"), restoreSession: false, enableStartupUpdateCheck: false);
@@ -119,9 +119,9 @@ internal static class ThemeParityChecks
                 check(reading.IsVisible && !editor.IsVisible && reading.IsReadOnly && reading.ViewportHeight > 70
                     && ColorOf(reading.Background) == palette.Editor && ColorOf(reading.Foreground) == palette.Text,
                     description + "设置默认只显示当前主题的真实只读阅读预览");
-                check(new TextRange(reading.Document.ContentStart, reading.Document.ContentEnd).Text.Contains("让阅读慢下来")
-                    && reading.ExtentHeight > reading.ViewportHeight,
-                    description + "长篇阅读示例实际排版且可以滚动");
+                check(new TextRange(reading.Document.ContentStart, reading.Document.ContentEnd).Text.Contains("在山中喝茶")
+                    && reading.Document.Blocks.OfType<BlockUIContainer>().Any() && reading.VerticalScrollBarVisibility == ScrollBarVisibility.Auto,
+                    description + "阅读示例包含四周柱图并支持自动滚动条");
                 Program.SaveScreenshot(appearance, System.IO.Path.Combine(artifacts, description + "-settings-reading.png"));
                 previewMode.SelectedIndex = 1;
                 await appearance.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);

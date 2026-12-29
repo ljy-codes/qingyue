@@ -83,7 +83,7 @@ internal static class ProductivityHierarchyChecks
         var child = parent.Blocks.OfType<DocumentList>().Single().ListItems.FirstListItem!;
         var childHeading = Tagged(child, ReadingBlockKind.Heading);
         Equal("标题😀", Text(childHeading), "deep heading hides container and ATX syntax");
-        Equal(25.6, childHeading.FontSize, "H2 size independent of list depth");
+        Equal(22.4, childHeading.FontSize, "H2 size independent of list depth");
         Check(childHeading.Inlines.OfType<Run>().Any(r => r.Text == "标题😀" && r.FontWeight == FontWeights.Bold),
             "deep heading strong inline style");
         var quote = Tagged(child, ReadingBlockKind.Quote);
@@ -107,7 +107,7 @@ internal static class ProductivityHierarchyChecks
         Equal("父段", Text(Tagged(parent, ReadingBlockKind.Paragraph)), "paragraph follows ancestor blocks");
         Equal("根", CellText(parent.Blocks.OfType<Table>().Single(), 0, 0), "table returns to ancestor");
         preview.UpdatePresentation(20, 520);
-        Equal(32d, childHeading.FontSize, "presentation update keeps H2 semantics");
+        Equal(28d, childHeading.FontSize, "presentation update keeps H2 semantics");
         Check(ReferenceEquals(childHeading.Parent, child), "presentation update retains actual ownership");
     }
 

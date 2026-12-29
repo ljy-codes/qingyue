@@ -57,9 +57,15 @@ internal sealed class ReaderImageWindow : Window
         Content = layout;
         viewport.SizeChanged += (_, _) => { if (fit) Fit(); };
         Loaded += (_, _) => Fit();
+        image.MouseLeftButtonDown += (_, e) =>
+        {
+            if (e.ClickCount != 2) return;
+            fit = !fit;
+            if (fit) Fit(); else SetScale(1);
+            e.Handled = true;
+        };
         PreviewMouseWheel += (_, e) =>
         {
-            if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
             Zoom(e.Delta > 0 ? 1.25 : 1 / 1.25);
             e.Handled = true;
         };

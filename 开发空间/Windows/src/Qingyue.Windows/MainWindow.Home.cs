@@ -158,7 +158,7 @@ public partial class MainWindow
         recentBody.Children.Add(recentHeader);
 
         var entries = RecentShelfEntries().Take(5).ToArray();
-        var list = RegisterPageElement(CreateShelfList(), "HomeRecentFilesList");
+        var list = RegisterPageElement(CreateShelfList(home: true), "HomeRecentFilesList");
         list.ItemsSource = entries;
         list.BorderThickness = new Thickness(0);
         recentBody.Children.Add(list);
@@ -215,7 +215,7 @@ public partial class MainWindow
 
         left.Children.Add(new TextBlock
         {
-            Text = record is null ? "本机文档 · TXT / Markdown / JSON / 配置文件" : Path.GetDirectoryName(record.Path),
+            Text = record is null ? "本机文档 · TXT / Markdown / JSON / 配置文件" : Path.GetFileName(Path.GetDirectoryName(record.Path)),
             FontSize = 11,
             Foreground = Res("MutedBrush"),
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -240,7 +240,7 @@ public partial class MainWindow
 
         var status = new TextBlock
         {
-            Text = record is null ? "打开文档后，便可在这里恢复阅读位置。" : $"{(record.IsRead ? "已读完" : $"整本进度 {record.ProgressPercent}%")} · 上次位置已保存",
+            Text = record is null ? "打开文档后，便可在这里恢复阅读位置。" : $"{(record.IsRead ? "已读完" : record.ProgressPercent == 0 ? "未开始" : $"整本进度 {record.ProgressPercent}%")} · 上次位置已保存",
             FontSize = 11,
             Foreground = Res("MutedBrush"),
             Margin = new Thickness(0, 6, 0, 0),
@@ -370,7 +370,7 @@ public partial class MainWindow
         var (excerpt, line) = BuildHomeExcerpt(text, record.SourceAnchor);
         excerptBlock.Text = string.IsNullOrEmpty(excerpt) ? "暂无可预览的正文。" : excerpt;
         lineBlock.Text = $"第 {line} 行";
-        statusBlock.Text = $"{(record.IsRead ? "已读完" : $"整本进度 {record.ProgressPercent}%")} · 上次读到第 {line} 行";
+        statusBlock.Text = $"{(record.IsRead ? "已读完" : record.ProgressPercent == 0 ? "未开始" : $"整本进度 {record.ProgressPercent}%")} · 上次读到第 {line} 行";
     }
 
     private static (string Excerpt, int Line) BuildHomeExcerpt(string source, int anchor)
@@ -388,6 +388,9 @@ public partial class MainWindow
         string slice = source.Substring(offset, length);
         var parts = slice.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
             .Select(raw => Regex.Replace(raw.Trim(), @"^#{1,6}\s+", ""))
+            .Where(raw => !Regex.IsMatch(raw, @"^[\s|:\-]+$"))
+            .Select(raw => Regex.Replace(raw, @"!?\[([^\]]*)\]\([^)]*\)", "$1"))
+            .Select(raw => Regex.Replace(raw, @"\*\*|__|~~|｀|[\x60|>]", " ").Trim())
             .Where(raw => !string.IsNullOrEmpty(raw))
             .ToArray();
         string joined = string.Join("  ", parts);
@@ -412,8 +415,8 @@ public partial class MainWindow
     {
         HideHome();
         settings.Sidebar = true;
-        ApplySidebar();
         SidebarTabs.SelectedItem = AnnotationTab;
+        ApplySidebar();
         RefreshShellNavigation();
     }
 

@@ -69,6 +69,8 @@ public partial class MainWindow
             }
             switch (action)
             {
+                case "writingStats": if (tab != null) ShowWritingStats(tab); break;
+                case "history": if (tab != null) ShowHistory(tab); break;
                 case "tailCopy": if (tab?.File.IsReadOnlyTail == true) NewDocument(tab.File.Text).Editor.Focus(); break;
                 case "print": if (tab != null) await PrintOrExport(tab, false); break;
                 case "pdf": if (tab != null) await PrintOrExport(tab, true); break;
@@ -117,6 +119,7 @@ public partial class MainWindow
                 case "outline":
                     settings.Sidebar = true;
                     if (focusMode) ToggleFocus();
+                    if (tab != null) tab.ExplicitSidebar = true;
                     ApplySidebar(); SidebarTabs.SelectedItem = OutlineTab; OutlineList.Focus();
                     break;
                 case "nextTab": CycleTab(1); break;
@@ -249,6 +252,7 @@ public partial class MainWindow
         bool wasReading = tab.IsReading;
         tab.AutomaticKind = false;
         tab.Kind = kind;
+        ConfigureWriting(tab);
         tab.ReleaseReadingResources();
         tab.IsReading = false;
         if (wasReading)

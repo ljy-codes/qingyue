@@ -74,7 +74,7 @@ public static class ReaderTheme
     {
         if (kind is ReaderThemeKind.Dark or ReaderThemeKind.Light or ReaderThemeKind.Classic)
             return dark
-                ? Palette(kind, true, "#2B2D31", "#34363B", "#3C3C3C", "#E8E2D8", "#BEB8AE", "#4B4D52", "#4F86F7", "#355A91", "#33353A", "#3F4146", "#FFD39A", "#82DFC9", "#8DC5FF", "#C3C9BF", "#8DC5FF", "#11141A", "#FFC078", "#7BDEB3", "#383B40")
+                ? Palette(kind, true, "#202125", "#27292D", "#2E2E2E", "#E2DBCF", "#B0AA9E", "#3A3C41", "#3F6DF4", "#28467E", "#26282C", "#37393D", "#FFD39A", "#82DFC9", "#8DC5FF", "#C3C9BF", "#8DC5FF", "#11141A", "#FFC078", "#7BDEB3", "#383B40")
                 : Palette(kind, false, "#F6F4EF", "#EFEAE2", "#F8FAFC", "#262A2F", "#6B6A66", "#D8D1C5", "#2F6FDB", "#D7E5FA", "#E6F0FA", "#F3EDE4", "#A64A0A", "#087563", "#175BB5", "#5C6D59", "#175BB5", "#FFFFFF", "#A95A00", "#19764E", "#F2F3EF");
         var migrated = kind switch
         {
@@ -85,10 +85,10 @@ public static class ReaderTheme
         return (migrated, dark) switch
         {
             (ReaderThemeKind.Coffee, true) => Palette(kind, true, "#22201E", "#2A2724", "#2F2C28", "#E6DFD3", "#A49B8F", "#443F39", "#D68C60", "#524438", "#292623", "#36322E", "#A9C88E", "#E4AF78", "#9BC0E3", "#A09689", "#E4A884", "#1F1C19", "#E4AF78", "#8EC8A6", "#2D2A27"),
-            (ReaderThemeKind.Coffee, false) => Palette(kind, false, "#F2EDE3", "#EAE4D7", "#FAF7F0", "#2E2925", "#665E55", "#D2CBBD", "#A3522D", "#EAE0CE", "#EDE6DA", "#E2DACB", "#3E6B47", "#8F4E1F", "#385E8A", "#766D63", "#964926", "#FFFFFF", "#8F4E1F", "#2E6A4F", "#EFE9DE"),
+            (ReaderThemeKind.Coffee, false) => Palette(kind, false, "#F2EDE3", "#E4DECD", "#F9F5ED", "#221F1B", "#534C43", "#C8C0AF", "#A3522D", "#EAE0CE", "#EDE6DA", "#E2DACB", "#3E6B47", "#8F4E1F", "#385E8A", "#766D63", "#964926", "#FFFFFF", "#8F4E1F", "#2E6A4F", "#EFE9DE"),
             (ReaderThemeKind.Celadon, true) => Palette(kind, true, "#1E2320", "#252C28", "#2B332E", "#DDE5DF", "#98A89D", "#3D4841", "#76B597", "#394E43", "#242B27", "#313B35", "#9FD0A2", "#DFB882", "#96BCE0", "#94A599", "#8DC6AA", "#1A201D", "#DFB882", "#84C4A4", "#28302B"),
             (ReaderThemeKind.Celadon, false) => Palette(kind, false, "#ECF1EC", "#E4EBE4", "#F5F8F4", "#243028", "#57675C", "#C8D3C8", "#2E6D53", "#D8E7DC", "#E7EEE7", "#DAE4DA", "#356B45", "#8D5624", "#345E85", "#637468", "#286149", "#FFFFFF", "#8D5624", "#2E6D53", "#EAF0EA"),
-            (ReaderThemeKind.Paper, true) => Palette(kind, true, "#1B1C1E", "#222427", "#26282B", "#E2E4E8", "#9499A3", "#36393E", "#7BA4D9", "#324359", "#212326", "#2E3136", "#9AC79E", "#E0B680", "#8CB3E4", "#90959E", "#8CB3E4", "#181A1D", "#E0B680", "#83C2A3", "#242629"),
+            (ReaderThemeKind.Paper, true) => Palette(kind, true, "#151617", "#1A1B1D", "#1C1E20", "#E0E2E6", "#828792", "#36393E", "#7BA4D9", "#263347", "#212326", "#2E3136", "#9AC79E", "#E0B680", "#8CB3E4", "#90959E", "#8CB3E4", "#181A1D", "#E0B680", "#83C2A3", "#242629"),
             (ReaderThemeKind.Paper, false) => Palette(kind, false, "#F4F4F5", "#ECECEE", "#FFFFFF", "#222428", "#61656D", "#D1D1D5", "#2E5C9A", "#E3ECF7", "#EFEFF1", "#E4E4E7", "#2E6E52", "#9A521E", "#2E5C9A", "#6B7078", "#28528A", "#FFFFFF", "#9A521E", "#266B4F", "#F0F0F2"),
             _ => Build(ReaderThemeKind.Classic, dark)
         };
@@ -104,7 +104,7 @@ public static class ReaderTheme
     {
         var palette = Build(theme, dark);
         if (theme is ReaderThemeKind.Classic or ReaderThemeKind.Dark or ReaderThemeKind.Light && dark)
-            return ["#2B2D31", "#34363B", "#3C3C3C", "#4F86F7", "#E8E2D8"];
+            return ["#202125", "#27292D", "#2E2E2E", "#3F6DF4", "#E2DBCF"];
         return [palette.Window, palette.Editor, palette.Accent, palette.Text, palette.String];
     }
 
@@ -143,7 +143,17 @@ public static class ReaderTheme
         };
         foreach (var (key, value) in values) resources[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(value));
         var accentBrush = (Brush)resources["AccentBrush"];
+        for (int depth = 1; depth <= 6; depth++)
+        {
+            var stripes = new DrawingGroup();
+            for (int i = 0; i < depth; i++)
+                stripes.Children.Add(new GeometryDrawing((Brush)resources["AccentTextBrush"], null,
+                    new RectangleGeometry(new System.Windows.Rect(i * 16, 0, 2, 1))));
+            resources[$"QuoteStripe{depth}"] = new DrawingBrush(stripes) { Opacity = .4 };
+        }
         resources["AccentForegroundBrush"] = AccentForeground(accentBrush);
+        resources["CodeSurfaceBrush"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
+            palette.Dark && palette.Theme == ReaderThemeKind.Paper ? "#28292D" : palette.Panel2));
         resources["AccentHoverBrush"] = AccentHover(accentBrush);
         resources[SystemColors.MenuBrushKey] = resources["PanelBrush"];
         resources[SystemColors.MenuTextBrushKey] = resources["TextBrush"];

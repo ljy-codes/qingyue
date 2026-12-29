@@ -178,7 +178,6 @@
             <StackPanel Orientation="Horizontal"><Image Source="{Binding Icon, RelativeSource={RelativeSource AncestorType=Window}}" Width="26" Height="26"/><TextBlock x:Name="ShellBrandLabel" Text="轻阅" FontSize="16" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center"/></StackPanel>
             <Button x:Name="ShellNavigationCloseButton" Grid.Column="1" Style="{StaticResource CompactButton}" Content="×" FontSize="15" Width="26" MinHeight="26" Padding="0" Background="Transparent" BorderThickness="0" Tag="toggleNavigation" Click="ShellNavigate" ToolTip="收起页面导航" AutomationProperties.Name="收起页面导航"/>
           </Grid>
-          <Button x:Name="ShellQuickButton" Style="{StaticResource ShellNavButton}" Tag="quick" Click="ShellNavigate" ToolTip="快速打开 · Ctrl+K / Ctrl+Shift+P" AutomationProperties.Name="快速打开"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="16"/><TextBlock x:Name="ShellQuickLabel" Text="快速打开" Margin="9,0,0,0"/></StackPanel></Button>
         </StackPanel>
         <StackPanel Grid.Row="1" Margin="0,10,0,0">
           <Button x:Name="ShellHomeButton" Style="{StaticResource ShellNavButton}" Tag="home" Click="ShellNavigate" ToolTip="书房" AutomationProperties.Name="书房"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="16"/><TextBlock x:Name="ShellHomeLabel" Text="书房" Margin="9,0,0,0"/></StackPanel></Button>
@@ -186,8 +185,9 @@
           <Button x:Name="ShellAnnotationsButton" Style="{StaticResource ShellNavButton}" Tag="annotations" Click="ShellNavigate" ToolTip="摘录与批注" AutomationProperties.Name="摘录与批注"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE70B;" FontFamily="Segoe MDL2 Assets" FontSize="16"/><TextBlock x:Name="ShellAnnotationsLabel" Text="摘录与批注" Margin="9,0,0,0"/></StackPanel></Button>
           <TextBlock x:Name="ShellCurrentLabel" Text="当前文档" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="10,20,0,5"/>
           <Button x:Name="ShellDocumentButton" Style="{StaticResource ShellNavButton}" Tag="document" Click="ShellNavigate" ToolTip="返回当前文档" AutomationProperties.Name="返回当前文档"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A5;" FontFamily="Segoe MDL2 Assets" FontSize="16"/><TextBlock x:Name="ShellDocumentLabel" Text="新文件" MaxWidth="100" TextTrimming="CharacterEllipsis" Margin="9,0,0,0"/></StackPanel></Button>
+        <Button x:Name="ShellSettingsButton" Style="{StaticResource ShellNavButton}" Tag="settings" Click="ShellNavigate" ToolTip="设置" AutomationProperties.Name="设置"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="16"/><TextBlock x:Name="ShellSettingsLabel" Text="设置" Margin="9,0,0,0"/></StackPanel></Button>
+          <Button x:Name="ShellQuickButton" Style="{StaticResource ShellNavButton}" Tag="quick" Click="ShellNavigate" ToolTip="快速打开 · Ctrl+K / Ctrl+Shift+P" AutomationProperties.Name="快速打开"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="16"/><TextBlock x:Name="ShellQuickLabel" Text="快速打开" Margin="9,0,0,0"/></StackPanel></Button>
         </StackPanel>
-        <Button x:Name="ShellSettingsButton" Grid.Row="2" Style="{StaticResource ShellNavButton}" Tag="settings" Click="ShellNavigate" ToolTip="设置" AutomationProperties.Name="设置"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="16"/><TextBlock x:Name="ShellSettingsLabel" Text="设置" Margin="9,0,0,0"/></StackPanel></Button>
       </Grid>
     </Border>
   <Grid x:Name="PageContent" Grid.Column="1" Background="{DynamicResource WindowBrush}">
@@ -318,16 +318,7 @@
           <Button x:Name="OpenButton" Style="{StaticResource CompactButton}" Content="打开" Tag="open" Click="MenuAction" Margin="0,0,5,0" ToolTip="打开文件 · Ctrl+O"/>
           <Button x:Name="TailCopyButton" Style="{StaticResource ShellPrimaryButton}" Content="复制为可编辑副本" Tag="tailCopy" Click="MenuAction" Visibility="Collapsed"/>
           <Button x:Name="SaveButton" Style="{StaticResource ShellPrimaryButton}" Content="保存" Tag="save" Click="MenuAction" Margin="0,0,5,0" ToolTip="Ctrl+S"/>
-          <Button x:Name="FormatButton" Style="{StaticResource CompactButton}" Content="格式化" Tag="format" Click="MenuAction" Background="{DynamicResource AccentBrush}" Foreground="White" Margin="0,0,8,0"/>
-          <Button x:Name="FormatMenuButton" Style="{StaticResource CompactButton}" Content="▾" Padding="6,0" Margin="-6,0,6,0" ToolTip="整理范围与快捷操作" Click="OpenFormatMenu"/>
           <Button x:Name="ReadingButton" Style="{StaticResource CompactButton}" Content="阅读模式" Tag="reading" Click="MenuAction" Margin="0,0,5,0" ToolTip="Ctrl+R"/>
-          <Menu Background="Transparent" VerticalAlignment="Center"><MenuItem Header="更多 ▾" AutomationProperties.Name="编辑更多操作">
-            <MenuItem x:Name="ShellFormatMenu" Header="格式化 / 整理文本" Tag="format" Click="MenuAction"/><MenuItem Header="JSON 结构" x:Name="ShellStructureMenu" Tag="structure" Click="MenuAction"/>
-            <MenuItem Header="Markdown 分屏编辑" x:Name="ShellMarkdownMenu" Tag="markdownPreview" Click="MenuAction"/>
-            <MenuItem Header="摘录选区" Tag="annotate" Click="MenuAction"/><MenuItem Header="文件信息与编码…" Tag="information" Click="ShellNavigate"/>
-            <MenuItem Header="导出 HTML（含图片）…" Tag="exportHtml" Click="MenuAction"/>
-            <MenuItem Header="阅读外观…" Tag="appearance" Click="MenuAction"/>
-          </MenuItem></Menu>
           <Button x:Name="FocusButton" Style="{StaticResource CompactButton}" Content="专注" Tag="focus" Click="MenuAction" Visibility="Collapsed"/>
         </StackPanel>
       </Grid>
@@ -336,20 +327,12 @@
       <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
           <Button x:Name="ReadingNavigationToggle" Style="{StaticResource CompactButton}" Tag="toggleNavigation" Click="ShellNavigate" Width="26" Padding="0" Margin="0,0,3,0" ToolTip="收起页面导航" AutomationProperties.Name="收起页面导航"><Path Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.4" Data="M 1,1 L 15,1 15,15 1,15 Z M 5,1 L 5,15 M 2.5,5 L 3.8,5 M 2.5,8 L 3.8,8 M 2.5,11 L 3.8,11"/></Button>
-          <Button x:Name="ReadingSidebarToggle" Style="{StaticResource CompactButton}" Tag="sidebar" Click="MenuAction" Width="26" Padding="0" ToolTip="收起侧栏 · Ctrl+B" AutomationProperties.Name="显示或隐藏侧栏"><Path Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.4" Data="M 1,1 L 15,1 15,15 1,15 Z M 6,1 L 6,15"/></Button>
+          <Button x:Name="ReadingSidebarToggle" Style="{StaticResource CompactButton}" Tag="outline" Click="ShellNavigate" Width="26" Padding="0" ToolTip="收起侧栏 · Ctrl+B" AutomationProperties.Name="显示或隐藏侧栏"><Path Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.4" Data="M 1,1 L 15,1 15,15 1,15 Z M 6,1 L 6,15"/></Button>
         </StackPanel>
         <TextBlock x:Name="ReadingTitle" Grid.Column="1" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="4,0,6,0"/>
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-          <Button Style="{StaticResource CompactButton}" Content="目录" Tag="outline" Click="ShellNavigate" Padding="8,3" Margin="0,0,3,0" ToolTip="显示 / 收起目录 · Ctrl+B 切换侧栏"/>
-          <Button Style="{StaticResource CompactButton}" Content="查找" Tag="find" Click="MenuAction" Padding="8,3" Margin="0,0,3,0"/>
-          <Button Style="{StaticResource CompactButton}" Content="Aa 排版" Tag="appearance" Click="MenuAction" Padding="8,3" Margin="0,0,3,0"/>
-          <Menu Background="Transparent" Padding="2,1" VerticalAlignment="Center"><MenuItem Header="更多 ▾" Padding="6,5" AutomationProperties.Name="阅读更多操作">
-            <MenuItem Header="摘录选中文本" Tag="annotate" Click="MenuAction"/><MenuItem Header="标记 / 取消当前位置书签" Tag="bookmark" Click="MenuAction"/>
-            <MenuItem Header="复制全文（含图片）" Tag="copyReading" Click="MenuAction"/><MenuItem Header="复制纯文本" Tag="copyPlain" Click="MenuAction"/>
-            <MenuItem Header="导出 HTML（含图片）…" Tag="exportHtml" Click="MenuAction"/><Separator/>
-            <MenuItem Header="专注 / 退出专注" Tag="focus" Click="MenuAction"/><MenuItem Header="切换明暗" Tag="theme" Click="MenuAction"/><MenuItem Header="文件信息…" Tag="information" Click="ShellNavigate"/>
-          </MenuItem></Menu>
-          <Button Style="{StaticResource ShellPrimaryButton}" Content="编辑原文" Tag="reading" Click="MenuAction" Padding="10,0" Margin="4,0,0,0"/>
+          <Button Style="{StaticResource CompactButton}" Content="打开" Tag="open" Click="MenuAction"/>
+          <Button Style="{StaticResource CompactButton}" Content="编辑原文" Tag="reading" Click="MenuAction" Padding="10,0" Margin="4,0,0,0"/>
           <Button x:Name="ShellExitFocusButton" Content="退出专注" Style="{StaticResource CompactButton}" Tag="focus" Click="MenuAction" Visibility="Collapsed" Margin="5,0,0,0"/>
           <StackPanel Visibility="Collapsed"><Button x:Name="BookmarkButton" Content="添加书签" Tag="bookmark" Click="MenuAction"/><Button x:Name="ReadingCopyButton" Content="复制全文" Tag="copyReading" Click="MenuAction"/></StackPanel>
         </StackPanel>
@@ -599,8 +582,14 @@
               <ListBox x:Name="OutlineList" Margin="0,12,0,0" SelectionChanged="OutlineSelected">
                 <ListBox.ItemTemplate>
                   <DataTemplate>
+                    <Border BorderThickness="2,0,0,0" Padding="6,2">
+                      <Border.Style><Style TargetType="Border"><Style.Triggers>
+                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                          <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                        </DataTrigger>
+                      </Style.Triggers></Style></Border.Style>
                     <TextBlock Text="{Binding Title}" Margin="{Binding Level, Converter={StaticResource OutlineIndent}}"
-                               TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
+                               TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/></Border>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
@@ -611,6 +600,34 @@
       <GridSplitter x:Name="SidebarSplitter" Grid.Column="1" Width="4" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Columns" Background="Transparent" DragCompleted="SidebarResizeCompleted"/>
       <Grid Grid.Column="2">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <Border Background="{DynamicResource MainBrush}" Padding="10,4" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource BorderBrush}">
+          <StackPanel Orientation="Horizontal">
+          <Button Style="{StaticResource CompactButton}" Content="⌕  查找" Tag="find" Click="MenuAction" Margin="0,0,4,0"/>
+          <Button Style="{StaticResource CompactButton}" Content="Aa" ToolTip="阅读排版" Tag="appearance" Click="MenuAction"/>
+          <Button x:Name="EditorMore" Style="{StaticResource CompactButton}" Content="更多 ▾" Margin="4,0,10,0" Click="ShowMoreMenu">
+            <Button.ContextMenu><ContextMenu>
+            <MenuItem x:Name="WritingStatsMenu" Header="写作统计…" Tag="writingStats" Click="MenuAction"/>
+            <MenuItem x:Name="HistoryMenu" Header="本地历史版本…" Tag="history" Click="MenuAction"/>
+            <MenuItem Header="专注 / 退出专注" Tag="focus" Click="MenuAction"/>
+            <MenuItem x:Name="ShellFormatMenu" Header="格式化 / 整理文本" Tag="format" Click="MenuAction"/><MenuItem Header="JSON 结构" x:Name="ShellStructureMenu" Tag="structure" Click="MenuAction"/>
+            <MenuItem Header="Markdown 分屏编辑" x:Name="ShellMarkdownMenu" Tag="markdownPreview" Click="MenuAction"/>
+            <MenuItem Header="摘录选区" Tag="annotate" Click="MenuAction"/><MenuItem Header="文件信息与编码…" Tag="information" Click="ShellNavigate"/>
+            <MenuItem Header="导出 HTML（含图片）…" Tag="exportHtml" Click="MenuAction"/>
+            <MenuItem Header="阅读外观…" Tag="appearance" Click="MenuAction"/>
+            </ContextMenu></Button.ContextMenu>
+          </Button>
+          <Button x:Name="ReaderMore" Style="{StaticResource CompactButton}" Content="更多 ▾" Margin="4,0,10,0" Click="ShowMoreMenu">
+            <Button.ContextMenu><ContextMenu>
+            <MenuItem Header="摘录选中文本" Tag="annotate" Click="MenuAction"/><MenuItem Header="标记 / 取消当前位置书签" Tag="bookmark" Click="MenuAction"/>
+            <MenuItem Header="复制全文（含图片）" Tag="copyReading" Click="MenuAction"/><MenuItem Header="复制纯文本" Tag="copyPlain" Click="MenuAction"/>
+            <MenuItem Header="导出 HTML（含图片）…" Tag="exportHtml" Click="MenuAction"/><Separator/>
+            <MenuItem Header="专注 / 退出专注" Tag="focus" Click="MenuAction"/><MenuItem Header="切换明暗" Tag="theme" Click="MenuAction"/><MenuItem Header="文件信息…" Tag="information" Click="ShellNavigate"/>
+            </ContextMenu></Button.ContextMenu>
+          </Button>
+          <Button x:Name="FormatButton" Style="{StaticResource CompactButton}" Content="格式化" Tag="format" Click="MenuAction" Background="{DynamicResource AccentBrush}" Foreground="White" Margin="0,0,8,0"/>
+          <Button x:Name="FormatMenuButton" Style="{StaticResource CompactButton}" Content="▾" Padding="6,0" Margin="-6,0,6,0" ToolTip="整理范围与快捷操作" Click="OpenFormatMenu"/>
+          </StackPanel>
+        </Border>
         <Border x:Name="EditOnlyTools" Background="{DynamicResource MainBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="10,4">
           <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -738,7 +755,7 @@
             </Grid>
           </Border>
         </StackPanel>
-        <ContentControl x:Name="DocumentHost" Grid.Row="2" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+        <AdornerDecorator Grid.Row="2"><ContentControl x:Name="DocumentHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/></AdornerDecorator>
       </Grid>
     </Grid>
     <Border x:Name="ShellStatusBar" Grid.Row="4" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="12,3">
@@ -746,7 +763,7 @@
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <Grid VerticalAlignment="Center"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <TextBlock x:Name="StatusText" Text="就绪" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
-          <TextBlock x:Name="ReadingStatus" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+          <TextBlock x:Name="ReadingStatus" Grid.Column="1" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
           <TextBlock x:Name="LocationText" Grid.Column="1" Text="行 1，列 1" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="12,0"/>
         </Grid>
         <StackPanel x:Name="EditorStatusControls" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">

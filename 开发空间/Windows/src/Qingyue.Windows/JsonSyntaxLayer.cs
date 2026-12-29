@@ -35,6 +35,58 @@ internal sealed class JsonSyntaxLayer : FrameworkElement
         tab.Editor.LostKeyboardFocus += (_, _) => { composing = false; Refresh(); };
     }
 
+    internal bool HighlightLine, Dim;
+
+    private void DrawWriting(DrawingContext dc, TextBox editor)
+    {
+        if (!editor.IsVisible || !editor.IsLoaded || editor.ActualWidth < 10) return;
+        var rect = editor.GetRectFromCharacterIndex(editor.CaretIndex);
+        if (rect.IsEmpty) return;
+        if (editor.SelectionLength is > 1 and <= 128 && editor.SelectedText is string word &&
+            word.Any(char.IsLetterOrDigit) && word.IndexOfAny(['\r','\n']) < 0)
+        {
+            int firstLine = editor.GetFirstVisibleLineIndex(), lastLine = editor.GetLastVisibleLineIndex();
+            for (int i = firstLine; i >= 0 && i <= lastLine && i < firstLine + 250; i++)
+            {
+                int start = editor.GetCharacterIndexFromLineIndex(i);
+                if (start < 0) continue;
+                int end = Math.Min(editor.Text.Length, start + editor.GetLineLength(i));
+                for (int hits = 0; hits < 100 && start < end; hits++)
+                {
+                    int index = editor.Text.IndexOf(word, start, end - start, StringComparison.Ordinal);
+                    if (index < 0) break;
+                    start = index + word.Length;
+                    if (index == editor.SelectionStart) continue;
+                    var box = editor.GetRectFromCharacterIndex(index);
+                    box.Union(editor.GetRectFromCharacterIndex(start - 1, true));
+                    if (!box.IsEmpty) dc.DrawRoundedRectangle(Brush("SearchHighlightBrush"), null, box, 2, 2);
+                }
+            }
+        }
+        double x = editor.Padding.Left - 8, width = Math.Max(0, editor.ActualWidth - x - editor.Padding.Right + 8);
+        if (HighlightLine)
+        {
+            var dark = Brush("EditorBrush") is SolidColorBrush bg && bg.Color.G < 128;
+            dc.PushOpacity(dark ? .045 : .032);
+            dc.DrawRoundedRectangle(dark ? Brushes.White : Brushes.Black, null, new Rect(x, rect.Top, width, rect.Height), 4, 4);
+            dc.Pop();
+            dc.DrawRectangle(Brush("AccentBrush"), null, new Rect(x, rect.Top, 2, rect.Height));
+        }
+        if (Dim)
+        {
+            var text = editor.Text;
+            int caret = editor.CaretIndex;
+            int first = caret == 0 ? 0 : text.LastIndexOf('\n', caret - 1) + 1;
+            int last = text.IndexOf('\n', caret);
+            var start = editor.GetRectFromCharacterIndex(first);
+            var end = editor.GetRectFromCharacterIndex(last < 0 ? text.Length : last);
+            dc.PushOpacity(.68);
+            if (!start.IsEmpty && start.Top > 0) dc.DrawRectangle(Brush("EditorBrush"), null, new Rect(x, 0, width, start.Top));
+            if (!end.IsEmpty && end.Bottom < ActualHeight) dc.DrawRectangle(Brush("EditorBrush"), null, new Rect(x, end.Bottom, width, ActualHeight - end.Bottom));
+            dc.Pop();
+        }
+    }
+
     public void Refresh()
     {
         layoutRetries = 0;
@@ -46,7 +98,7 @@ internal sealed class JsonSyntaxLayer : FrameworkElement
             InvalidateVisual();
             return;
         }
-        active = !composing && cache.Update(tab.Editor.Text, tab.Kind);
+        active = !composing && (tab.Editor.Text.Length > 200_000 || cache.Update(tab.Editor.Text, tab.Kind));
         // Never hide native text until a complete, affordable viewport has been prepared.
         SetHighlighted(false);
         InvalidateVisual();
@@ -61,7 +113,11 @@ internal sealed class JsonSyntaxLayer : FrameworkElement
             return;
         }
         rendering = true;
-        try { RenderHighlight(dc); }
+        try
+        {
+            RenderHighlight(dc);
+            if (HighlightLine || Dim) DrawWriting(dc, tab.Editor);
+        }
         finally { rendering = false; }
     }
 
@@ -72,7 +128,7 @@ internal sealed class JsonSyntaxLayer : FrameworkElement
         var kind = tab.Kind;
         // LineCount/GetRect can force layout in an earlier TextChanged subscriber,
         // before this layer receives TextChanged. Synchronize before ANY layout query.
-        active = !composing && cache.Update(text, kind);
+        active = !composing && (text.Length > 200_000 || cache.Update(text, kind));
         if (!active || !editor.IsLoaded ||
             editor.FlowDirection != FlowDirection.LeftToRight || editor.TextAlignment != TextAlignment.Left)
         {
@@ -146,7 +202,15 @@ internal sealed class JsonSyntaxLayer : FrameworkElement
             InvalidateVisual();
             return;
         }
-        if (!cache.Update(text, kind))
+        int windowStart = 0;
+        string segment = text;
+        if (text.Length > 200_000 && rows.Count > 0)
+        {
+            windowStart = Math.Max(0, rows[0].Start - 8000);
+            int windowEnd = Math.Min(text.Length, rows[^1].Start + rows[^1].Length + 8000);
+            segment = text[windowStart..windowEnd];
+        }
+        if (!cache.Update(segment, kind))
         {
             SetHighlighted(false);
             return;
@@ -167,7 +231,7 @@ internal sealed class JsonSyntaxLayer : FrameworkElement
             var formatted = new FormattedText(text.Substring(row.Start, row.Length),
                 CultureInfo.CurrentUICulture, editor.FlowDirection,
                 typeface, editor.FontSize, Brush("TextBrush"), dpi);
-            foreach (var token in cache.TokensInRange(row.Start, row.Length))
+            foreach (var token in cache.TokensInRange(row.Start - windowStart, row.Length))
             {
                 formatted.SetForegroundBrush(Brush(token.ResourceKey), token.Start, token.Length);
                 if (token.Bold) formatted.SetFontWeight(FontWeights.Bold, token.Start, token.Length);
@@ -390,12 +454,12 @@ public sealed class DocumentSyntaxCache
             if (start < text.Length && text[start++] == '\r' && start < text.Length && text[start] == '\n') start++;
         }
         var headings = PlainHeading.Scan(slices.Select(item => item.Line).ToArray());
-        foreach (var (index, heading) in headings.OrderBy(pair => pair.Key))
+        for (int index = 0; index < slices.Count; index++)
         {
             var slice = slices[index];
-            if (slice.Length == 0) continue;
+            if (slice.Length == 0 || !headings.TryGetValue(index, out var heading) && !ReadingModel.IsChapter(slice.Line)) continue;
             yield return new(slice.Start, slice.Length,
-                heading.Level == 1 ? "AccentTextBrush" : "SyntaxKeyBrush", Bold: true);
+                heading is null || heading.Level == 1 ? "AccentTextBrush" : "SyntaxKeyBrush", Bold: true);
         }
     }
 

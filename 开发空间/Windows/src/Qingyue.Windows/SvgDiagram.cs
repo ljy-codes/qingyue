@@ -593,6 +593,12 @@ internal sealed class ResponsiveSvgImage : Image
     {
         naturalWidth = width; naturalHeight = height;
         Source = lightSource = source;
+        Cursor = System.Windows.Input.Cursors.Hand;
+        MouseLeftButtonUp += (_, e) =>
+        {
+            if (Source is BitmapSource bitmap) new ReaderImageWindow(bitmap, "SVG", Window.GetWindow(this)).Show();
+            e.Handled = true;
+        };
         SetResourceReference(DarkCanvasProperty, "ReaderIsDark");
         Loaded += (_, _) =>
         {

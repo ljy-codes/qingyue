@@ -140,7 +140,8 @@ public sealed class MarkdownPreview : RichTextBox
         Document = document;
         // Do not cache a transient parser fallback: a later identical update can recover.
         renderedText = formatted ? text : null;
-        IsDocumentEnabled = document.Blocks.OfType<BlockUIContainer>().Any() || HasImages(document);
+        IsDocumentEnabled = document.Blocks.OfType<BlockUIContainer>().Any() || HasImages(document)
+            || document.Blocks.OfType<Paragraph>().Any(p => p.Inlines.OfType<Hyperlink>().Any());
         UpdatePadding();
     }
 
@@ -202,6 +203,7 @@ public sealed class MarkdownPreview : RichTextBox
             catch (RegexMatchTimeoutException) { /* Keep the safe projected rendering. */ }
         }
         token.ThrowIfCancellationRequested();
+        MermaidBlock.Preload(model, token);
         return new(images, model, sourceBlocks);
     }
 
@@ -225,6 +227,7 @@ public sealed class MarkdownPreview : RichTextBox
         var svgBudget = new SvgDiagram.Budget();
         var lists = new List<DocumentList>();
         int displayStart = 0;
+        var notes = new Dictionary<string, Paragraph>();
         int highlightBudget = 8_000;
         for (int i = 0; i < model.Blocks.Count; i++)
         {
@@ -410,7 +413,35 @@ public sealed class MarkdownPreview : RichTextBox
                     paragraph.TextIndent = -inset;
                 }
             }
+            if (block.Kind == ReadingBlockKind.Code && !MermaidBlock.IsMermaid(block) && block.CodeLanguage != null)
+                CodeCard.Attach(paragraph, block);
+            else if (block.Kind != ReadingBlockKind.Code && paragraph.Parent != null)
+            {
+                if (block.Text.StartsWith("☑ ") || block.Text.StartsWith("☐ "))
+                {
+                    if (block.Text[0] == '☑') paragraph.SetResourceReference(ForegroundProperty, "MutedBrush");
+                    if (paragraph.Inlines.FirstInline is Run firstRun && firstRun.Text.Length > 0)
+                    {
+                        var mark = new Run(firstRun.Text[..1]) { FontFamily = new FontFamily("Segoe UI Symbol") };
+                        mark.SetResourceReference(TextElement.ForegroundProperty, "AccentTextBrush");
+                        firstRun.Text = firstRun.Text[1..];
+                        paragraph.Inlines.InsertBefore(firstRun, mark);
+                    }
+                }
+                if (model.Footnotes.Count > 0)
+                    LinkFootnotes(paragraph, model.Footnotes, notes);
+            }
             yield return i;
+        }
+        foreach (var note in notes.Values)
+        {
+            if (note == notes.Values.First())
+            {
+                note.BorderThickness = new Thickness(0, 1, 0, 0);
+                note.SetResourceReference(Block.BorderBrushProperty, "BorderBrush");
+                note.Padding = new Thickness(0, 24, 0, 0);
+            }
+            document.Blocks.Add(note);
         }
         if (document.Blocks.Count == 0) document.Blocks.Add(new Paragraph(new Run("")));
     }
@@ -419,6 +450,42 @@ public sealed class MarkdownPreview : RichTextBox
 
     private static readonly Regex TaskPattern = new(@"^\[([ xX])\][ \t]+",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+    private static void LinkFootnotes(Paragraph paragraph, IReadOnlyDictionary<string, string> definitions,
+        Dictionary<string, Paragraph> notes)
+    {
+        foreach (var run in paragraph.Inlines.OfType<Run>().ToArray())
+        {
+            if (run.ReadLocalValue(TextElement.FontFamilyProperty) != DependencyProperty.UnsetValue) continue;
+            string text = run.Text;
+            int start = 0;
+            foreach (Match match in Regex.Matches(text, @"\[\^([^\]\s]+)\]"))
+            {
+                string id = match.Groups[1].Value;
+                if (!definitions.TryGetValue(id, out var content)) continue;
+                if (!notes.TryGetValue(id, out var target))
+                {
+                    var label = new Run($"[{notes.Count + 1}] ");
+                    label.SetResourceReference(TextElement.ForegroundProperty, "AccentTextBrush");
+                    target = new Paragraph(label) { FontSize = 13, Margin = new Thickness(0,12,0,4) };
+                    target.Inlines.Add(new Run(content));
+                    target.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
+                    notes.Add(id, target);
+                }
+                if (match.Index > start) paragraph.Inlines.InsertBefore(run, new Run(text[start..match.Index]) { FontWeight = run.FontWeight });
+                var link = new Hyperlink(new Run(((Run)target.Inlines.FirstInline!).Text.Trim()) { Tag = match.Value })
+                {
+                    BaselineAlignment = BaselineAlignment.Superscript, ToolTip = content, FontSize = 11,
+                    TextDecorations = null, Cursor = System.Windows.Input.Cursors.Hand
+                };
+                link.SetResourceReference(TextElement.ForegroundProperty, "AccentTextBrush");
+                link.Click += (_, _) => target.BringIntoView();
+                paragraph.Inlines.InsertBefore(run, link);
+                start = match.Index + match.Length;
+            }
+            if (start > 0) run.Text = text[start..];
+        }
+    }
 
     private static string InlineSource(string source, ReadingBlock block)
     {
@@ -619,7 +686,7 @@ public sealed class MarkdownPreview : RichTextBox
             if (index == 0)
             {
                 row.FontWeight = FontWeights.SemiBold;
-                row.SetResourceReference(TextElement.ForegroundProperty, "AccentTextBrush");
+                row.SetResourceReference(TextElement.ForegroundProperty, "TextBrush");
             }
             int column = 0;
             foreach (string value in rows[index])
@@ -633,7 +700,7 @@ public sealed class MarkdownPreview : RichTextBox
                 var cell = new TableCell(paragraph)
                 {
                     Padding = new Thickness(cellHorizontalPadding, 8, cellHorizontalPadding, 8),
-                    BorderThickness = new Thickness(0, 0, 1, 1)
+                    BorderThickness = new Thickness(0, 0, 0, index == 0 ? 1 : .5)
                 };
                 cell.SetResourceReference(TableCell.BorderBrushProperty, "BorderBrush");
                 row.Cells.Add(cell);

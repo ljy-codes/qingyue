@@ -130,7 +130,7 @@ public sealed partial class RenderedReading
                     paragraph.FontFamily = new FontFamily("Cascadia Mono, Consolas, Microsoft YaHei UI");
                     paragraph.SetResourceReference(Paragraph.ForegroundProperty, "SyntaxNumberBrush");
                 }
-                var cell = new TableCell(paragraph) { Padding = new Thickness(6), BorderThickness = new Thickness(.5) };
+                var cell = new TableCell(paragraph) { Padding = new Thickness(6), BorderThickness = new Thickness(0, 0, 0, .5) };
                 cell.SetResourceReference(TableCell.BorderBrushProperty, "BorderBrush");
                 if (i == 0 || i % 2 == 0) cell.SetResourceReference(TableCell.BackgroundProperty, i == 0 ? "PanelBrush" : "ReadingPanelBrush");
                 row.Cells.Add(cell);
@@ -163,11 +163,11 @@ public sealed partial class RenderedReading
         {
             case ReadingBlockKind.Heading:
                 int level = Math.Clamp(block.Level, 1, 6);
-                paragraph.FontSize = fontSize * (level switch { 1 => 2, 2 => 1.6, 3 => 1.35, 4 => 1.2, 5 => 1.1, _ => 1 });
+                paragraph.FontSize = fontSize * (level switch { 1 => 1.65, 2 => 1.4, 3 => 1.2, 4 => 1.2, 5 => 1.1, _ => 1 });
                 paragraph.FontWeight = level == 1 ? FontWeights.Bold : level == 2 ? FontWeights.SemiBold : FontWeights.Medium;
                 paragraph.SetResourceReference(Paragraph.ForegroundProperty,
-                    level == 1 ? "AccentTextBrush" : level == 2 ? "SyntaxKeyBrush" : "TextBrush");
-                paragraph.Margin = new Thickness(0, fontSize * (level switch { 1 => 1.75, 2 => 1.5, _ => 1.25 }), 0, fontSize * .75);
+                    "TextBrush");
+                paragraph.Margin = new Thickness(0, fontSize * (level switch { 1 => 1.6, 2 => 1.45, _ => 1.2 }), 0, fontSize * .6);
                 paragraph.LineHeight = paragraph.FontSize * Math.Min(1.75, presentation.LineHeight);
                 paragraph.KeepWithNext = true;
                 break;
@@ -179,28 +179,15 @@ public sealed partial class RenderedReading
                 paragraph.Margin = new Thickness(0, 8, 0, 18);
                 paragraph.BorderThickness = new Thickness(1);
                 paragraph.SetResourceReference(Paragraph.BorderBrushProperty, "BorderBrush");
-                paragraph.SetResourceReference(Paragraph.BackgroundProperty, "PanelBrush");
+                paragraph.SetResourceReference(Paragraph.BackgroundProperty, "CodeSurfaceBrush");
                 break;
             case ReadingBlockKind.Quote:
                 int depth = Math.Clamp(block.Level, 1, 6);
-                paragraph.BorderThickness = new Thickness(3 + (depth - 1) * 7, 0, 0, 0);
-                if (depth == 1) paragraph.SetResourceReference(Paragraph.BorderBrushProperty, "AccentTextBrush");
-                else
-                {
-                    var stripe = new GeometryDrawing(null, null, new RectangleGeometry(new Rect(0, 0, 3, 1)));
-                    System.Windows.Data.BindingOperations.SetBinding(stripe, GeometryDrawing.BrushProperty,
-                        new System.Windows.Data.Binding(nameof(Paragraph.Foreground)) { Source = paragraph });
-                    paragraph.BorderBrush = new DrawingBrush(stripe)
-                    {
-                        Viewport = new Rect(0, 0, 7, 1), ViewportUnits = BrushMappingMode.Absolute,
-                        Viewbox = new Rect(0, 0, 7, 1), ViewboxUnits = BrushMappingMode.Absolute,
-                        TileMode = TileMode.Tile
-                    };
-                }
+                paragraph.BorderThickness = new Thickness(2 + (depth - 1) * 16, 0, 0, 0);
+                paragraph.SetResourceReference(Paragraph.BorderBrushProperty, $"QuoteStripe{depth}");
                 paragraph.SetResourceReference(Paragraph.ForegroundProperty, "MutedBrush");
-                paragraph.SetResourceReference(Paragraph.BackgroundProperty, "PanelBrush");
-                paragraph.Padding = new Thickness(16, 8, 12, 8);
-                paragraph.Margin = new Thickness(0, 8, 0, 16);
+                paragraph.Padding = new Thickness(18, 0, 0, 0);
+                paragraph.Margin = new Thickness(0, 2, 0, 10);
                 break;
             case ReadingBlockKind.ListItem:
                 paragraph.Margin = new Thickness(18 + block.Level * 12, 0, 0, 8);
@@ -208,7 +195,7 @@ public sealed partial class RenderedReading
             case ReadingBlockKind.Table:
                 paragraph.FontFamily = new FontFamily("Consolas, Microsoft YaHei UI");
                 paragraph.FontSize = fontSize * .9;
-                paragraph.SetResourceReference(Paragraph.BackgroundProperty, "PanelBrush");
+                paragraph.SetResourceReference(Paragraph.BackgroundProperty, "CodeSurfaceBrush");
                 paragraph.SetResourceReference(Paragraph.BorderBrushProperty, "BorderBrush");
                 paragraph.BorderThickness = new Thickness(1);
                 paragraph.Padding = new Thickness(12);
