@@ -1,14 +1,23 @@
 # 轻阅 · Windows
 
-本地文本阅读与编辑工具，当前版本 **0.6.7 / Windows 构建 9**，使用 .NET 10 + WPF 原生界面。本轮以 Mac 0.6.7 / 构建 36、37 为参考更新 Windows 实现，已完成全量回归、安装器全套验收与本机正式切换。
+本地文本阅读与编辑工具，当前版本 **0.6.7 / Windows 构建 10**。基于 .NET 10 + WPF，对照 Mac 构建 38、39 和 11 张参考截图实现。
 
-- [历史 Windows 安装包（0.6.7 / 构建 5）](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows-build5)
+- [下载 Windows x64 安装器及校验文件](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows-build10)
+- [构建 10 验证记录与 Windows 实测图](docs/verification/Windows0.6.7构建10.md)
 - [Windows 使用说明](操作指导/Windows使用说明.md)
 - [构建、测试与安装器](开发空间/Windows/README.md)
 - [Windows 构建 5 实机验收与交付](docs/verification/Windows0.6.7构建5实机验收与交付-2026-12-20.md)
 - [Windows 构建 5 源码对齐与验证](docs/verification/Windows0.6.7构建5源码对齐-2026-12-20.md)
 - [构建 3 续读修复验收](docs/verification/Windows0.6.7构建3续读修复-2026-12-13.md)
 - [构建 2 界面与图片验收](docs/verification/Windows0.6.7构建2-2026-12-12.md)
+
+## 构建 10
+
+Markdown 默认采用 680 DIP 版心。短文自动收起目录，长文跟随阅读位置。支持脚注跳转、任务框、代码复制和图表放大。TXT 增加专注写作、章节统计、每日目标与本地历史版本。
+
+![Windows Markdown 阅读](docs/screenshots/windows-build10/01-typography.png)
+
+![Windows TXT 专注写作](docs/screenshots/windows-build10/06-focus.png)
 
 ## 构建 9
 
