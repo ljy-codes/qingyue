@@ -438,16 +438,15 @@ var tests = new List<(string Name, Action Run)>
         Check(!Build(atLimit + "| overflow |\n", TextKind.Markdown).Blocks.Any(b => b.Kind == ReadingBlockKind.Table),
             "1025 个单元格应退回，不能截断正文");
     }),
-    ("reading/table mismatched body row ends table without losing source", () =>
+    ("reading/table short row preserves following rows and source range", () =>
     {
         const string input = "| A | B |\n| --- | --- |\n| x | y |\n| stop |\n| u | v |";
         var model = Build(input, TextKind.Markdown);
-        Equal(2, model.Blocks.Count);
+        Equal(1, model.Blocks.Count);
         Equal(ReadingBlockKind.Table, model.Blocks[0].Kind);
-        Equal("A\tB\nx\ty", model.Blocks[0].Text);
-        Equal(ReadingBlockKind.Paragraph, model.Blocks[1].Kind);
-        Equal("| stop |\n| u | v |", model.Blocks[1].Text);
-        Equal(input.Length, model.Blocks[1].SourceStart + model.Blocks[1].SourceLength);
+        Equal("A\tB\nx\ty\nstop\t\nu\tv", model.Blocks[0].Text);
+        Equal(0, model.Blocks[0].SourceStart);
+        Equal(input.Length, model.Blocks[0].SourceLength);
         VerifyBlocks(model);
     }),
     ("reading/table adjacent paragraph empty body and block boundaries", () =>

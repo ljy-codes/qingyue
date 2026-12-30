@@ -74,6 +74,7 @@ internal static class Program
             ("preview two-dash table syntax", () => TableSyntaxCompatibility(2)),
             ("preview three-dash table syntax", () => TableSyntaxCompatibility(3)),
             ("preview incomplete table syntax stays text", IncompleteTableSyntax),
+            ("recover broken table rows without shifting inline formatting", BrokenTableRows),
             ("tables and inline code handle literal backslash inside code spans", TableCodeSpanBackslash),
             ("preview update, width and font scale", Update),
             ("dynamic theme resource updates", Theme),
@@ -370,6 +371,35 @@ internal static class Program
 
     private static string CellText(TableCell cell) =>
         new TextRange(cell.ContentStart, cell.ContentEnd).Text.TrimEnd('\r', '\n');
+
+    private static void BrokenTableRows()
+    {
+        const string header = "| 场景 | 条件 | 行为 | 提示 |\n| --- | --- | --- | --- |\n";
+        const string body = "| 普通 | `page\n<\n= 10` 且 `size\n<\n= 100` | **允许** | 正常 |\n" +
+            "| 短 | 缺列 |\n| 长 | 带 | 多 | 余 | 内容 |\n| 深页 | `page > 10` | **回退** | 无 |\n";
+        string source = (header + body + "# 后文\n").Replace("\n", "\r\n");
+        var model = ReadingModel.Build(source, TextKind.Markdown);
+        var table = model.Blocks[0];
+        Equal(source.IndexOf('#'), table.SourceLength, "physical source range");
+        Equal("普通\tpage <= 10 且 size <= 100\t允许\t正常", table.Text.Split('\n')[1], "split comparisons");
+        Equal("短\t缺列\t\t", table.Text.Split('\n')[2], "pad short row");
+        Equal("长\t带\t多\t余 | 内容", table.Text.Split('\n')[3], "keep overflow");
+        var preview = new MarkdownPreview(source, 16, 680);
+        var rows = preview.Document.Blocks.OfType<Table>().Single().RowGroups.Single().Rows;
+        Equal(5, rows.Count, "following row survives");
+        foreach (int index in new[] { 1, 4 })
+            Check(((Paragraph)rows[index].Cells[2].Blocks.FirstBlock).Inlines.OfType<Run>()
+                .Any(run => run.FontWeight == FontWeights.Bold), "strong style after repair");
+        var visible = new TextRange(preview.Document.ContentStart, preview.Document.ContentEnd).Text;
+        Check(visible.Contains("回退") && visible.Contains("允许"), "selectable recovered rows");
+        var last = ReadingModel.Build(header + "| A | B | C | `n\n<\n= 5` |", TextKind.Markdown);
+        Check(last.VisibleText.EndsWith("A\tB\tC\tn <= 5"), "comparison in last cell");
+        var interrupted = ReadingModel.Build(header + "| A | `n\n普通正文\n尾部 | C | D |", TextKind.Markdown);
+        Equal(header.Length + "| A | `n\n".Length, interrupted.Blocks[0].SourceLength, "no speculative consumption");
+        foreach (string tail in new[] { "普通正文", "正文 | 备注", "- 列表", "> 引用", "```", "\n| 另一段 |" })
+            Equal(header.Length, ReadingModel.Build(header + tail, TextKind.Markdown).Blocks[0].SourceLength,
+                "respect block boundary");
+    }
 
     private static void IncompleteTableSyntax()
     {

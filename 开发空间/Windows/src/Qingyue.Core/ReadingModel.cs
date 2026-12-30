@@ -654,6 +654,24 @@ public sealed class ReadingModel
         text = "";
         if (first + 1 >= lines.Count || Indentation(lines[first + 1].Text) < contentIndent ||
             !LooksLikeTable(lines[first].Text, lines[first + 1].Text)) return false;
+        var rows = TableRows(lines, first, contentIndent, out last);
+        if (rows is null) return false;
+        text = string.Join("\n", rows.Select(row => string.Join("\t", row.Select(cell => Inline(cell, references)))));
+        return true;
+    }
+
+    // WPF needs the same logical cells before inline markup is stripped.
+    public static IReadOnlyList<List<string>> MarkdownTableRows(string source, out List<string> separators)
+    {
+        var lines = Lines(source);
+        separators = lines.Count > 1 ? Cells(lines[1].Text) ?? [] : [];
+        if (lines.Count < 2 || !LooksLikeTable(lines[0].Text, lines[1].Text)) return [];
+        return TableRows(lines, 0, 0, out _) ?? [];
+    }
+
+    private static List<List<string>>? TableRows(List<Line> lines, int first, int contentIndent, out int last)
+    {
+        last = first;
         var header = Cells(lines[first].Text)!;
         var rows = new List<List<string>> { header };
         int next = first + 2;
@@ -661,15 +679,48 @@ public sealed class ReadingModel
         {
             if (Indentation(lines[next].Text) < contentIndent ||
                 IsSpecial(StripIndent(lines[next].Text, contentIndent))) break;
-            var row = Cells(lines[next].Text);
-            if (row is null || row.Count != header.Count) break;
-            if ((rows.Count + 1) * header.Count > 1024) return false;
+            var line = lines[next].Text.Trim();
+            var row = Cells(line);
+            if (row is null) break;
+            if (row.Count <= header.Count && line.StartsWith('|') && !line.EndsWith('|') &&
+                (row.Count < header.Count || line.Count(c => c == '`') % 2 == 1))
+                row = JoinTableContinuation(lines, ref next, contentIndent, header.Count) ?? row;
+            if (row.Count != header.Count)
+            {
+                if (!line.StartsWith('|')) break;
+                while (row.Count < header.Count) row.Add("");
+                if (row.Count > header.Count)
+                {
+                    row[header.Count - 1] = string.Join(" | ", row.Skip(header.Count - 1));
+                    row.RemoveRange(header.Count, row.Count - header.Count);
+                }
+            }
+            if ((rows.Count + 1) * header.Count > 1024) return null;
             rows.Add(row);
             next++;
         }
         last = next - 1;
-        text = string.Join("\n", rows.Select(row => string.Join("\t", row.Select(cell => Inline(cell, references)))));
-        return true;
+        return rows;
+    }
+
+    // Advance the physical source range only after finding a complete logical row.
+    private static List<string>? JoinTableContinuation(List<Line> lines, ref int next, int indent, int columns)
+    {
+        string joined = lines[next].Text.Trim();
+        for (int i = next + 1; i < lines.Count && i <= next + 8; i++)
+        {
+            string part = lines[i].Text.Trim();
+            if (part.Length == 0 || part.StartsWith('|') || Indentation(lines[i].Text) < indent ||
+                (part != ">" && IsSpecial(part))) break;
+            bool comparison = (joined.EndsWith('<') || joined.EndsWith('>')) && part.StartsWith('=');
+            if (!comparison && !part.Contains('|') && part is not ("<" or ">") && !part.Contains('`')) break;
+            joined += comparison ? part : " " + part;
+            if (!part.EndsWith('|')) continue;
+            if (Cells(joined) is not { } row || row.Count != columns) break;
+            next = i;
+            return row;
+        }
+        return null;
     }
 
     private static List<ReadingHeading> ExtractHeadings(string text, TextKind kind)

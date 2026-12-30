@@ -678,9 +678,7 @@ public sealed class MarkdownPreview : RichTextBox
         IReadOnlyDictionary<string, string> references)
     {
         var rows = text.Split('\n').Select(line => line.Split('\t')).ToArray();
-        var sourceLines = source.Split('\n');
-        var sourceRows = sourceLines.Where((_, index) => index != 1).Select(TableCells).ToArray();
-        var separators = sourceLines.Length > 1 ? TableCells(sourceLines[1]) : [];
+        var sourceRows = ReadingModel.MarkdownTableRows(source, out var separators);
         var table = new Table { CellSpacing = 0, Margin = new Thickness(0, 8, 0, 18), FontSize = FontSize * .9 };
         table.SetResourceReference(Block.BorderBrushProperty, "BorderBrush");
         table.BorderThickness = new Thickness(1, 1, 0, 0);
@@ -706,9 +704,9 @@ public sealed class MarkdownPreview : RichTextBox
             foreach (string value in rows[index])
             {
                 var paragraph = new Paragraph(new Run(images.RestoreLabels(value))) { Margin = new Thickness(0) };
-                if (index < sourceRows.Length && sourceRows[index].Length == rows[index].Length)
+                if (index < sourceRows.Count && sourceRows[index].Count == rows[index].Length)
                     DecorateInline(paragraph, sourceRows[index][column], value, images, references);
-                string separator = column < separators.Length ? separators[column] : "";
+                string separator = column < separators.Count ? separators[column] : "";
                 paragraph.TextAlignment = separator.EndsWith(':')
                     ? separator.StartsWith(':') ? TextAlignment.Center : TextAlignment.Right : TextAlignment.Left;
                 var cell = new TableCell(paragraph)
@@ -746,49 +744,6 @@ public sealed class MarkdownPreview : RichTextBox
 
     // Match Core's cell boundaries (escaped pipes and backtick runs), then decorate
     // only when the resulting visible text agrees with the authoritative TSV cell.
-    private static string[] TableCells(string line)
-    {
-        string value = line.Trim();
-        int start = value.StartsWith('|') ? 1 : 0, end = value.Length;
-        if (end > start && value[end - 1] == '|')
-        {
-            int slashes = 0;
-            for (int j = end - 2; j >= start && value[j] == '\\'; j--) slashes++;
-            if (slashes % 2 == 0) end--;
-        }
-        var cells = new List<string>();
-        int cellStart = start;
-        ulong unmatchedShort = 0;
-        HashSet<int>? unmatchedLong = null;
-        for (int i = start; i < end; i++)
-        {
-            if (value[i] == '\\') { i++; continue; }
-            if (value[i] == '`')
-            {
-                int run = 1;
-                while (i + run < end && value[i + run] == '`') run++;
-                bool knownUnmatched = run <= 64
-                    ? (unmatchedShort & (1UL << (run - 1))) != 0
-                    : unmatchedLong?.Contains(run) == true;
-                int close = knownUnmatched ? -1 : MarkdownCodeSpan.FindClosing(value, i + run, end, run);
-                if (close >= 0) i = close - 1;
-                else
-                {
-                    if (run <= 64) unmatchedShort |= 1UL << (run - 1);
-                    else (unmatchedLong ??= []).Add(run);
-                    i += run - 1;
-                }
-            }
-            else if (value[i] == '|')
-            {
-                cells.Add(value[cellStart..i].Trim());
-                cellStart = i + 1;
-            }
-        }
-        cells.Add(value[cellStart..end].Trim());
-        return cells.ToArray();
-    }
-
     private const double MinTableColumnWeight = 10;
     private const double MaxTableColumnWeight = 40;
     private const double WideMinTableColumnWeight = 14;
