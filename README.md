@@ -3,6 +3,7 @@
 本地文本阅读与编辑工具，当前版本 **0.6.8 / Windows 构建 12**。基于 .NET 10 + WPF，本次修复 TXT 自动标题中光标显示在末字左侧的问题。
 
 - [下载 Windows x64 安装器及校验文件](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.8-windows-build12)
+- [构建 12 验证记录与 Windows 实测图](docs/verification/Windows0.6.8构建12.md)
 - [构建 11 验证记录与 Windows 实测图](docs/verification/Windows0.6.8构建11.md)
 - [构建 10 验证记录与 Windows 实测图](docs/verification/Windows0.6.7构建10.md)
 - [Windows 使用说明](操作指导/Windows使用说明.md)
