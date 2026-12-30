@@ -1,8 +1,9 @@
 # 轻阅 · Windows
 
-本地文本阅读与编辑工具，当前版本 **0.6.7 / Windows 构建 10**。基于 .NET 10 + WPF，对照 Mac 构建 38、39 和 11 张参考截图实现。
+本地文本阅读与编辑工具，当前版本 **0.6.8 / Windows 构建 11**。基于 .NET 10 + WPF，本次对照 Mac 构建 40 补齐选区操作和 TXT 显示选项。
 
-- [下载 Windows x64 安装器及校验文件](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.7-windows-build10)
+- [下载 Windows x64 安装器及校验文件](https://github.com/ljy-codes/qingyue/releases/tag/v0.6.8-windows-build11)
+- [构建 11 验证记录与 Windows 实测图](docs/verification/Windows0.6.8构建11.md)
 - [构建 10 验证记录与 Windows 实测图](docs/verification/Windows0.6.7构建10.md)
 - [Windows 使用说明](操作指导/Windows使用说明.md)
 - [构建、测试与安装器](开发空间/Windows/README.md)
@@ -10,6 +11,14 @@
 - [Windows 构建 5 源码对齐与验证](docs/verification/Windows0.6.7构建5源码对齐-2026-12-20.md)
 - [构建 3 续读修复验收](docs/verification/Windows0.6.7构建3续读修复-2026-12-13.md)
 - [构建 2 界面与图片验收](docs/verification/Windows0.6.7构建2-2026-12-12.md)
+
+## 构建 11
+
+Markdown 选区可设置七种文字颜色，用 Ctrl+Alt+B 切换加粗。阅读、编辑和分屏模式都能从选区发起网页搜索。TXT 可分别设置自动标题化和输入光标，关闭标题化后仍可使用目录。
+
+![Markdown 选区颜色](docs/screenshots/windows-build11/palette.png)
+
+![网页搜索与 AI 入口](docs/screenshots/windows-build11/search.png)
 
 ## 构建 10
 
