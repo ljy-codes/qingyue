@@ -557,6 +557,29 @@ internal sealed class ResponsiveSvgImage : Image
             image.Source = args.NewValue is true ? DarkBitmap(image.lightSource) : image.lightSource;
         }));
 
+    // Sample inside each edge so a thin frame or large central nodes don't decide the theme.
+    private static bool HasDarkBackground(byte[] pixels, int width, int height)
+    {
+        bool IsDark(int x, int y)
+        {
+            int i = (y * width + x) * 4;
+            return 299 * pixels[i + 2] + 587 * pixels[i + 1] + 114 * pixels[i] < 128_000;
+        }
+
+        const int samplesPerEdge = 16;
+        int left = width / 50, top = height / 50, dark = 0;
+        for (int n = 0; n < samplesPerEdge; n++)
+        {
+            int x = (2 * n + 1) * width / (2 * samplesPerEdge);
+            int y = (2 * n + 1) * height / (2 * samplesPerEdge);
+            if (IsDark(x, top)) dark++;
+            if (IsDark(x, height - 1 - top)) dark++;
+            if (IsDark(left, y)) dark++;
+            if (IsDark(width - 1 - left, y)) dark++;
+        }
+        return dark >= 3 * samplesPerEdge;
+    }
+
     // Adapt only cached pixels. Theme changes never read source files or reparse SVG.
     private static BitmapImage DarkBitmap(BitmapImage light)
     {
@@ -564,6 +587,7 @@ internal sealed class ResponsiveSvgImage : Image
         int stride = converted.PixelWidth * 4;
         byte[] pixels = new byte[stride * converted.PixelHeight];
         converted.CopyPixels(pixels, stride, 0);
+        if (HasDarkBackground(pixels, converted.PixelWidth, converted.PixelHeight)) return light;
         for (int i = 0; i < pixels.Length; i += 4)
         {
             int b = pixels[i], g = pixels[i + 1], r = pixels[i + 2];

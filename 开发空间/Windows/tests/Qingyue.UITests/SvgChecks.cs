@@ -13,6 +13,19 @@ internal static class SvgChecks
     {
         const string sample = "<div class=\"flow-wrap\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"180\" viewbox=\"0 0 640 180\"><title>合成流程图</title><defs><marker id=\"arrow\" markerwidth=\"8\" markerheight=\"8\" refx=\"7\" refy=\"4\" orient=\"auto\"><path class=\"diagram-arrow\" d=\"M0,0 L8,4 L0,8 Z\"/></marker></defs><rect class=\"diagram-boundary\" x=\"20\" y=\"45\" width=\"200\" height=\"70\" rx=\"5\"/><text x=\"120\" y=\"85\" text-anchor=\"middle\">开始</text><path class=\"diagram-call\" d=\"M220 80 H425\" marker-end=\"url(#arrow)\"/><rect class=\"diagram-note\" x=\"440\" y=\"45\" width=\"180\" height=\"70\" rx=\"5\"/><text x=\"530\" y=\"85\" text-anchor=\"middle\">完成</text></svg></div>";
         check(SvgDiagram.TryParse(sample, out var d), "SVG 受限样本可解析");
+        foreach (var background in new[] { "#1c2122", "#ffffff" })
+        {
+            string svg = $"<svg width='120' height='60'><rect width='120' height='60' fill='{background}'/><rect x='8' y='8' width='104' height='44' fill='#242a2b'/></svg>";
+            check(SvgDiagram.TryParse(svg, out var diagram), $"SVG {background} 背景可解析");
+            var image = (Image)diagram.Visual;
+            image.Resources["ReaderIsDark"] = false;
+            var original = image.Source;
+            image.Resources["ReaderIsDark"] = true;
+            check(ReferenceEquals(image.Source, original) == (background == "#1c2122"),
+                $"SVG 深色主题保留暗底原图，仅转换亮底图 ({background})");
+            image.Resources["ReaderIsDark"] = false;
+            check(ReferenceEquals(image.Source, original), "SVG 切回浅色主题恢复原图");
+        }
         check(Math.Abs(d.Width - 640) < .01 && Math.Abs(d.Height - 180) < .01, "SVG 逻辑尺寸 640×180");
         check(d.Alt == "合成流程图", "SVG alt 取自 title");
         check(d.Visual is Image { Source: BitmapImage bm } && bm.IsFrozen && bm.CacheOption == BitmapCacheOption.OnLoad && bm.UriSource is null && !bm.IsDownloading, "SVG Image 为可内嵌导出的冻结 BitmapImage");
