@@ -75,6 +75,8 @@ internal static class Program
             ("preview three-dash table syntax", () => TableSyntaxCompatibility(3)),
             ("preview incomplete table syntax stays text", IncompleteTableSyntax),
             ("recover broken table rows without shifting inline formatting", BrokenTableRows),
+            ("recover split boolean operators in tables", SplitOperators),
+            ("read fragmented prose and literal escape rules", FragmentedProse),
             ("tables and inline code handle literal backslash inside code spans", TableCodeSpanBackslash),
             ("preview update, width and font scale", Update),
             ("dynamic theme resource updates", Theme),
@@ -371,6 +373,32 @@ internal static class Program
 
     private static string CellText(TableCell cell) =>
         new TextRange(cell.ContentStart, cell.ContentEnd).Text.TrimEnd('\r', '\n');
+
+    private static void SplitOperators()
+    {
+        const string header = "| A | B | C |\n| --- | --- | --- |\n";
+        const string body = "| x | y | `ok \n&\n&\n count == 2 \n&\n&\n ready` 完成 |\n" +
+            "| z | `left` \n&\n `right` | end |\n| a | b | c |\n";
+        var model = ReadingModel.Build(header + body + "# Next", TextKind.Markdown);
+        Equal(header.Length + body.Length, model.Blocks[0].SourceLength, "full table extent");
+        Equal("A\tB\tC\nx\ty\tok && count == 2 && ready 完成\nz\tleft & right\tend\na\tb\tc",
+            model.Blocks[0].Text, "operators and following rows");
+        foreach (string tail in new[] { "&\n&\n# Title", "&\n&\nmore |", "&\n\nmore |", "&\n| a | b | c |" })
+            Check(!ReadingModel.Build(header + "| x | y | `ok\n" + tail, TextKind.Markdown)
+                .Blocks[0].Text.Contains('&'), "incomplete rows cannot swallow text");
+    }
+
+    private static void FragmentedProse()
+    {
+        const string text = "规则：\n所有 \nkey\n 字段（\nname\n）\n，保留。";
+        Equal("规则：所有 key 字段（name），保留。", ReadingModel.Build(text, TextKind.Markdown).Blocks[0].Text, "fragmented clause");
+        const string rules = "转换：\n\\\n -\n>\n\\\\\n、\n*\n -\n>\n\\*\n、\n?\n -\n>\n\\?\n。";
+        var model = ReadingModel.Build(rules, TextKind.Markdown);
+        Equal("转换：\\ -> \\\\、* -> \\*、? -> \\?。", model.Blocks[0].Text, "literal escapes");
+        Equal(rules.Length, model.Blocks[0].SourceLength, "original range");
+        Equal("普通\n换行", ReadingModel.Build("普通\n换行", TextKind.Markdown).Blocks[0].Text, "ordinary lines");
+        Equal(ReadingBlockKind.Heading, ReadingModel.Build("标题\n-\n> 引用", TextKind.Markdown).Blocks[0].Kind, "setext");
+    }
 
     private static void BrokenTableRows()
     {

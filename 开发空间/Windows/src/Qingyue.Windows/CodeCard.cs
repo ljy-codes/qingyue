@@ -63,15 +63,6 @@ internal sealed class CodeCard : Adorner
     }
     private void OnScroll(object sender, ScrollChangedEventArgs e) => InvalidateArrange();
     protected override HitTestResult? HitTestCore(PointHitTestParameters hitTestParameters) => null;
-    private Rect bounds;
-    protected override void OnRender(DrawingContext dc)
-    {
-        if (bounds.IsEmpty || bounds.Width < 16 || bounds.Height < 16) return;
-        var rounded = new RectangleGeometry(bounds, 8, 8);
-        var mask = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(bounds), rounded);
-        dc.DrawGeometry(owner.Background, null, mask);
-        dc.DrawGeometry(null, new Pen(paragraph.BorderBrush, 1), rounded);
-    }
     private void Detach()
     {
         owner.RemoveHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(OnScroll));
@@ -90,11 +81,6 @@ internal sealed class CodeCard : Adorner
         var pos = paragraph.ContentStart.HasValidLayout
             ? paragraph.ContentStart.GetCharacterRect(LogicalDirection.Forward) : Rect.Empty;
         var d = card.DesiredSize;
-        var end = pos.IsEmpty ? Rect.Empty : paragraph.ContentEnd.GetCharacterRect(LogicalDirection.Backward);
-        var next = pos.IsEmpty || end.IsEmpty ? Rect.Empty : new Rect(pos.Left - 17, pos.Top - 13,
-            Math.Max(0, size.Width - owner.Document.PagePadding.Right - pos.Left + 17 - SystemParameters.VerticalScrollBarWidth),
-            Math.Max(0, end.Bottom - pos.Top + 26));
-        if (next != bounds) { bounds = next; InvalidateVisual(); }
         card.Arrange(new Rect(Math.Max(0, size.Width - owner.Document.PagePadding.Right - d.Width - 24),
             pos.IsEmpty ? -d.Height : pos.Top - 8, d.Width, d.Height));
         return size;

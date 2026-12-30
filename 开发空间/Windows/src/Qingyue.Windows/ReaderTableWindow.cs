@@ -56,7 +56,7 @@ internal sealed class ReaderTableWindow : Window
             window.Show();
         };
         table.ContextMenu = new ContextMenu { Items = { item } };
-        table.ToolTip = "右键展开表格，可横向滚动查看";
+        table.ToolTip = ReaderWindowTheme.ScrollAwareTip(table, "右键展开表格，可横向滚动查看");
     }
 
     private static RichTextBox? FindHost(DependencyObject source)

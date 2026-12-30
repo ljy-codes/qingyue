@@ -337,6 +337,12 @@ public sealed class ReadingModel
                 i++;
                 continue;
             }
+            if (owner < 0 && (separated || i == 0) && TryFragmentedParagraph(lines, i, out int end, out string prose))
+            {
+                Add(ReadingBlockKind.Paragraph, prose, i, end);
+                i = end + 1;
+                continue;
+            }
             if (i + 1 < lines.Count && Indentation(lines[i + 1].Text) >= contentIndent &&
                 SetextLevel(StripIndent(lines[i + 1].Text, contentIndent)) is int level && level > 0 &&
                 !IsSpecial(contentLine))
@@ -397,6 +403,44 @@ public sealed class ReadingModel
                 Math.Max(0, owner), listContinuation: owner >= 0);
         }
         return new(text, false, blocks, headings, references, listContainerLevels) { Footnotes = notes };
+    }
+
+    // Some exports put punctuation and even the two halves of an arrow on separate
+    // lines. Recover only a whole plain-text paragraph, retaining its source range.
+    private static bool TryFragmentedParagraph(List<Line> lines, int first, out int end, out string prose)
+    {
+        prose = "";
+        end = first;
+        if (first + 4 >= lines.Count || !(lines[first].Text.EndsWith('：') ||
+            lines[first + 1].Text.TrimEnd().EndsWith('：'))) return false;
+        int arrows = 0, identifiers = 0;
+        bool punctuation = false, openParenthesis = false;
+        var result = new StringBuilder();
+        for (; end < lines.Count && !string.IsNullOrWhiteSpace(lines[end].Text); end++)
+        {
+            string raw = lines[end].Text;
+            string part = raw.Trim();
+            if (end - first >= 64 || raw.EndsWith("  ", StringComparison.Ordinal) ||
+                Indentation(raw) >= 4 || part.Contains('|') || part.Contains('`') ||
+                part.Contains('[') || part.Contains('<') || part.Contains("**")) return false;
+            if (part.Length == 1 && char.IsPunctuation(part[0]) && end + 3 < lines.Count && lines[end + 1].Text.Trim() == "-" &&
+                lines[end + 2].Text.Trim() == ">" && lines[end + 3].Text.Trim() == "\\" + part)
+            {
+                result.Append(raw).Append(" -> \\").Append(part);
+                end += 3;
+                arrows++;
+                continue;
+            }
+            if (IsSpecial(raw) || SetextLevel(raw) != 0 || raw.EndsWith('\\')) return false;
+            if (part is "）" or "、" or "。" or "；") punctuation = true;
+            if (part.EndsWith('（')) openParenthesis = true;
+            if (part.All(c => char.IsAsciiLetterOrDigit(c) || c == '_')) identifiers++;
+            result.Append(raw);
+        }
+        if (arrows < 2 && !(punctuation && openParenthesis && identifiers >= 2)) return false;
+        end--;
+        prose = result.ToString();
+        return true;
     }
 
     private static readonly Regex SvgOpen = Pattern(@"^ {0,3}(?i:<svg\b)");
@@ -713,9 +757,12 @@ public sealed class ReadingModel
             if (part.Length == 0 || part.StartsWith('|') || Indentation(lines[i].Text) < indent ||
                 (part != ">" && IsSpecial(part))) break;
             bool comparison = (joined.EndsWith('<') || joined.EndsWith('>')) && part.StartsWith('=');
-            if (!comparison && !part.Contains('|') && part is not ("<" or ">") && !part.Contains('`')) break;
-            joined += comparison ? part : " " + part;
+            bool secondAmpersand = part == "&" && lines[i - 1].Text.Trim() == "&";
+            bool operand = joined.EndsWith(" &&", StringComparison.Ordinal) && joined.Count(c => c == '`') % 2 == 1;
+            if (!comparison && !operand && !part.Contains('|') && part is not ("<" or ">" or "&") && !part.Contains('`')) break;
+            joined += comparison || secondAmpersand ? part : " " + part;
             if (!part.EndsWith('|')) continue;
+            if (joined.Count(c => c == '`') % 2 != 0) break;
             if (Cells(joined) is not { } row || row.Count != columns) break;
             next = i;
             return row;

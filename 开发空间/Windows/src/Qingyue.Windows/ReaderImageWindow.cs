@@ -148,7 +148,7 @@ internal sealed class ReaderImageWindow : Window
             retry.IsEnabled = view is MarkdownImageView markdownView && markdownView.IsFailed;
         };
         view.ContextMenu = menu;
-        view.ToolTip = "点击放大图片；右键复制已加载图片";
+        view.ToolTip = ReaderWindowTheme.ScrollAwareTip(view, "点击放大图片；右键复制已加载图片");
         image.Cursor = Cursors.Hand;
         view.Focusable = true;
         view.PreviewMouseLeftButtonDown += (_, e) => { if (Decoded() is not null) e.Handled = true; };
@@ -171,6 +171,28 @@ internal sealed class ReaderImageWindow : Window
 // files. Owned windows have their own resource lookup tree, unlike child controls.
 internal static class ReaderWindowTheme
 {
+    // Mouse position can stay fixed while the document moves underneath a popup.
+    internal static ToolTip ScrollAwareTip(DependencyObject target, string text)
+    {
+        var tip = new ToolTip { Content = text };
+        Window? host = null;
+        ScrollChangedEventHandler close = (_, e) =>
+        {
+            if (e.VerticalChange != 0 || e.HorizontalChange != 0) tip.IsOpen = false;
+        };
+        tip.Opened += (_, _) =>
+        {
+            host = Window.GetWindow(target);
+            host?.AddHandler(ScrollViewer.ScrollChangedEvent, close, true);
+        };
+        tip.Closed += (_, _) =>
+        {
+            host?.RemoveHandler(ScrollViewer.ScrollChangedEvent, close);
+            host = null;
+        };
+        return tip;
+    }
+
     internal static void Apply(Window window, Window? owner)
     {
         if (owner is null) return;
