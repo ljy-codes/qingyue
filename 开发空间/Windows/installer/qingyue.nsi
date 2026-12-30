@@ -46,7 +46,11 @@ RequestExecutionLevel ${EXECUTION_LEVEL}
 !include "version.nsh"
 !define REGKEY "Software\${PRODUCT_ID}\Windows"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_ID}"
-!define ASSOCIATION_ROOT "Software\Classes"
+!ifdef TEST_ASSOCIATION_EXTENSION
+  !define ASSOCIATION_ROOT "Software\QingyueInstallerTest\Classes"
+!else
+  !define ASSOCIATION_ROOT "Software\Classes"
+!endif
 !define ASSOCIATION_PROGID "Qingyue.Document"
 
 !macro QingyueRegisterAssociation EXT

@@ -36,6 +36,8 @@ SilentInstall silent
 !include LogicLib.nsh
 !include nsDialogs.nsh
 @ASSOCIATION_MACRO@
+!define ASSOCIATION_ROOT "Software\QingyueInstallerTest\Classes"
+!define TEST_ASSOCIATION_EXTENSION "qingyue-installer-test"
 !include "@SOURCE@\uninstall-actions.nsh"
 !addplugindir "@BUILD@"
 !define DATA_LEAF "QingyueInstallerTest"
