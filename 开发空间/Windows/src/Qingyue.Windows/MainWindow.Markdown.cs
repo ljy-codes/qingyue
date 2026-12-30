@@ -97,6 +97,7 @@ public partial class MainWindow
             AttachMarkdownPreviewNavigation(markdownPreview);
             ReadingClipboard.Attach(markdownPreview, () => true,
                 reason => StatusText.Text = "复制已降级：" + reason);
+            AttachPreviewSearch(markdownPreview);
             markdownPreviewHost!.Content = markdownPreview;
             if (MarkdownPreview.CanBuildSynchronously(tab.File.Text))
             {

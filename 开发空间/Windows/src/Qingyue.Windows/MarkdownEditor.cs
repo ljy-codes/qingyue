@@ -173,6 +173,7 @@ internal sealed class MarkdownEditor
             (Key.Tab, ModifierKeys.None) => MarkdownEditAction.Indent,
             (Key.Tab, ModifierKeys.Shift) => MarkdownEditAction.Outdent,
             (Key.Back, ModifierKeys.None) => MarkdownEditAction.Backspace,
+            (Key.B, ModifierKeys.Control | ModifierKeys.Alt) => MarkdownEditAction.Bold,
             (Key.B, ModifierKeys.Control) => MarkdownEditAction.Bold,
             (Key.I, ModifierKeys.Control) => MarkdownEditAction.Italic,
             (Key.K, ModifierKeys.Control | ModifierKeys.Alt) => MarkdownEditAction.Link,

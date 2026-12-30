@@ -24,7 +24,7 @@ public sealed partial class RenderedReading
     };
 
     public RenderedReading(ReadingModel model, bool renderMermaid = true, string? sourcePath = null,
-        string? sourceText = null, ReadingPresentation? presentation = null, bool literal = false)
+        string? sourceText = null, ReadingPresentation? presentation = null, bool literal = false, bool autoHeadings = true)
     {
         var normalized = (presentation ?? ReadingPresentation.Default).Normalize();
         if (literal) Document.Tag = TextKind.Plain;
@@ -44,7 +44,7 @@ public sealed partial class RenderedReading
         foreach (var block in model.Blocks)
         {
             var paragraph = new Paragraph { Tag = block, Margin = new Thickness(0, 0, 0, 13) };
-            if (literal && TryPopulatePlainHeadings(paragraph, block, normalized))
+            if (literal && autoHeadings && TryPopulatePlainHeadings(paragraph, block, normalized))
             {
                 StyleBlock(paragraph, block, normalized);
                 paragraph.Margin = new Thickness(0);
@@ -302,13 +302,12 @@ public sealed partial class RenderedReading
             if (pos < text.Length && text[pos++] == '\r' && pos < text.Length && text[pos] == '\n') pos++;
         }
         var headings = PlainHeading.Scan(slices.Select(item => item.Line).ToArray());
-        if (headings.Count == 0) return false;
-
         int cursor = 0;
-        foreach (var (index, heading) in headings.OrderBy(pair => pair.Key))
+        for (int index = 0; index < slices.Count; index++)
         {
             var slice = slices[index];
-            if (slice.Length == 0) continue;
+            if (slice.Length == 0 || !headings.TryGetValue(index, out var heading) && !ReadingModel.IsChapter(slice.Line)) continue;
+            int level = heading?.Level ?? 1;
             if (slice.Start > cursor)
             {
                 var plainRun = new Run(text[cursor..slice.Start]);
@@ -317,13 +316,14 @@ public sealed partial class RenderedReading
             }
             var headingRun = new Run(text.Substring(slice.Start, slice.Length))
             {
-                Tag = new PlainHeadingRunTag(heading.Level)
+                Tag = new PlainHeadingRunTag(level)
             };
-            StylePlainHeadingRun(headingRun, heading.Level, presentation.FontSize);
+            StylePlainHeadingRun(headingRun, level, presentation.FontSize);
             runs.Add((block.DisplayStart + slice.Start, headingRun));
             paragraph.Inlines.Add(headingRun);
             cursor = slice.Start + slice.Length;
         }
+        if (cursor == 0) return false;
         if (cursor < text.Length)
         {
             var tailRun = new Run(text[cursor..]);
@@ -335,7 +335,7 @@ public sealed partial class RenderedReading
 
     private static void StylePlainHeadingRun(Run run, int level, double baseFontSize)
     {
-        double bump = level switch { 1 => 5, 2 => 3, 3 => 1, _ => 0 };
+        double bump = level switch { 1 => 8, 2 => 5, 3 => 3, _ => 2 };
         run.FontSize = baseFontSize + bump;
         run.FontWeight = level == 1 ? FontWeights.Bold : FontWeights.SemiBold;
         if (level == 1)

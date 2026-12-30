@@ -274,7 +274,11 @@
         <MenuItem Header="文档目录" InputGestureText="Ctrl+Shift+O" Tag="outline" Click="MenuAction"/>
         <MenuItem Header="返回跳转前位置" InputGestureText="Alt+←" Tag="returnPosition" Click="MenuAction"/>
       </MenuItem>
-      <MenuItem Header="视图(_V)">
+      <MenuItem Header="视图(_V)" SubmenuOpened="ViewOptionsOpened">
+        <MenuItem x:Name="AutoHeadingsMenu" Header="TXT 自动标题化显示" IsCheckable="True" Click="ToggleDisplayOption"/>
+        <MenuItem x:Name="ShowCaretMenu" Header="显示输入光标（竖线）" IsCheckable="True" Click="ToggleDisplayOption"/>
+        <MenuItem x:Name="WebSearchMenu" Header="网页搜索与 AI 入口…" Click="ConfigureSearch"/>
+        <Separator/>
         <MenuItem Header="返回书房" Tag="home" Click="ShellNavigate"/>
         <MenuItem Header="文件库" Tag="files" Click="ShellNavigate"/>
         <MenuItem Header="阅读 / 编辑" InputGestureText="Ctrl+R" Tag="reading" Click="MenuAction"/>
@@ -687,6 +691,7 @@
                   <MenuItem Header="当前列右对齐" Tag="AlignRight" Click="MarkdownTableClick"/>
                 </MenuItem>
               </Menu>
+              <Button x:Name="MarkdownColorButton" Style="{StaticResource CompactButton}" Content="字色" Click="PickMarkdownColor" ToolTip="设置选中文字颜色"/>
               <Button x:Name="MarkdownBoldButton" Style="{StaticResource CompactButton}" Content="B" FontWeight="Bold"
                       Tag="Bold" Click="MarkdownWritingClick" ToolTip="加粗 · Ctrl+B" AutomationProperties.Name="加粗"/>
               <Button Style="{StaticResource CompactButton}" Content="I" FontStyle="Italic"

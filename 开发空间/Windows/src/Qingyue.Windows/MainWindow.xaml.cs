@@ -243,6 +243,7 @@ public partial class MainWindow : Window
                 reason => StatusText.Text = "复制已降级：" + reason);
             var editSelected = new MenuItem { Header = "编辑所选" };
             editSelected.Click += (_, _) => { if (CurrentTab == tab && tab.IsReading) ToggleReading(); };
+            AttachPreviewSearch(preview);
             preview.ContextMenu!.Items.Insert(0, editSelected);
             preview.ContextMenu.Opened += (_, _) => editSelected.Visibility =
                 tab.Kind == TextKind.Plain && !tab.File.IsReadOnlyTail && !preview.Selection.IsEmpty
@@ -277,6 +278,23 @@ public partial class MainWindow : Window
 
     private void ConfigureEditor(EditorTab tab)
     {
+        if (tab.AutoHeadings != settings.AutoHeadings)
+        {
+            tab.AutoHeadings = settings.AutoHeadings;
+            if (tab.Kind == TextKind.Plain && tab.Rendered != null)
+            {
+                var selection = tab.IsReading ? (CurrentSourceAnchor(tab),
+                    tab.Reading!.DisplayToSource(tab.Rendered.OffsetAt(tab.Preview.Selection.End))) : default;
+                tab.RenderedText = null;
+                if (tab.IsReading)
+                {
+                    EnterReading(tab, selection.Item1, focus: false);
+                    RestorePlainSelection(tab, selection);
+                }
+            }
+        }
+        if (settings.ShowCaret) tab.Editor.ClearValue(TextBox.CaretBrushProperty);
+        else tab.Editor.CaretBrush = System.Windows.Media.Brushes.Transparent;
         tab.Editor.FontSize = settings.FontSize;
         ConfigureWriting(tab);
         tab.Editor.TextWrapping = settings.Wrap ? TextWrapping.Wrap : TextWrapping.NoWrap;
@@ -385,7 +403,9 @@ public partial class MainWindow : Window
             return;
         }
         LocationText.Text = $"行 {location.Line:N0}，列 {location.Column:N0}" +
-            (!tab.IsReading && tab.Editor.SelectionLength > 0 ? $" · 已选 {tab.Editor.SelectionLength:N0}" : "");
+            (tab.IsReading && tab.Rendered != null && !tab.Preview.Selection.IsEmpty
+                ? $" · 已选 {Writing.Count(tab.Preview.Selection.Text):N0} 字" :
+            !tab.IsReading && tab.Editor.SelectionLength > 0 ? $" · 已选 {tab.Editor.SelectionLength:N0}" : "");
     }
 
     private void TabChanged(object sender, SelectionChangedEventArgs e)

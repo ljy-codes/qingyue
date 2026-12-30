@@ -21,6 +21,7 @@ public partial class MainWindow
         var copy = new MenuItem { Header = "复制为可编辑副本", Tag = "tailCopy" };
         copy.Click += MenuAction;
         menu.Items.Add(copy);
+        AddSearch(menu, () => tab.Editor.SelectedText);
         tab.Editor.ContextMenu = menu;
     }
 

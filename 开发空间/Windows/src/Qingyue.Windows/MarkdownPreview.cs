@@ -516,7 +516,7 @@ public sealed class MarkdownPreview : RichTextBox
 
     [Flags]
     private enum InlineFormat { None = 0, Code = 1, Strong = 2, Emphasis = 4, Strike = 8, Link = 16, Image = 32 }
-    private readonly record struct Fragment(string Text, InlineFormat Format, string? ImageKey = null);
+    private readonly record struct Fragment(string Text, InlineFormat Format, string? ImageKey = null, string? Ink = null);
 
     private void DecorateInline(Paragraph paragraph, string source, string expected, MarkdownImages images,
         IReadOnlyDictionary<string, string> references)
@@ -550,9 +550,16 @@ public sealed class MarkdownPreview : RichTextBox
                 run.SetResourceReference(TextElement.BackgroundProperty, "PanelBrush");
                 run.SetResourceReference(TextElement.ForegroundProperty, "SyntaxStringBrush");
             }
+            if (fragment.Ink is { } ink)
+            {
+                run.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(ink));
+                run.Tag = new MarkdownInk(ink);
+            }
             paragraph.Inlines.Add(run);
         }
     }
+
+    internal sealed record MarkdownInk(string Hex);
 
     private static void ParseInline(string text, List<Fragment> output,
         IReadOnlyDictionary<string, string> references,
@@ -567,6 +574,13 @@ public sealed class MarkdownPreview : RichTextBox
             if (MarkdownCodeSpan.Protects(text, match.Index, match.Length))
                 output.Add(new(match.Value, format));
             else if (match.Value[0] == '\\') output.Add(new(match.Value[1..], format));
+            else if (match.Groups["ink"].Success)
+            {
+                int first = output.Count;
+                ParseInline(match.Groups["colored"].Value, output, references, format, depth + 1);
+                for (int i = first; i < output.Count; i++)
+                    output[i] = output[i] with { Ink = match.Groups["ink"].Value };
+            }
             else if (match.Groups["br"].Success) output.Add(new("\u2028", format));
             else if (match.Groups[9].Success)
                 output.Add(new(match.Groups[9].Value, format | InlineFormat.Link));

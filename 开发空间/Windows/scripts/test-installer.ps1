@@ -69,8 +69,11 @@ if ((Test-Path -LiteralPath $target) -or (Test-Path -LiteralPath $data) -or
     (Test-Path -LiteralPath $desktopLink) -or (Test-Path -LiteralPath $menuLink)) {
     throw '发现已有同名测试数据或安装，已停止，避免覆盖。请先检查测试状态。'
 }
-$realProfile = Join-Path $env:LOCALAPPDATA 'Qingyue'
-$realDigest = Get-ProfileDigest $realProfile
+# Use a synthetic sibling instead of reading or hashing a real user's profile.
+$siblingProfile = Join-Path $build 'unrelated-profile'
+New-Item -ItemType Directory -Path $siblingProfile -Force | Out-Null
+Set-Content -LiteralPath (Join-Path $siblingProfile 'fixture.txt') -Value 'unrelated fixture'
+$siblingDigest = Get-ProfileDigest $siblingProfile
 # Dangerous destinations are tested in a validation-only executable: its only
 # file output is a fixed result in the workspace, and it contains no install,
 # registry, shortcut, extraction or deletion operations.
@@ -177,7 +180,7 @@ Assert-Check '卸载保留扩展名默认值和其他程序' (
     (Get-ItemProperty -Path $testOpenWithKey -Name $testForeignProgId).$testForeignProgId -eq '' -and
     -not ((Get-ItemProperty -Path $testOpenWithKey).PSObject.Properties.Name -contains 'Qingyue.Document')
 )
-Assert-Check '真实轻阅用户数据逐个哈希保持一致' ((Get-ProfileDigest $realProfile) -eq $realDigest)
+Assert-Check '隔离的无关目录保持一致' ((Get-ProfileDigest $siblingProfile) -eq $siblingDigest)
 # Leave an installed, isolated fixture for the visual purge/cancel verification.
 # The unknown-file test above intentionally leaves that file; remove only our fixture.
 Remove-Item -LiteralPath (Join-Path $target '用户自己添加的文件.txt')
@@ -186,7 +189,7 @@ Assert-Check '保留数据后可重新安装' ((Invoke-Setup $target) -eq 0)
 [ordered]@{
     verifiedAt=(Get-Date).ToString('o'); passed=$results.Count
     checks=$results; guiFixture=$target; testData=$data
-    realUserProfileUnchanged=$true
+    unrelatedFixtureUnchanged=$true
     processBusyCheck='omitted by product requirement'
 } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $build 'integration-results.json') -Encoding utf8
 Write-Output "安装器集成检查通过：$($results.Count) 项。GUI 清理选项待实测。"

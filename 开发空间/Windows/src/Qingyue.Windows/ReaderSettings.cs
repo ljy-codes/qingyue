@@ -6,6 +6,10 @@ namespace Qingyue.Windows;
 
 public sealed class ReaderSettings
 {
+    public bool AutoHeadings { get; set; } = true;
+    public bool ShowCaret { get; set; } = true;
+    public List<WebEngine> Engines { get; set; } = WebEngine.Defaults();
+    public string DefaultEngine { get; set; } = "谷歌";
     public bool Dark { get; set; } = true;
     public bool FollowSystemAppearance { get; set; }
     public string Theme { get; set; } = "classic";
@@ -58,6 +62,7 @@ public sealed class ReaderSettings
             if (new FileInfo(path).Length > 1024 * 1024) return new();
             string json = System.IO.File.ReadAllText(path);
             var value = JsonSerializer.Deserialize<ReaderSettings>(json) ?? new();
+            WebEngine.Normalize(value);
             using var document = JsonDocument.Parse(json);
             if (!document.RootElement.TryGetProperty(nameof(Theme), out _))
                 value.Theme = value.Dark ? "Dark" : "Light";

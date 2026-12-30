@@ -98,7 +98,7 @@ internal sealed class JsonSyntaxLayer : FrameworkElement
             InvalidateVisual();
             return;
         }
-        active = !composing && (tab.Editor.Text.Length > 200_000 || cache.Update(tab.Editor.Text, tab.Kind));
+        active = (tab.Kind != TextKind.Plain || tab.AutoHeadings) && !composing && (tab.Editor.Text.Length > 200_000 || cache.Update(tab.Editor.Text, tab.Kind));
         // Never hide native text until a complete, affordable viewport has been prepared.
         SetHighlighted(false);
         InvalidateVisual();
@@ -128,7 +128,7 @@ internal sealed class JsonSyntaxLayer : FrameworkElement
         var kind = tab.Kind;
         // LineCount/GetRect can force layout in an earlier TextChanged subscriber,
         // before this layer receives TextChanged. Synchronize before ANY layout query.
-        active = !composing && (text.Length > 200_000 || cache.Update(text, kind));
+        active = (tab.Kind != TextKind.Plain || tab.AutoHeadings) && !composing && (text.Length > 200_000 || cache.Update(text, kind));
         if (!active || !editor.IsLoaded ||
             editor.FlowDirection != FlowDirection.LeftToRight || editor.TextAlignment != TextAlignment.Left)
         {
@@ -350,7 +350,8 @@ internal sealed class JsonSyntaxLayer : FrameworkElement
         }));
     }
 
-    private Brush Brush(string key) => TryFindResource(key) as Brush ?? Brushes.White;
+    private Brush Brush(string key) => key.StartsWith('#')
+        ? new SolidColorBrush((Color)ColorConverter.ConvertFromString(key)) : TryFindResource(key) as Brush ?? Brushes.White;
 }
 
 /// <summary>Full-document lexical state, reused across scrolling, wrapping and font changes.</summary>

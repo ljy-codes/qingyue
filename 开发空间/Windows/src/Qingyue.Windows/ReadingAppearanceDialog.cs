@@ -17,6 +17,10 @@ public sealed record ReadingAppearanceSelection(
     public double? FontSize { get; init; }
     public double? ReadingWidth { get; init; }
     public string? ReadingRhythm { get; init; }
+    public bool? AutoHeadings { get; init; }
+    public bool? ShowCaret { get; init; }
+    public List<WebEngine>? Engines { get; init; }
+    public string? DefaultEngine { get; init; }
     public bool? LineNumbers { get; init; }
     public int? WritingWidth { get; init; }
     public int? WritingFont { get; init; }
@@ -29,6 +33,10 @@ public sealed record ReadingAppearanceSelection(
     public void ApplyTo(ReaderSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        settings.AutoHeadings = AutoHeadings ?? settings.AutoHeadings;
+        settings.ShowCaret = ShowCaret ?? settings.ShowCaret;
+        settings.Engines = Engines ?? settings.Engines;
+        settings.DefaultEngine = DefaultEngine ?? settings.DefaultEngine;
         settings.FontFamily = ReadingFontCatalog.Normalize(FontFamily);
         settings.LineHeight = double.IsFinite(LineHeight) ? Math.Clamp(LineHeight, 1.1, 3.2) : 1.75;
         settings.ParagraphSpacing = double.IsFinite(ParagraphSpacing) ? Math.Clamp(ParagraphSpacing, 0, 48) : 13;
@@ -297,6 +305,14 @@ public static class ReadingAppearanceDialog
         var writingWidth = Numbers([new(600,"窄 · 600"), new(720,"标准 · 720"), new(860,"宽 · 860"), new(0,"全宽")], settings.WritingWidth);
         Field(readingGroup, "写作版心", writingWidth);
         CheckBox Option(string label, bool value) => new() { Content = label, IsChecked = value, Margin = new Thickness(0,6,0,2) };
+        var headings = Option("TXT 自动标题化显示", settings.AutoHeadings);
+        var caret = Option("显示输入光标（竖线）", settings.ShowCaret);
+        readingGroup.Children.Add(headings);
+        readingGroup.Children.Add(caret);
+        var draft = new ReaderSettings { Engines = settings.Engines, DefaultEngine = settings.DefaultEngine };
+        var search = new Button { Content = "网页搜索与 AI 入口…", Margin = new Thickness(0,8,0,8) };
+        search.Click += (_, _) => WebEngine.Configure(Window.GetWindow(search), draft);
+        readingGroup.Children.Add(search);
         var highlight = Option("当前行高亮提示", settings.HighlightLine);
         var dim = Option("专注时淡化非当前段落", settings.DimParagraphs);
         var typewriter = Option("打字机滚动（光标行居中）", settings.Typewriter);
@@ -523,6 +539,8 @@ public static class ReadingAppearanceDialog
             FontSize = (size.SelectedItem as NumberChoice)?.Value ?? settings.FontSize,
             ReadingWidth = (width.SelectedItem as NumberChoice)?.Value ?? settings.ReadingWidth,
             ReadingRhythm = rhythm.SelectedValue as string ?? "quiet",
+            AutoHeadings = headings.IsChecked == true, ShowCaret = caret.IsChecked == true,
+            Engines = draft.Engines, DefaultEngine = draft.DefaultEngine,
             LineNumbers = lineNumbers.IsChecked == true,
             FollowSystemAppearance = follow.IsChecked == true,
             WritingWidth = (int)((writingWidth.SelectedItem as NumberChoice)?.Value ?? 720),

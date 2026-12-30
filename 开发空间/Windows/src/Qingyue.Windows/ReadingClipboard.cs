@@ -788,6 +788,8 @@ public static class ReadingClipboard
                         content = new XElement("em", content ?? (object)nodes);
                     if (run.FontWeight.ToOpenTypeWeight() >= 600)
                         content = new XElement("strong", content ?? (object)nodes);
+                    if (run.Tag is MarkdownPreview.MarkdownInk ink)
+                        content = new XElement("span", new XAttribute("style", "color:" + ink.Hex), content ?? (object)nodes);
                     if (content is null) parent.Add(nodes);
                     else parent.Add(content);
                     break;

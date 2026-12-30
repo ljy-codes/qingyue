@@ -193,11 +193,18 @@ public sealed class ReadingModel
     private static readonly Regex Quote = Pattern(@"^ {0,3}((?:>[ \t]?)+)(.*)$");
     private static readonly Regex Task = Pattern(@"^\[([ xX])\][ \t]+(.*)$");
     private static readonly Regex TableSeparator = Pattern(@"^:?-+:?$");
-    public static bool IsChapter(string line) => Chapter.IsMatch(line.Trim());
+    private static readonly Regex ShortTitle = Pattern(
+        @"^(?:[一二三四五六七八九十百]+[、．]|（[一二三四五六七八九十百]+）|\([一二三四五六七八九十百]+\)|[1-9][0-9]{0,2}、)\s*\S");
+    public static bool IsChapter(string line)
+    {
+        string title = line.Trim();
+        return Chapter.IsMatch(title) || (title.Length is > 0 and <= 48 &&
+            !"。！？!?；;，,".Contains(title[^1]) && ShortTitle.IsMatch(title));
+    }
     private static readonly Regex Chapter = Pattern(@"^(?:第[零〇一二三四五六七八九十百千万两0-9０-９]+[章节卷部篇回](?:.*)|[序终尾]章(?:.*)|(?i:Chapter|Part)[ \t]+[0-9IVXLCDMivxlcdm]+(?:.*))$");
     private static readonly Regex IniSection = Pattern(@"^\[([^\]\r\n]+)\](?:[ \t]*[;#].*)?$");
     private static readonly Regex InlineToken = Pattern(
-        @"\\[\\`*{}\[\]()#+\-.!_<>|~]|!\[([^\]\r\n]*)\]\([^)\r\n]*\)|\[([^\]\r\n]*)\]\([^)\r\n]*\)|`([^`\r\n]+)`|\*\*([^*\r\n]+)\*\*|__([^_\r\n]+)__|\*([^*\r\n]+)\*|_([^_\r\n]+)_|~~([^~\r\n]+)~~|<((?:https?://|mailto:)[^<>\s]+)>|\[([^\]\r\n]*)\]\[([^\]\r\n]*)\]|(?<br>(?i:<br[ \t]*/?>))");
+        @"\\[\\`*{}\[\]()#+\-.!_<>|~]|!\[([^\]\r\n]*)\]\([^)\r\n]*\)|\[([^\]\r\n]*)\]\([^)\r\n]*\)|`([^`\r\n]+)`|\*\*([^*\r\n]+)\*\*|__([^_\r\n]+)__|\*([^*\r\n]+)\*|_([^_\r\n]+)_|~~([^~\r\n]+)~~|<((?:https?://|mailto:)[^<>\s]+)>|\[([^\]\r\n]*)\]\[([^\]\r\n]*)\]|" + MarkdownEditing.ColorPattern + @"|(?<br>(?i:<br[ \t]*/?>))");
     private static readonly Regex FootnoteDefinition = Pattern(@"^ {0,3}\[\^([^\]\s]+)\]:\s*(.+)$");
     public IReadOnlyDictionary<string, string> Footnotes { get; private init; } = new Dictionary<string, string>();
     private static readonly Regex ReferenceDefinition = Pattern(
@@ -562,6 +569,7 @@ public sealed class ReadingModel
         {
             if (MarkdownCodeSpan.Protects(text, match.Index, match.Length)) return match.Value;
             if (match.Value[0] == '\\') return match.Value[1..];
+            if (match.Groups["ink"].Success) return Inline(match.Groups["colored"].Value, references, depth + 1);
             if (match.Groups["br"].Success) return "\u2028";
             if (match.Groups[9].Success) return match.Groups[9].Value;
             if (match.Groups[10].Success)
@@ -705,7 +713,7 @@ public sealed class ReadingModel
                 else
                 {
                     var trimmed = plainLines[index].Text.Trim();
-                    if (Chapter.IsMatch(trimmed))
+                    if (IsChapter(trimmed))
                         headings.Add(new(trimmed, plainLines[index].Start, plainLines[index].Start));
                 }
             }

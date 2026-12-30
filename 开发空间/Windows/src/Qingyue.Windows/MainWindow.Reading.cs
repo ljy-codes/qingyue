@@ -103,7 +103,7 @@ public partial class MainWindow
                 ? RenderedReading.Markdown(model, tab.File.Text, tab.File.Path,
                     CurrentReadingPresentation(), settings.ReadingWidth)
                 : new RenderedReading(model, sourcePath: tab.File.Path,
-                    presentation: ReadingPresentationFor(tab), literal: tab.Kind == TextKind.Plain)
+                    presentation: ReadingPresentationFor(tab), literal: tab.Kind == TextKind.Plain, autoHeadings: settings.AutoHeadings)
             : null;
         PublishReading(tab, model, rendered, tab.File.Text, tab.File.Path, tab.Kind, tab.SourceAnchor, focus);
     }

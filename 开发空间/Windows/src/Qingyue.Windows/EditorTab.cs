@@ -28,6 +28,7 @@ public sealed class EditorTab : INotifyPropertyChanged
     public IReadOnlyList<LineChange> LineChanges { get; private set; } = [];
     public ReadingModel? Reading { get; set; }
     public RenderedReading? Rendered { get; set; }
+    internal bool AutoHeadings { get; set; } = true;
     public bool IsReading { get; set; }
     public bool RecoverDraft { get; set; } = true;
     public bool AutomaticKind { get; set; } = true;

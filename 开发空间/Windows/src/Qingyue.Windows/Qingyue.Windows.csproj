@@ -7,12 +7,12 @@
     <RootNamespace>Qingyue.Windows</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\Qingyue.ico</ApplicationIcon>
-    <Version>0.6.7</Version>
-    <FileVersion>0.6.7.10</FileVersion>
-    <AssemblyVersion>0.6.7.0</AssemblyVersion>
-    <InformationalVersion>0.6.7+windows-build.10</InformationalVersion>
+    <Version>0.6.8</Version>
+    <FileVersion>0.6.8.11</FileVersion>
+    <AssemblyVersion>0.6.8.0</AssemblyVersion>
+    <InformationalVersion>0.6.8+windows-build.11</InformationalVersion>
     <Product>轻阅</Product>
-    <Description>轻阅 · Windows 0.6.7 构建 10</Description>
+    <Description>轻阅 · Windows 0.6.8 构建 11</Description>
     <Copyright>轻阅 · 本机文本阅读与编辑</Copyright>
   </PropertyGroup>
   <ItemGroup>

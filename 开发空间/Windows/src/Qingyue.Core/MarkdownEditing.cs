@@ -127,7 +127,7 @@ public static class MarkdownEditing
                 if (marker is not { Task: true }) return null;
                 int check = line.Start + Marker.Match(line.Text).Groups[4].Index + 1;
                 return new(check, 1, marker.Checked ? " " : "x", start, length);
-            case MarkdownEditAction.Bold: return Wrap(text, start, length, "**", "**", "加粗文字");
+            case MarkdownEditAction.Bold: return ToggleBold(text, start, length);
             case MarkdownEditAction.Italic: return Wrap(text, start, length, "*", "*", "斜体文字");
             case MarkdownEditAction.InlineCode: return Wrap(text, start, length, "`", "`", "代码");
             case MarkdownEditAction.Link:
@@ -144,6 +144,68 @@ public static class MarkdownEditing
             default:
                 return BlockPrefix(text, start, length, lines, action, indentedCode);
         }
+    }
+
+    private const string OpenColor = @"<span[ \t]+style=(?:""color[ \t]*:[ \t]*(?<ink>#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?)[ \t]*;?""|'color[ \t]*:[ \t]*(?<ink>#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?)[ \t]*;?')>";
+    public const string ColorPattern = OpenColor + @"(?<colored>[^\r\n]*?)</span>";
+    private static readonly Regex ColorSpan = new(ColorPattern, RegexOptions.NonBacktracking);
+    private static readonly Regex ColorPrefix = new(OpenColor + @"\z", RegexOptions.NonBacktracking);
+
+    private static MarkdownEdit StyleLines(string value, int start, Func<string,string> style)
+    {
+        string result = Regex.Replace(value, @"[^\r\n]+", m =>
+        {
+            string body = m.Value.Trim(' ', '\t');
+            if (body.Length == 0) return m.Value;
+            int left = m.Value.Length - m.Value.TrimStart(' ', '\t').Length;
+            return m.Value[..left] + style(body) + m.Value[(left + body.Length)..];
+        });
+        return new(start, value.Length, result, start, result.Length);
+    }
+
+    private static MarkdownEdit? ToggleBold(string text, int start, int length)
+    {
+        static bool Bold(string line) => line.Length > 4 && line.StartsWith("**") && line.EndsWith("**");
+        string value = text.Substring(start, length);
+        if (length > 0 && string.IsNullOrWhiteSpace(value)) return null;
+        if (value.AsSpan().ContainsAny('\r', '\n'))
+        {
+            bool remove = value.Split(['\r', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).All(Bold);
+            return StyleLines(value, start, line => remove ? line[2..^2] : Bold(line) ? line : "**" + line + "**");
+        }
+        if (Bold(value) && !value[2..^2].Contains("**")) return new(start, length, value[2..^2], start, length - 4);
+        return Wrap(text, start, length, "**", "**", "加粗文字");
+    }
+
+    public static MarkdownEdit? ColorSelection(string text, int start, int length, string? hex)
+    {
+        if (start < 0 || length <= 0 || start > text.Length - length ||
+            !SearchEngine.IsBoundary(text, start) || !SearchEngine.IsBoundary(text, start + length) ||
+            (hex != null && !Regex.IsMatch(hex, @"\A#[0-9a-fA-F]{6}\z"))) return null;
+        string value = text.Substring(start, length);
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        const string close = "</span>";
+        string open = hex == null ? "" : $"<span style=\"color:{hex}\">";
+        string Strip(string line) => ColorSpan.Replace(line, match => match.Groups["colored"].Value);
+        string WrapColor(string line) => hex == null ? Strip(line) : open + Strip(line) + close;
+        if (value.AsSpan().ContainsAny('\r', '\n')) return StyleLines(value, start, WrapColor);
+
+        // Include adjacent bold delimiters so either style can be toggled first.
+        int padding = start >= 2 && text.AsSpan(0, start).EndsWith("**") &&
+            text.AsSpan(start + length).StartsWith("**") ? 2 : 0;
+        start -= padding;
+        length += 2 * padding;
+        value = text.Substring(start, length);
+        var prefix = ColorPrefix.Match(text[Math.Max(0, start - 100)..start]);
+        if (prefix.Success && text.AsSpan(start + length).StartsWith(close))
+        {
+            start -= prefix.Length;
+            length += prefix.Length + close.Length;
+        }
+        string clean = Strip(value);
+        if (hex == null && clean.Length == length) return null;
+        return new(start, length, hex == null ? clean : open + clean + close,
+            start + open.Length + padding, clean.Length - 2 * padding);
     }
 
     private static MarkdownEdit Wrap(string text, int start, int length, string before, string after, string placeholder)

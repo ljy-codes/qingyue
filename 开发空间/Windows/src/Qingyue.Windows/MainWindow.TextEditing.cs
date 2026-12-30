@@ -36,6 +36,7 @@ public partial class MainWindow
                 menu.Items.Add(new Separator());
                 PopulateFormatMenu(menu, tab);
             }
+            AddSearch(menu, () => tab.Editor.SelectedText);
             tab.Editor.ContextMenu = menu;
         };
         tab.Editor.ContextMenu = new ContextMenu();
@@ -71,6 +72,12 @@ public partial class MainWindow
                 try { action(); } catch (Exception ex) { Notify(ex.Message, "整理未完成"); }
             };
             menu.Items.Add(item);
+        }
+        if (tab.Kind == TextKind.Markdown)
+        {
+            Item("加粗 / 取消加粗", () => tab.MarkdownWriter.Execute(MarkdownEditAction.Bold), selected);
+            Item("字体颜色…", () => ChooseColor(tab), selected);
+            menu.Items.Add(new Separator());
         }
         Item("格式化全文", () => FormatRange(tab, false));
         Item("格式化选区", () => FormatRange(tab, true), selected);

@@ -35,6 +35,7 @@ internal static class Program
             try
             {
                 var started = Stopwatch.StartNew();
+                await Build11Checks.Run(Check, root);
                 await Build10Checks.Run(Check, root);
                 if (Environment.GetEnvironmentVariable("QINGYUE_BUILD10_ONLY") == "1") { result = 0; return; }
                 JsonSyntaxChecks.Check(Check);

@@ -84,7 +84,7 @@ public partial class MainWindow
                     ? await RenderedReading.MarkdownAsync(model, request.Text, request.SourcePath,
                         request.Presentation, request.ReadingWidth, request.Token)
                     : new RenderedReading(model, sourcePath: path,
-                        presentation: request.Presentation, literal: request.Kind == TextKind.Plain);
+                        presentation: request.Presentation, literal: request.Kind == TextKind.Plain, autoHeadings: settings.AutoHeadings);
             request.Token.ThrowIfCancellationRequested();
             if (!IsCurrentMarkdownRenderRequest(request, expected)) return false;
             PublishReading(tab, model, rendered, request.Text, request.SourcePath,
