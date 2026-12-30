@@ -215,7 +215,7 @@ internal sealed class JsonSyntaxLayer : FrameworkElement
             SetHighlighted(false);
             return;
         }
-        var drawings = new List<(FormattedText Text, Point Origin)>();
+        var drawings = new List<(FormattedText Text, Point Origin, bool Emphasize)>();
         var listDrawings = new List<(MarkdownListMarker Marker, Point Origin, double Height)>();
         var markers = kind == TextKind.Markdown ? tab.MarkdownWriter.Markers : [];
         int markerIndex = 0, markerEnd = markers.Count;
@@ -231,10 +231,17 @@ internal sealed class JsonSyntaxLayer : FrameworkElement
             var formatted = new FormattedText(text.Substring(row.Start, row.Length),
                 CultureInfo.CurrentUICulture, editor.FlowDirection,
                 typeface, editor.FontSize, Brush("TextBrush"), dpi);
+            bool emphasize = false;
             foreach (var token in cache.TokensInRange(row.Start - windowStart, row.Length))
             {
                 formatted.SetForegroundBrush(Brush(token.ResourceKey), token.Start, token.Length);
-                if (token.Bold) formatted.SetFontWeight(FontWeights.Bold, token.Start, token.Length);
+                // TXT headings cover the entire visual row. A bold face changes glyph advances
+                // while the native TextBox still uses regular widths for hit testing and the caret.
+                if (!token.Bold) continue;
+                if (kind == TextKind.Plain && token.Start == 0 && token.Length == row.Length)
+                    emphasize = true;
+                else
+                    formatted.SetFontWeight(FontWeights.Bold, token.Start, token.Length);
             }
             while (markerIndex < markers.Count && markers[markerIndex].Start < row.Start + row.Length)
             {
@@ -250,7 +257,7 @@ internal sealed class JsonSyntaxLayer : FrameworkElement
                 if (!bounds.IsEmpty)
                     listDrawings.Add((marker, new(editorOrigin.X + bounds.X, editorOrigin.Y + bounds.Y), bounds.Height));
             }
-            drawings.Add((formatted, new Point(editorOrigin.X + row.Bounds.X, editorOrigin.Y + row.Bounds.Y)));
+            drawings.Add((formatted, new Point(editorOrigin.X + row.Bounds.X, editorOrigin.Y + row.Bounds.Y), emphasize));
         }
         dc.PushClip(new RectangleGeometry(new Rect(
             editorOrigin.X + editor.Padding.Left, editorOrigin.Y + editor.Padding.Top,
@@ -259,7 +266,13 @@ internal sealed class JsonSyntaxLayer : FrameworkElement
             DrawIndentGuides(dc, text, rows, markers, editorOrigin);
         // Foreground invalidates native text layout. Finish every geometry query first.
         SetHighlighted(true);
-        foreach (var drawing in drawings) dc.DrawText(drawing.Text, drawing.Origin);
+        foreach (var drawing in drawings)
+        {
+            dc.DrawText(drawing.Text, drawing.Origin);
+            // Overdraw half a physical pixel to the left, keeping the right edge at the caret.
+            if (drawing.Emphasize)
+                dc.DrawText(drawing.Text, drawing.Origin + new Vector(-0.5 / dpi, 0));
+        }
         foreach (var (marker, origin, height) in listDrawings)
         {
             var ink = Brush("TextBrush");

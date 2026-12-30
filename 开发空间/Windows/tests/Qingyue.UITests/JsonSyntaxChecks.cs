@@ -66,7 +66,60 @@ internal static class JsonSyntaxChecks
               controlLabel.Contains("\\n") && controlLabel.Contains("\\u2028"),
             "JSON结构：字段名中的换行与 Unicode 行分隔符转义展示");
         CheckCache(check);
+        CheckHeadingCaret(check);
         CheckReentrantEditing(check);
+    }
+
+    private static void CheckHeadingCaret(Action<bool, string> check)
+    {
+        const string line = "3.1  TEST-12345 sample-catalog-service 缓存客户端升级并验证";
+        var tab = new EditorTab(new DocumentFile(line + "\r\n3.2  正文")) { Kind = TextKind.Plain };
+        var editor = tab.Editor;
+        // Match the composite font used by ConfigureWriting for plain text.
+        var face = new FontFamily("Microsoft YaHei UI");
+        var family = new FontFamily { LineSpacing = 1.75, Baseline = face.Baseline + (1.75 - face.LineSpacing) / 2 };
+        family.FamilyMaps.Add(new FontFamilyMap { Target = face.Source });
+        editor.FontFamily = family;
+        editor.FontSize = 18;
+        var type = typeof(JsonSyntax).Assembly.GetType("Qingyue.Windows.JsonSyntaxLayer")!;
+        var layer = (FrameworkElement)Activator.CreateInstance(type, [tab])!;
+        Grid.SetColumn(layer, 1);
+        tab.EditorSurface.Children.Add(layer);
+        using var host = new HwndSource(new HwndSourceParameters("Heading caret")
+        {
+            Width = 1100, Height = 300, WindowStyle = unchecked((int)0x80000000)
+        });
+        host.RootVisual = tab.EditorSurface;
+        tab.EditorSurface.Measure(new Size(1100, 300));
+        tab.EditorSurface.Arrange(new Rect(0, 0, 1100, 300));
+        editor.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+        tab.EditorSurface.UpdateLayout();
+        editor.CaretIndex = 0;
+        EditingCommands.MoveToLineEnd.Execute(null, editor);
+        check(editor.CaretIndex == line.Length, "End 定位至混排标题末字之后");
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+            type.GetMethod("OnRender", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(layer, [dc]);
+        static IEnumerable<GlyphRun> Runs(Drawing drawing)
+        {
+            if (drawing is GlyphRunDrawing glyph) yield return glyph.GlyphRun;
+            if (drawing is DrawingGroup group)
+                foreach (var child in group.Children)
+                    foreach (var run in Runs(child)) yield return run;
+        }
+        var end = editor.GetRectFromCharacterIndex(editor.CaretIndex);
+        var caret = editor.TranslatePoint(end.TopLeft, layer);
+        var drawn = Runs(visual.Drawing)
+            .Where(r => r.BaselineOrigin.Y >= caret.Y && r.BaselineOrigin.Y < caret.Y + end.Height)
+            .Max(r => r.BaselineOrigin.X + r.AdvanceWidths.Sum());
+        var delta = drawn - caret.X;
+        check(Math.Abs(delta) < 1, $"混排标题绘制末端与原生光标偏差 {delta:F2} DIP");
+        var last = editor.GetRectFromCharacterIndex(line.Length - 1);
+        int hit = editor.GetCharacterIndexFromPoint(new Point(last.X + (end.X - last.X) * .9, end.Y + end.Height / 2), true);
+        check(hit == line.Length - 1, "点击标题末字右侧命中最后一个字");
+        string before = editor.Text;
+        editor.SelectedText = "！";
+        check(editor.Text == before.Insert(line.Length, "！"), "行尾输入保留末字和换行");
     }
 
     private static void CheckReentrantEditing(Action<bool, string> check)
