@@ -137,6 +137,12 @@ Assert-Check '安装文件逐个哈希一致' $equal
 Assert-Check '存在卸载程序和归属标记' ((Test-Path -LiteralPath (Join-Path $target 'Uninstall.exe')) -and
     (Test-Path -LiteralPath (Join-Path $target 'Qingyue.install')))
 Assert-Check '系统应用列表登记安装位置与版本' ((Get-ItemProperty $unreg).InstallLocation -eq $target)
+$tomlKey = Join-Path $classes '.toml\OpenWithProgids'
+$appCommand = Join-Path $classes 'Applications\Qingyue.exe\shell\open\command'
+Assert-Check 'TOML 打开方式与浏览选择的轻阅命令均已注册' (
+    (Get-ItemProperty $tomlKey).PSObject.Properties.Name -contains 'Qingyue.Document' -and
+    (Get-Item $appCommand).GetValue('') -eq ('"{0}\Qingyue.exe" "%1"' -f $target)
+)
 Assert-Check '文件关联加入 OpenWithProgids 且保留其他程序' (
     (Get-Item -LiteralPath $testExtensionKey).GetValue('') -eq 'Foreign.Text' -and
     (Get-ItemProperty -Path $testOpenWithKey -Name $testForeignProgId).$testForeignProgId -eq '' -and
@@ -175,6 +181,9 @@ Assert-Check '卸载移除快捷方式、注册和归属标记' (
     -not (Test-Path -LiteralPath $desktopLink) -and -not (Test-Path -LiteralPath $menuLink) -and
     -not (Test-Path -LiteralPath (Join-Path $target 'Uninstall.exe')) -and
     -not (Test-Path -LiteralPath (Join-Path $target 'Qingyue.install')))
+Assert-Check '卸载清理 TOML 打开方式和轻阅命令' (
+    -not (Test-Path $tomlKey) -and -not (Test-Path $appCommand)
+)
 Assert-Check '卸载保留扩展名默认值和其他程序' (
     (Get-Item -LiteralPath $testExtensionKey).GetValue('') -eq 'Foreign.Text' -and
     (Get-ItemProperty -Path $testOpenWithKey -Name $testForeignProgId).$testForeignProgId -eq '' -and

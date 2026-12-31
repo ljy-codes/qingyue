@@ -525,7 +525,7 @@ public partial class MainWindow : Window
         var dialog = new OpenFileDialog
         {
             Title = "打开本机文本文件", Multiselect = true,
-            Filter = "文本与配置|*.txt;*.md;*.markdown;*.json;*.jsonc;*.yaml;*.yml;*.ini;*.xml;*.log;*.csv;*.conf|所有文件|*.*"
+            Filter = "文本与配置|*.txt;*.md;*.markdown;*.json;*.jsonc;*.yaml;*.yml;*.toml;*.ini;*.xml;*.log;*.csv;*.conf|所有文件|*.*"
         };
         if (Modal(() => dialog.ShowDialog(this)) == true) await OpenPathsAsync(dialog.FileNames);
     }

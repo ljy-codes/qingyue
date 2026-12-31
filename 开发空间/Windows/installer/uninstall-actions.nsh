@@ -53,6 +53,7 @@
   !insertmacro QingyueUnregisterAssociation jsonc
   !insertmacro QingyueUnregisterAssociation yaml
   !insertmacro QingyueUnregisterAssociation yml
+  !insertmacro QingyueUnregisterAssociation toml
   !insertmacro QingyueUnregisterAssociation ini
   !insertmacro QingyueUnregisterAssociation cfg
   !insertmacro QingyueUnregisterAssociation conf
@@ -68,6 +69,14 @@
   !ifdef TEST_ASSOCIATION_EXTENSION
     !insertmacro QingyueUnregisterAssociation ${TEST_ASSOCIATION_EXTENSION}
   !endif
+  ReadRegStr $0 ${REG_ROOT} "${ASSOCIATION_ROOT}\Applications\Qingyue.exe\shell\open\command" ""
+  ${If} $0 == '"$INSTDIR\Qingyue.exe" "%1"'
+    DeleteRegValue ${REG_ROOT} "${ASSOCIATION_ROOT}\Applications\Qingyue.exe\shell\open\command" ""
+    DeleteRegKey /ifempty ${REG_ROOT} "${ASSOCIATION_ROOT}\Applications\Qingyue.exe\shell\open\command"
+    DeleteRegKey /ifempty ${REG_ROOT} "${ASSOCIATION_ROOT}\Applications\Qingyue.exe\shell\open"
+    DeleteRegKey /ifempty ${REG_ROOT} "${ASSOCIATION_ROOT}\Applications\Qingyue.exe\shell"
+    DeleteRegKey /ifempty ${REG_ROOT} "${ASSOCIATION_ROOT}\Applications\Qingyue.exe"
+  ${EndIf}
   DeleteRegKey ${REG_ROOT} "${ASSOCIATION_ROOT}\${ASSOCIATION_PROGID}"
   ; Remove the previous per-user registration so a system install cannot
   ; leave a stale entry behind in the current user's app list.

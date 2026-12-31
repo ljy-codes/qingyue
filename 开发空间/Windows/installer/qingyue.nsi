@@ -267,6 +267,8 @@ Section "轻阅" SEC_MAIN
   WriteRegStr ${REG_ROOT} "${ASSOCIATION_ROOT}\${ASSOCIATION_PROGID}" "FriendlyTypeName" "轻阅文本文档"
   WriteRegStr ${REG_ROOT} "${ASSOCIATION_ROOT}\${ASSOCIATION_PROGID}\DefaultIcon" "" '"$INSTDIR\Qingyue.ico,0"'
   WriteRegStr ${REG_ROOT} "${ASSOCIATION_ROOT}\${ASSOCIATION_PROGID}\shell\open\command" "" '"$INSTDIR\Qingyue.exe" "%1"'
+  ; Windows may remember Applications\Qingyue.exe when selected via Browse.
+  WriteRegStr ${REG_ROOT} "${ASSOCIATION_ROOT}\Applications\Qingyue.exe\shell\open\command" "" '"$INSTDIR\Qingyue.exe" "%1"'
   !insertmacro QingyueRegisterAssociation txt
   !insertmacro QingyueRegisterAssociation log
   !insertmacro QingyueRegisterAssociation md
@@ -277,6 +279,7 @@ Section "轻阅" SEC_MAIN
   !insertmacro QingyueRegisterAssociation jsonc
   !insertmacro QingyueRegisterAssociation yaml
   !insertmacro QingyueRegisterAssociation yml
+  !insertmacro QingyueRegisterAssociation toml
   !insertmacro QingyueRegisterAssociation ini
   !insertmacro QingyueRegisterAssociation cfg
   !insertmacro QingyueRegisterAssociation conf
