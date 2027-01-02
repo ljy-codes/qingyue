@@ -100,6 +100,19 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     var onReturnHome: (() -> Void)?
     var onOpenFiles: (() -> Void)?
     var isHomePresented: (() -> Bool)?
+    var onOpenEPUB: (([URL]) -> Void)?
+    var isEPUBPresented: (() -> Bool)?
+    var onCloseEPUB: (() -> Void)?
+    var onSaveEPUB: (() -> Void)?
+    var onEPUBOpenPanel: (() -> Void)?
+    var onEPUBQuickOpen: (() -> Void)?
+    var onEPUBPreferences: (() -> Void)?
+    var onEPUBReadingList: (() -> Void)?
+    var onEPUBAdjustFont: ((Double) -> Void)?
+    var onEPUBToggleTheme: (() -> Void)?
+    var onEPUBSetWidth: ((Double) -> Void)?
+    var onEPUBFileURL: (() -> URL?)?
+    var onClearEPUBRecent: (() -> Void)?
     var documentCountForTests: Int { tabs.count }
     var isRestoringForTests: Bool { restoringWorkspace }
     var sourceAnchorForTests: Int { active?.sourceAnchor ?? 0 }
@@ -853,6 +866,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     }
     @objc func clearRecent(_ sender: Any?) {
         recent = []; preferenceDefaults.removeObject(forKey: "positions"); refreshRecent(); refreshRecentMenu()
+        onClearEPUBRecent?()
     }
     func configureWindowMenus(_ groups: [WindowMenuGroup]) { windowMenuBar.setGroups(groups) }
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -862,6 +876,26 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     }
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard let action = item.action else { return true }
+        let presentingEPUB = isEPUBPresented?() == true
+        if action == #selector(saveDocument(_:)) { item.title = presentingEPUB ? "保存阅读位置" : "保存" }
+        if action == #selector(closeCurrent(_:)) { item.title = presentingEPUB ? "关闭 EPUB" : "关闭当前标签" }
+        // The global menu targets this controller even while its text tabs are
+        // hidden behind the EPUB window. Never edit or export a hidden buffer.
+        if presentingEPUB {
+            guard modalDepth == 0 else { return false }
+            let publicationCommands: Set<Selector> = [
+                #selector(newDocument(_:)), #selector(openDocument(_:)),
+                #selector(openRecentItem(_:)), #selector(clearRecent(_:)),
+                #selector(quickOpen(_:)), #selector(showPreferences(_:)),
+                #selector(showReadingList(_:)), #selector(checkForUpdates(_:)),
+                #selector(showGuide(_:)), #selector(showRestoreNotices(_:)),
+                #selector(saveDocument(_:)), #selector(closeCurrent(_:)),
+                #selector(increaseFont(_:)), #selector(decreaseFont(_:)),
+                #selector(toggleTheme(_:)), #selector(changeReadingWidth(_:)),
+                #selector(copyCurrentPath(_:)), #selector(revealCurrentFile(_:))
+            ]
+            return publicationCommands.contains(action)
+        }
         if action == #selector(toggleSidebar(_:)) { item.state = showingSidebar ? .on : .off }
         if action == #selector(toggleNavigation(_:)) { item.state = showingNavigation ? .on : .off }
         if action == #selector(toggleReading(_:)) { item.state = reading ? .on : .off }
@@ -1009,6 +1043,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         onDocumentActivated?()
     }
     @objc func openDocument(_ sender: Any?) {
+        if isEPUBPresented?() == true { onEPUBOpenPanel?(); return }
         let p = NSOpenPanel(); p.allowsMultipleSelection = true; p.canChooseDirectories = false
         p.message = "打开本机文本文件 · TXT / JSON / YAML / MD / CSV / 配置文件"
         if runDocumentModal({ p.runModal() }) == .OK { openURLs(p.urls) }
@@ -1106,6 +1141,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         retainResource(controller); controller.showWindow(nil)
     }
     @objc func showReadingList(_ sender: Any?) {
+        if isEPUBPresented?() == true { onEPUBReadingList?(); return }
         let controller = ReadingListWindow(store: readingListStore)
         controller.sourceLengthProvider = { [weak self] item in self?.homeOpenDocumentText[item.path]?.utf16.count }
         controller.openItem = { [weak self] item in
@@ -1126,7 +1162,11 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         catch { updateStatus("阅读清单保存失败 · \(error.localizedDescription)") }
     }
     func openURLs(_ urls: [URL]) {
-        openURLs(urls, fromHome: isHomePresented?() ?? false)
+        let epubURLs = urls.filter { $0.pathExtension.lowercased() == "epub" }
+        let textURLs = urls.filter { $0.pathExtension.lowercased() != "epub" }
+        if !epubURLs.isEmpty { onOpenEPUB?(epubURLs) }
+        guard !textURLs.isEmpty else { return }
+        openURLs(textURLs, fromHome: isHomePresented?() ?? false)
     }
     func openURLs(_ urls: [URL], fromHome: Bool) {
         if modalDepth > 0 { deferredDocumentMutations.append { [weak self] in self?.openURLs(urls, fromHome: fromHome) }; return }
@@ -1302,7 +1342,10 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         }
         scheduleRecovery(); checkExternalFile(tab)
     }
-    @objc func saveDocument(_ sender: Any?) { _ = saveCurrent() }
+    @objc func saveDocument(_ sender: Any?) {
+        if isEPUBPresented?() == true { onSaveEPUB?(); return }
+        _ = saveCurrent()
+    }
     @objc func undoEdit(_ sender: Any?) {
         if let field = window?.firstResponder as? NSTextView, field.isFieldEditor { field.undoManager?.undo(); return }
         guard !reading, let undo = active?.undo, undo.canUndo else { return }
@@ -1361,7 +1404,10 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         recordLocalHistorySnapshot(for: tab, trigger: "manual")
         refreshTabs(); updateStatus("已保存"); writeRecoveryAndWait()
     }
-    @objc func closeCurrent(_ sender: Any?) { closeTab(current) }
+    @objc func closeCurrent(_ sender: Any?) {
+        if isEPUBPresented?() == true { onCloseEPUB?(); return }
+        closeTab(current)
+    }
     @objc func saveAllDocuments(_ sender: Any?) {
         guard !savingAll && !restoringWorkspace else { return }
         stashCurrent(); savingAll = true
@@ -1463,10 +1509,12 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     }
     @objc func revealContextFile(_ item: NSMenuItem) { if let i = contextIndex(item), let url = tabs[i].file.url { NSWorkspace.shared.activateFileViewerSelecting([url]) } }
     @objc func copyCurrentPath(_ sender: Any?) {
-        guard let url = active?.file.url else { return }
+        guard let url = isEPUBPresented?() == true ? onEPUBFileURL?() : active?.file.url else { return }
         NSPasteboard.general.clearContents(); NSPasteboard.general.setString(url.path, forType: .string)
     }
-    @objc func revealCurrentFile(_ sender: Any?) { if let url = active?.file.url { NSWorkspace.shared.activateFileViewerSelecting([url]) } }
+    @objc func revealCurrentFile(_ sender: Any?) {
+        if let url = isEPUBPresented?() == true ? onEPUBFileURL?() : active?.file.url { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+    }
     @objc func becameActive() {
         guard !shuttingDown, let tab = active, tab.file.url != nil else { return }
         checkExternalFile(tab)
@@ -1673,6 +1721,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     }
     @objc func systemAppearanceChanged() { if followSystemAppearance { applyTheme() } }
     @objc func toggleTheme(_ sender: Any?) {
+        if isEPUBPresented?() == true { onEPUBToggleTheme?(); return }
         followSystemAppearance = false; dark.toggle()
         preferenceDefaults.set(false, forKey: "followSystemAppearance"); preferenceDefaults.set(dark, forKey: "dark"); applyTheme()
     }
@@ -1835,6 +1884,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         ruler.needsDisplay = true
     }
     func changeFont(_ delta: CGFloat) {
+        if isEPUBPresented?() == true { onEPUBAdjustFont?(Double(delta)); return }
         active?.sourceAnchor = currentSourceOffset()
         fontSize = min(30, max(10, fontSize + delta)); preferenceDefaults.set(Double(fontSize), forKey: "fontSize")
         editor.font = editorFont(); applyEditorTabLayout(); scheduleHighlight(); if reading || active?.splitPreview == true { renderReading() }
@@ -1878,6 +1928,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
         applyLineEdit(TextEditing.deleteLines(text: editor.string, selection: editor.selectedRange()), actionName: "删除行")
     }
     @objc func changeReadingWidth(_ sender: NSMenuItem) {
+        if isEPUBPresented?() == true { onEPUBSetWidth?(Double(sender.tag == 5000 ? 1_000_000 : sender.tag)); return }
         let anchor = currentSourceOffset(); readingWidth = CGFloat(sender.tag == 5000 ? 1_000_000 : sender.tag)
         preferenceDefaults.set(Double(readingWidth), forKey: "readingWidth"); updateReadingWidth(); scrollToSource(anchor)
     }
@@ -1960,6 +2011,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate, NSTextViewDelega
     }
 
     @objc func showPreferences(_ sender: Any?) {
+        if isEPUBPresented?() == true { onEPUBPreferences?(); return }
         showPreferences(section: nil)
     }
 

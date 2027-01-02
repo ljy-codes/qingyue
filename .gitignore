@@ -19,6 +19,7 @@
 /自我测试.txt
 /交接-轻阅Windows旗舰版.md
 /本机备份/
+*.epub
 
 # Private local verification evidence and rollback package.
 /本机验收/

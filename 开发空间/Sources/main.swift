@@ -38,8 +38,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let flow = ensureCoordinator()
         buildMenus(reader: flow.reader)
         let paths = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-") }
-        if paths.isEmpty, flow.reader.window?.isVisible != true { flow.showHome() }
-        else if !paths.isEmpty { flow.openURLs(paths.map { URL(fileURLWithPath: $0) }) }
+        if !paths.isEmpty { flow.openURLs(paths.map { URL(fileURLWithPath: $0) }) }
+        flow.presentInitialWindowIfNeeded()
         NSApp.activate(ignoringOtherApps: true)
     }
     @objc private func receiveOpen(_ notification: Notification) {
@@ -59,8 +59,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if quitApproved { return .terminateNow }
-        if coordinator?.confirmQuit() ?? true { quitApproved = true; return .terminateNow }
-        return .terminateCancel
+        guard let coordinator else { quitApproved = true; return .terminateNow }
+        coordinator.prepareToQuit { [weak self] approved in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.quitApproved = approved
+                sender.reply(toApplicationShouldTerminate: approved)
+            }
+        }
+        return .terminateLater
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         let flow = ensureCoordinator()
@@ -72,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func about(_ sender: Any?) {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.6.7"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "34"
-        NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "轻阅旗舰版", .applicationVersion: version + " · Mac 构建 " + build, .credits: NSAttributedString(string: "轻量、本机、原生。\nTXT · JSON · YAML · Markdown · 配置文件")])
+        NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "轻阅旗舰版", .applicationVersion: version + " · Mac 构建 " + build, .credits: NSAttributedString(string: "轻量、本机、原生。\nTXT · JSON · YAML · Markdown · EPUB · 配置文件")])
     }
     private func buildMenus(reader: ReaderWindow) {
         let menus = ReaderMenus(reader: reader, applicationTarget: self, aboutAction: #selector(about(_:)))

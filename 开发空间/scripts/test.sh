@@ -5,6 +5,13 @@ reader_test_build="$reader_test_root/build/tests"
 export TMPDIR="$reader_test_root/build/tmp"
 mkdir -p "$TMPDIR"
 mkdir -p "$reader_test_build/ModuleCache"
+
+xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "$reader_test_root/Sources/EPUBBook.swift" "$reader_test_root/Tests/EPUBBookTests.swift" -o "$reader_test_build/EPUBBookTests"
+"$reader_test_build/EPUBBookTests"
+xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "$reader_test_root/Sources/EPUBReadingStore.swift" "$reader_test_root/Tests/EPUBReadingStoreTests.swift" -o "$reader_test_build/EPUBReadingStoreTests"
+"$reader_test_build/EPUBReadingStoreTests"
+xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "$reader_test_root/Sources/EPUBBook.swift" "$reader_test_root/Sources/EPUBReadingStore.swift" "$reader_test_root/Sources/EPUBReaderWindow.swift" "$reader_test_root/Tests/EPUBReaderWorkflowTests.swift" -framework AppKit -o "$reader_test_build/EPUBReaderWorkflowTests"
+"$reader_test_build/EPUBReaderWorkflowTests"
 xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "$reader_test_root/Sources/TextFile.swift" "$reader_test_root/Tests/FileCoreTests.swift" -o "$reader_test_build/FileCoreTests"
 "$reader_test_build/FileCoreTests"
 xcrun swiftc -module-cache-path "$reader_test_build/ModuleCache" "$reader_test_root/Sources/TextFeatures.swift" "$reader_test_root/Sources/MarkdownLinks.swift" "$reader_test_root/Tests/TextFeatureTests.swift" -o "$reader_test_build/TextFeatureTests"
@@ -69,6 +76,8 @@ reader_ui_sources=()
 for reader_source in "$reader_test_root"/Sources/*.swift; do
     if [ "$(basename "$reader_source")" != "main.swift" ]; then reader_ui_sources+=("$reader_source"); fi
 done
+xcrun swiftc -whole-module-optimization -Onone -module-cache-path "$reader_test_build/ModuleCache" "${reader_ui_sources[@]}" "$reader_test_root/Tests/EPUBIntegrationWorkflowTests.swift" -o "$reader_test_build/EPUBIntegrationWorkflowTests"
+"$reader_test_build/EPUBIntegrationWorkflowTests"
 xcrun swiftc -whole-module-optimization -Onone -module-cache-path "$reader_test_build/ModuleCache" "${reader_ui_sources[@]}" "$reader_test_root/Tests/UIWorkflowTests.swift" -o "$reader_test_build/UIWorkflowTests"
 xcrun swiftc -whole-module-optimization -Onone -module-cache-path "$reader_test_build/ModuleCache" "${reader_ui_sources[@]}" "$reader_test_root/Tests/CloseSafetyWorkflowTests.swift" -o "$reader_test_build/CloseSafetyWorkflowTests"
 "$reader_test_build/CloseSafetyWorkflowTests"

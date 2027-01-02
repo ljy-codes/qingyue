@@ -17,7 +17,7 @@
     <key>CFBundleShortVersionString</key>
     <string>0.6.8</string>
     <key>CFBundleVersion</key>
-    <string>40</string>
+    <string>43</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>LSMinimumSystemVersion</key>
@@ -36,6 +36,18 @@
     </array>
     <key>CFBundleDocumentTypes</key>
     <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>EPUB 电子书</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array><string>org.idpf.epub-container</string></array>
+            <key>CFBundleTypeExtensions</key>
+            <array><string>epub</string></array>
+        </dict>
         <dict>
             <key>CFBundleTypeName</key>
             <string>文本文件</string>
@@ -87,6 +99,16 @@
     </array>
     <key>UTImportedTypeDeclarations</key>
     <array>
+        <dict>
+            <key>UTTypeIdentifier</key><string>org.idpf.epub-container</string>
+            <key>UTTypeDescription</key><string>EPUB 电子书</string>
+            <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key><array><string>epub</string></array>
+                <key>public.mime-type</key><string>application/epub+zip</string>
+            </dict>
+        </dict>
         <dict>
             <key>UTTypeIdentifier</key>
             <string>local.xiaoyu.LightReader.configuration-text</string>

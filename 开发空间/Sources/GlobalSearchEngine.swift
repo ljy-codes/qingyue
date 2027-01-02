@@ -46,6 +46,7 @@ enum GlobalSearchEngine {
             guard !shouldCancel() else { return results }
             if !options.fileNameContains.isEmpty && !file.relativePath.localizedCaseInsensitiveContains(options.fileNameContains) { continue }
             let url = URL(fileURLWithPath: file.path)
+            guard url.pathExtension.lowercased() != "epub" else { continue }
             guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
                   attributes[.type] as? FileAttributeType == .typeRegular,
                   let size = (attributes[.size] as? NSNumber)?.intValue,
@@ -90,6 +91,7 @@ enum GlobalSearchEngine {
             guard !shouldCancel(), matchesLeft > 0 else { return result }
             if !options.fileNameContains.isEmpty && !file.relativePath.localizedCaseInsensitiveContains(options.fileNameContains) { continue }
             let url = URL(fileURLWithPath: file.path)
+            guard url.pathExtension.lowercased() != "epub" else { continue }
             guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
                   attributes[.type] as? FileAttributeType == .typeRegular,
                   let bytes = (attributes[.size] as? NSNumber)?.intValue,

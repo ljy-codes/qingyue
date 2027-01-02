@@ -30,7 +30,7 @@ enum WorkspaceScannerError: LocalizedError {
 }
 
 enum WorkspaceScanner {
-    static let defaultExtensions: Set<String> = ["txt", "md", "markdown", "json", "jsonc", "yaml", "yml", "ini", "conf", "config", "cfg", "toml", "log", "xml", "env", "js", "ts", "py", "java", "cs", "sql", "html", "css", "go", "rs", "sh", "ps1", "csv"]
+    static let defaultExtensions: Set<String> = ["epub", "txt", "md", "markdown", "json", "jsonc", "yaml", "yml", "ini", "conf", "config", "cfg", "toml", "log", "xml", "env", "js", "ts", "py", "java", "cs", "sql", "html", "css", "go", "rs", "sh", "ps1", "csv"]
 
     static func scan(root: URL, options: WorkspaceScanOptions = WorkspaceScanOptions()) throws -> [LocalWorkspaceFile] {
         guard root.isFileURL else { throw WorkspaceScannerError.invalidRoot }

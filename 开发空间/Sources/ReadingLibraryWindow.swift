@@ -148,10 +148,10 @@ final class ReadingLibraryWindow: NSWindowController, NSTableViewDataSource, NST
         let filters = NSStackView(); filters.orientation = .horizontal; filters.alignment = .centerY; filters.spacing = 12; add(filters, to: root)
         scopeControl.selectedSegment = 0; scopeControl.target = self; scopeControl.action = #selector(scopeChanged)
         identify(scopeControl, "LibraryScope"); filters.addArrangedSubview(scopeControl)
-        search.placeholderString = "搜索文件名或路径"; search.delegate = self; search.sendsSearchStringImmediately = true
+        search.placeholderString = "搜索书名、文件名或路径"; search.delegate = self; search.sendsSearchStringImmediately = true
         identify(search, "LibrarySearch"); search.setContentHuggingPriority(.defaultLow, for: .horizontal); search.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         search.widthAnchor.constraint(greaterThanOrEqualToConstant: 180).isActive = true; filters.addArrangedSubview(search)
-        for (title, value) in [("所有类型", "all"), ("Markdown", "markdown"), ("JSON / YAML", "data"), ("纯文本", "text"), ("代码 / 配置", "code")] { typeControl.addItem(withTitle: title); typeControl.lastItem?.representedObject = value }
+        for (title, value) in [("所有类型", "all"), ("EPUB 电子书", "epub"), ("Markdown", "markdown"), ("JSON / YAML", "data"), ("纯文本", "text"), ("代码 / 配置", "code")] { typeControl.addItem(withTitle: title); typeControl.lastItem?.representedObject = value }
         typeControl.target = self; typeControl.action = #selector(typeChanged); identify(typeControl, "LibraryType"); filters.addArrangedSubview(typeControl)
         workspaceLabel.font = .systemFont(ofSize: 11); workspaceLabel.lineBreakMode = .byTruncatingMiddle
         workspaceLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -198,13 +198,14 @@ final class ReadingLibraryWindow: NSWindowController, NSTableViewDataSource, NST
         else { rows = readings.filter { scope != "pinned" || $0.pinned }.map { LibraryRow(path: $0.path, item: $0) } }
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         rows = rows.filter { row in
-            if !term.isEmpty && row.path.range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) == nil { return false }
+            if !term.isEmpty && (row.path + " " + (snapshot.documents[row.path]?.title ?? "")).range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) == nil { return false }
             let ext = URL(fileURLWithPath: row.path).pathExtension.lowercased()
             switch selectedType {
+            case "epub": return ext == "epub"
             case "markdown": return ["md", "markdown"].contains(ext)
             case "data": return ["json", "jsonc", "yaml", "yml"].contains(ext)
             case "text": return ["txt", "log", "csv"].contains(ext)
-            case "code": return !["md", "markdown", "json", "jsonc", "yaml", "yml", "txt", "log", "csv"].contains(ext)
+            case "code": return !["epub", "md", "markdown", "json", "jsonc", "yaml", "yml", "txt", "log", "csv"].contains(ext)
             default: return true
             }
         }
@@ -213,7 +214,7 @@ final class ReadingLibraryWindow: NSWindowController, NSTableViewDataSource, NST
         else { table.deselectAll(nil) }
         scroll.contentView.scroll(to: savedScroll[stateKey] ?? .zero); scroll.reflectScrolledClipView(scroll.contentView)
         workspaceLabel.isHidden = scope != "workspace"
-        status.stringValue = snapshot.warnings.first ?? (scope == "workspace" && workspaceLoading ? "正在扫描工作区…" : workspaceError ?? (rows.isEmpty ? (scope == "workspace" && workspaceRoot == nil ? "选择一个工作区，浏览其中的文本、Markdown 与配置文件。" : "没有匹配的文档。") : "\(rows.count) 份文档 · 选择后按回车或双击打开"))
+        status.stringValue = snapshot.warnings.first ?? (scope == "workspace" && workspaceLoading ? "正在扫描工作区…" : workspaceError ?? (rows.isEmpty ? (scope == "workspace" && workspaceRoot == nil ? "选择一个工作区，浏览其中的 EPUB、文本、Markdown 与配置文件。" : "没有匹配的文档。") : "\(rows.count) 份文档 · 选择后按回车或双击打开"))
         retryButton?.isHidden = !snapshot.warnings.contains { $0.contains("保存失败") || $0.contains("尚未写入") }
         updateActions()
     }
@@ -239,7 +240,7 @@ final class ReadingLibraryWindow: NSWindowController, NSTableViewDataSource, NST
         guard rows.indices.contains(row), let key = tableColumn?.identifier.rawValue else { return nil }
         let value = rows[row], theme = snapshot.theme
         if key == "name" {
-            let cell = NSTableCellView(); let title = NSTextField(labelWithString: URL(fileURLWithPath: value.path).lastPathComponent)
+            let cell = NSTableCellView(); let title = NSTextField(labelWithString: snapshot.documents[value.path]?.title ?? URL(fileURLWithPath: value.path).lastPathComponent)
             title.font = .systemFont(ofSize: 12, weight: .medium); title.textColor = theme.text; title.lineBreakMode = .byTruncatingMiddle; title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             let path = NSTextField(labelWithString: value.path); path.font = .systemFont(ofSize: 10); path.textColor = theme.muted.readerEnsureContrast(against: theme.editor, target: 4.5); path.lineBreakMode = .byTruncatingMiddle; path.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             let symbol = value.item?.pinned == true ? "pin.fill" : "doc.text"

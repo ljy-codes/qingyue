@@ -1,7 +1,14 @@
 import AppKit
 
 struct ReadingHomeChapter { var title: String; var sourceAnchor: Int }
-struct ReadingHomeDocument { var path: String; var excerpt: String; var chapters: [ReadingHomeChapter]; var sourceLength: Int }
+struct ReadingHomeDocument {
+    var path: String
+    var excerpt: String
+    var chapters: [ReadingHomeChapter]
+    var sourceLength: Int
+    var title: String? = nil
+    var locationLabel: String? = nil
+}
 struct ReadingHomeSnapshot {
     var items: [ReadingListItem] = []
     var annotations: [DocumentAnnotation] = []
@@ -317,12 +324,13 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
     private func refreshContent() {
         guard continueButton != nil else { return }
         let item = selectedItem, exists = item.map { isReadableFile($0.path) } ?? false
-        heroTitle.stringValue = item.map { URL(fileURLWithPath: $0.path).lastPathComponent } ?? "打开下一份好文档"
-        heroMeta.stringValue = item?.path ?? "本机文档 · TXT / Markdown / JSON / 配置文件"
+        heroTitle.stringValue = item.map { snapshot.documents[$0.path]?.title ?? URL(fileURLWithPath: $0.path).lastPathComponent } ?? "打开下一份好文档"
+        heroMeta.stringValue = item?.path ?? "本机文档 · TXT / Markdown / EPUB / JSON / 配置文件"
         heroMeta.toolTip = item?.path
         let percent = Int(((item?.progress ?? 0) * 100).rounded())
         if let item {
-            let location = item.lastLine.map { "上次读到第 \(max(1, $0)) 行" } ?? "上次位置已保存"
+            let location = snapshot.documents[item.path]?.locationLabel
+                ?? item.lastLine.map { "上次读到第 \(max(1, $0)) 行" } ?? "上次位置已保存"
             heroStatus.stringValue = exists ? "\(item.completed ? "已读完" : "整本进度 \(percent)%") · \(location)" : "文件不存在或无法读取 · 阅读记录和摘录仍保留"
         } else { heroStatus.stringValue = "打开文档后，便可在这里恢复阅读位置。" }
         continueButton.isEnabled = item != nil && exists; continueButton.title = item?.completed == true ? "重新打开" : "继续阅读"
@@ -341,7 +349,8 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
     private func updatePreview(_ item: ReadingListItem?) {
         previewGeneration += 1
         let generation = previewGeneration
-        previewLine.stringValue = item?.lastLine.map { "第 \(max(1, $0)) 行" } ?? ""
+        previewLine.stringValue = item.flatMap { snapshot.documents[$0.path]?.locationLabel
+            ?? $0.lastLine.map { "第 \(max(1, $0)) 行" } } ?? ""
         guard let item else {
             previewText.stringValue = selectedItem == nil ? "打开文档后，这里会显示阅读片段。" : "文件暂不可用，阅读记录仍保留。"
             return
@@ -350,6 +359,8 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
             showExcerpt(HomeExcerpt.make(buffer, anchor: item.sourceAnchor))
         } else if let document = snapshot.documents[item.path] {
             showExcerpt(HomeExcerpt.make(document.excerpt, anchor: 0))
+        } else if URL(fileURLWithPath: item.path).pathExtension.lowercased() == "epub" {
+            showExcerpt("只读 EPUB · 打开后可按书籍排版阅读，章节与段落位置保存在本机。")
         } else {
             previewText.stringValue = "正在读取片段…"
             let url = URL(fileURLWithPath: item.path)
@@ -378,7 +389,7 @@ final class ReadingHomeWindow: NSWindowController, NSWindowDelegate {
         for item in sortedItems.prefix(5) {
             let row = NSStackView(); row.orientation = .horizontal; row.alignment = .centerY; row.spacing = 12
             let exists = isReadableFile(item.path)
-            let name = action(URL(fileURLWithPath: item.path).lastPathComponent, symbol: item.pinned ? "pin" : "doc.text", id: "HomeRecent-" + item.id.uuidString) { [weak self] in
+            let name = action(snapshot.documents[item.path]?.title ?? URL(fileURLWithPath: item.path).lastPathComponent, symbol: item.pinned ? "pin" : "doc.text", id: "HomeRecent-" + item.id.uuidString) { [weak self] in
                 guard let self else { return }
                 self.selectedPath = item.path; self.selectionIsUserInitiated = true; self.refreshContent()
                 if self.isReadableFile(item.path) { self.onOpenItem?(item) }

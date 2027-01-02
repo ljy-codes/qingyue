@@ -635,6 +635,7 @@ extension ReaderWindow {
     }
 
     @objc func quickOpen(_ sender: Any?) {
+        if isEPUBPresented?() == true { onEPUBQuickOpen?(); return }
         guard !restoringWorkspace else { return }
         let opened = tabs.map { tab in
             QuickOpenItem(id: "tab:" + tab.file.id.uuidString, title: tab.file.title, subtitle: tab.file.url?.path ?? "未保存的文本", isOpen: true)
@@ -663,10 +664,10 @@ extension ReaderWindow {
             window?.makeKeyAndOrderFront(nil)
         } else if id.hasPrefix("path:") {
             openURLs([URL(fileURLWithPath: String(id.dropFirst(5)))])
-            window?.makeKeyAndOrderFront(nil)
+            if isEPUBPresented?() != true { window?.makeKeyAndOrderFront(nil) }
         } else if id.hasPrefix("workspace:") {
             openURLs([URL(fileURLWithPath: String(id.dropFirst("workspace:".count)))])
-            window?.makeKeyAndOrderFront(nil)
+            if isEPUBPresented?() != true { window?.makeKeyAndOrderFront(nil) }
         } else if id.hasPrefix("heading:"), let offset = Int(id.dropFirst("heading:".count)) {
             pushNavigation()
             scrollToSource(offset)
